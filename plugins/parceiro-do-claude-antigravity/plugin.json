@@ -1,0 +1,10 @@
+{
+  "name": "parceiro-do-claude",
+  "displayName": "Parceiro do Claude",
+  "version": "1.0.0",
+  "description": "Protocolo para o Gemini (Antigravity) trabalhar em dupla com o Claude: pedidos [CLAUDE→GEMINI], respostas [GEMINI→CLAUDE], revisão crítica e #retro.",
+  "suggestedPrompts": [
+    "[CLAUDE→GEMINI] PROJETO: teste | PROFUNDIDADE: rápida",
+    "#retro"
+  ]
+}

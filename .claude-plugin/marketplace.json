@@ -1,0 +1,11 @@
+{
+  "name": "parceria-gemini",
+  "owner": { "name": "Cássio Acosta" },
+  "plugins": [
+    {
+      "name": "parceria-gemini",
+      "source": "./plugins/parceria-gemini",
+      "description": "Claude e Gemini em dupla, com o Antigravity CLI como parceiro no Claude Code."
+    }
+  ]
+}

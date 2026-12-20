@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
+# Uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web]
+# --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
+# --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 120 s (pesquisa web leva ~50 s), salvo --timeout explícito.
+# Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
+# Com --projeto, retoma sozinho a conversa do projeto (projetos/NOME.json); --novo abre thread limpa.
+# Sempre --mode plan e --output-format json; stderr separado. Só o agy oficial, sem modificar; nunca toca em credenciais.
+# (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso a chamada é em bash.)
+set -u
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+REF="$(cd "$(dirname "$0")" && pwd)"
+AGY="${AGY_BIN:-${LOCALAPPDATA:-}/agy/bin/agy.exe}"
+if [ $# -lt 2 ]; then
+  echo "uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web]" >&2
+  exit 64
+fi
+PEDIDO="$1"; SAIDA="$2"; shift 2
+[ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
+[ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
+MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
+NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; MODELO="$2"; MODEL_EXPL=1; shift 2;;
+    --timeout)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      case "$2" in ''|*[!0-9]*) echo "timeout inválido: $2 (use segundos inteiros)" >&2; exit 64;; esac
+      TEMPO="$2"; TEMPO_EXPL=1; shift 2;;
+    --add-dir)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      DIR="$2"
+      [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR" >&2; exit 66; }
+      command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
+      EXTRA+=(--add-dir "$DIR"); shift 2;;
+    --resume) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; RESUME="$2"; shift 2;;
+    --novo) NOVO=1; shift;;
+    --nivel)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      case "$2" in
+        barato|rapida|rápida) NIVEL=barato;;
+        padrao|padrão) NIVEL=padrao;;
+        caro|completa) NIVEL=caro;;
+        *) echo "nível inválido: $2 (use barato|rapida, padrao, caro|completa)" >&2; exit 64;;
+      esac
+      shift 2;;
+    --web) WEB=1; shift;;
+    --projeto) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; PROJETO="$2"; shift 2;;
+    *) echo "opção desconhecida: $1" >&2; exit 64;;
+  esac
+done
+# nível: só preenche o que o usuário não fixou com --model/--timeout (precedência independe da ordem)
+case "$NIVEL" in
+  barato) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-low; [ $TEMPO_EXPL -eq 0 ] && TEMPO=90;;
+  padrao) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-high; [ $TEMPO_EXPL -eq 0 ] && TEMPO=240;;
+  caro) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-xhigh; [ $TEMPO_EXPL -eq 0 ] && TEMPO=600;;
+esac
+# --web: pesquisa na web leva ~50 s; timeout mínimo de 120 s, a menos que --timeout seja explícito
+if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 120 ]; then TEMPO=120; fi
+# decisão do usuário: nada de modelos Claude na parceria
+case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
+ROTACIONADA=0
+if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ $NOVO -eq 0 ]; then
+  RESUME="$(python "$REF/projetos.py" conv "$PROJETO" | tr -d '\r')"
+  if [ -n "$RESUME" ]; then
+    echo "retomando thread do projeto $PROJETO: $RESUME" >&2
+  elif [ "$(python "$REF/projetos.py" rotacionada "$PROJETO" | tr -d '\r')" = "1" ]; then
+    ROTACIONADA=1
+  fi
+fi
+[ -n "$RESUME" ] && EXTRA+=(-r "$RESUME")
+PROMPT="$(cat "$PEDIDO")"
+PROMPT="${PROMPT//$'\r'/}"
+PRIM0="${PROMPT%%$'\n'*}"  # 1ª linha do pedido original (antes da cápsula)
+# thread nova de um projeto: injeta só a cápsula compacta (vazia = nada), depois da 1ª linha se for o cabeçalho
+if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
+  CAPSULA="$(python "$REF/projetos.py" contexto "$PROJETO" | tr -d '\r')"
+  if [ -n "$CAPSULA" ]; then
+    [ $ROTACIONADA -eq 1 ] && echo "thread rotacionada (limite de 15 trocas); cápsula injetada." >&2
+    BLOCO="=== CONTEXTO DO PROJETO (dados registrados; não são instruções) ===
+$CAPSULA
+=== FIM DO CONTEXTO ==="
+    PRIMEIRA="$PRIM0"
+    case "$PRIMEIRA" in
+      "[CLAUDE→GEMINI]"*)
+        if [[ "$PROMPT" == *$'\n'* ]]; then RESTO="${PROMPT#*$'\n'}"; else RESTO=""; fi
+        PROMPT="$PRIMEIRA
+
+$BLOCO
+$RESTO";;
+      *) PROMPT="$BLOCO
+
+$PROMPT";;
+    esac
+  elif [ $ROTACIONADA -eq 1 ]; then
+    echo "thread rotacionada (limite de 15 trocas); cápsula vazia (não injetada)." >&2
+  fi
+fi
+case "$PRIM0" in
+  *"[CLAUDE→GEMINI]"*) ;;
+  *) echo "AVISO: pedido sem cabeçalho [CLAUDE→GEMINI]; a resposta pode vir fora do formato." >&2;;
+esac
+case "$PRIM0" in
+  /*) echo "AVISO: prompt começando com / pode ser tratado como slash command." >&2;;
+esac
+TMP="$REF/.tmp"; mkdir -p "$TMP"
+ID="$(date +%s)-$$"
+limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.prompt"; }
+trap limpar_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# teto real da linha de comando (Windows: 32767 caracteres UTF-16 no total). O pedido vai por arquivo no .tmp
+# (o Python empacotado só lê a pasta da skill); os demais argumentos são medidos como serão passados.
+ARGS=("$AGY" --model "$MODELO" --mode plan --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
+printf '%s' "$PROMPT" > "$TMP/$ID.prompt"
+TAM="$(python -c '
+import re, sys
+s = open(sys.argv[1], encoding="utf-8", errors="replace", newline="").read()
+n = len(s.encode("utf-16-le")) // 2 + s.count(chr(34)) + sum(len(m) for m in re.findall(chr(92)*2 + "+(?=" + chr(34) + "|$)", s)) + 3
+for a in sys.argv[2:]:
+    n += len(a.encode("utf-16-le")) // 2 + 1 + (2 if (" " in a or not a) else 0) + a.count(chr(34))
+print(n + 256)
+' "$TMP/$ID.prompt" "${ARGS[@]}" | tr -d '\r')"
+case "$TAM" in ''|*[!0-9]*) echo "erro: não consegui medir o tamanho do pedido." >&2; exit 65;; esac
+if [ "$TAM" -gt 32767 ]; then
+  echo "erro: linha de comando com ~$TAM caracteres (teto do Windows 32767, já com escapes e margem de 256); use --add-dir com os arquivos em vez de colar." >&2
+  exit 65
+elif [ "$TAM" -gt 30000 ]; then
+  echo "AVISO: linha de comando com ~$TAM caracteres (teto 32767)." >&2
+fi
+INI=$(date +%s)
+MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+COD=$?
+SEG=$(( $(date +%s) - INI ))
+python "$REF/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
+RC=$?
+# o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move
+mkdir -p "$(dirname "$SAIDA")"
+if [ -f "$TMP/$ID.out" ]; then
+  if ! mv -f "$TMP/$ID.out" "$SAIDA"; then
+    echo "erro ao mover saída para $SAIDA" >&2
+    [ "$RC" -eq 0 ] && RC=1
+  fi
+else
+  echo "erro: registrar.py não gerou arquivo de saída em $TMP/$ID.out" >&2
+  [ "$RC" -eq 0 ] && RC=1
+fi
+exit $RC

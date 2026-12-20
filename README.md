@@ -1,0 +1,44 @@
+# Parceria Claude ⇄ Gemini
+
+**Claude e Gemini trabalhando em dupla.** O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e faz a revisão crítica. A skill se aprimora sozinha a cada uso.
+
+No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google) (`agy -p`, sempre em `--mode plan`, só leitura). O Gemini web fica para apps Google, Deep Research, imagens e habilidades do Gemini.
+
+## Instalação
+
+| Onde | Como | Versão |
+|---|---|---|
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.9 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.9 |
+| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.0 |
+| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
+
+Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
+
+## O que tem
+
+- **Protocolo** `[CLAUDE→GEMINI]` / `[GEMINI→CLAUDE]` com PROJETO, PROFUNDIDADE, CONFIANÇA, FONTES e `LIÇÃO`.
+- **Wrapper `agy_call.sh`**: registra cada chamada, detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres).
+- **Projetos unificados**: cada projeto liga a thread do agy às sessões do Claude Code, com feedbacks e uma cápsula de contexto curta (≤ 1.200 caracteres) para economizar tokens.
+- **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh); tarefa braçal nunca usa o modelo caro.
+- **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere e aplica. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
+
+## Estrutura
+
+```
+.claude-plugin/marketplace.json            marketplace do Claude Code
+plugins/parceria-gemini/                   plugin do Claude Code (skill + scripts)
+plugins/parceiro-do-claude-antigravity/    plugin do Antigravity
+claude-ai/                                 versão para o chat do claude.ai (.zip)
+gemini-web/                                habilidade do Gemini web
+```
+
+## Segurança
+
+Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
+
+Na skill, troque `SEU_DOC_ID` pelo id do seu Google Doc de lições, se quiser a memória compartilhada.
+
+## Licença
+
+MIT
