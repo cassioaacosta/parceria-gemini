@@ -95,6 +95,21 @@ DUR=$(( $(date +%s) - T0 ))
 tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('exit') in (124,137), d; assert 'tempo esgotado' in (d.get('problema') or ''), d"; t $? "trava registra exit 124/137 e problema de tempo em uso.jsonl"
 FAKE_MODO=ok
 
+# AGY_KILL=0 rejeitado (rc 64); AGY_MARGEM=08 e =010 lidos em base 10 (8 e 10)
+U0=$(usos)
+AGY_KILL=0 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --nivel barato >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 64 ]; t $? "AGY_KILL=0 deve dar 64 (rc=$RC)"
+[ "$(usos)" = "$U0" ]; t $? "AGY_KILL=0 não registra uso"
+mkdir -p "$T/fakebin"
+printf '#!/usr/bin/env bash\necho "$1 $2 $3" > "%s/to.log"\nshift 3\nexec "$@"\n' "$T" > "$T/fakebin/timeout"
+chmod +x "$T/fakebin/timeout"
+PATH="$T/fakebin:$PATH" AGY_MARGEM=08 AGY_KILL=09 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ]; t $? "AGY_MARGEM=08 AGY_KILL=09 sai 0 (rc=$RC)"
+[ "$(tr -d '\r' < "$T/to.log")" = "-k 9 9" ]; t $? "AGY_MARGEM=08 e AGY_KILL=09 lidos em base 10 (-k 9 9)"
+PATH="$T/fakebin:$PATH" AGY_MARGEM=010 AGY_KILL=010 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ]; t $? "AGY_MARGEM=010 AGY_KILL=010 sai 0 (rc=$RC)"
+[ "$(tr -d '\r' < "$T/to.log")" = "-k 10 11" ]; t $? "AGY_MARGEM=010 e AGY_KILL=010 lidos em base 10 (-k 10 11)"
+
 # --editar
 nova; run --editar "$T/nao-existe"; [ $RC -eq 64 ]; t $? "--editar pasta inexistente deve dar 64 (rc=$RC)"
 mkdir -p "$T/pasta-comum"
