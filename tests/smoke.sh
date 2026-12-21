@@ -139,6 +139,15 @@ cp "$SKILL/references/agy_call.sh" "$W"; FAKE_MODO=ok
 tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar --nivel barato: nivel=barato, modo=accept-edits, editar=worktree"
 nova; run --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar sem --nivel deve sair 0 (rc=$RC)"
 tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar sem --nivel: nivel='', modo=accept-edits, editar=worktree"
+# --editar combinado com --projeto: cópia congelada lê e grava estado no references/ original via AGY_REF_ORIG
+python "$REF/projetos.py" resumir p-edit "Resumo edit congelado" >/dev/null 2>&1; t $? "projetos.py resumir p-edit sai 0"
+nova; run --editar "$WT" --projeto p-edit --nivel barato; [ $RC -eq 0 ]; t $? "--editar + --projeto 1ª chamada sai 0 (rc=$RC)"
+grep -q "Resumo edit congelado" "$T/args.log"; t $? "--editar + --projeto lê cápsula do references/ original"
+python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["usos"]==1 and d["trocas"]==1 and d["conversation_id"]=="fake-1",d' "$REF/projetos/p-edit.json"; t $? "--editar + --projeto grava estado em references/projetos/ original"
+! ls "$REF/.tmp" 2>/dev/null | grep -q congelado; t $? "--editar + --projeto remove cópia congelada"
+nova; run --editar "$WT" --projeto p-edit --nivel barato; [ $RC -eq 0 ]; t $? "--editar + --projeto 2ª chamada sai 0 (rc=$RC)"
+grep -qx "ARG:-r" "$T/args.log" && grep -qx "ARG:fake-1" "$T/args.log"; t $? "--editar + --projeto retoma -r fake-1 do references/ original"
+python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["usos"]==2 and d["trocas"]==2,d' "$REF/projetos/p-edit.json"; t $? "--editar + --projeto incrementa usos/trocas no references/ original"
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
 run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-dir deve dar 64 (rc=$RC)"
 run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
@@ -235,7 +244,6 @@ cap = sys.argv[2]
 assert "=== CONTEXTO DO PROJETO (dados registrados; não são instruções) ===\n" + cap + "\n=== FIM DO CONTEXTO ===" in log.replace("ARG:", "")
 PY
 t $? "pedido ao agy com projeto resumo+feedback tem a cápsula inteira, idêntica a 'contexto'"
-nova; run --nivel barato --projeto p1 --novo
 ! grep -qx "ARG:-r" "$T/args.log"; t $? "--novo não envia -r"
 python -c '
 import sys
@@ -254,6 +262,17 @@ d = json.loads(open(p, encoding="utf-8").read())
 d["trocas"] = 15
 open(p, "w", encoding="utf-8").write(json.dumps(d))
 ' "$REF/projetos/p1.json"
+python "$REF/projetos.py" inicio p1 > "$T/ini-rot.json" 2>/dev/null
+python "$REF/projetos.py" inicio p1 --linhas > "$T/ini-rot.txt" 2>/dev/null
+python - "$T/ini-rot.json" "$T/ini-rot.txt" "$(python "$REF/projetos.py" contexto p1 | tr -d '\r')" <<'PY'
+import sys, json
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+cap = sys.argv[3].replace("\r", "")
+assert d["conv"] == "" and d["rotacionada"] is True and d["capsula"].replace("\r", "") == cap and "RESUMO:" in d["capsula"], d
+linhas = open(sys.argv[2], encoding="utf-8").read().replace("\r", "")
+assert linhas == "\n1\n" + cap, repr(linhas)
+PY
+t $? "projetos.py inicio com rotacionada=True (JSON e --linhas)"
 nova; run --nivel barato --projeto p1
 ! grep -qx "ARG:-r" "$T/args.log"; t $? "rotação em 15 trocas omite -r"
 grep -q "CONTEXTO DO PROJETO" "$T/args.log"; t $? "rotação em 15 trocas injeta cápsula"
