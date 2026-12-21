@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Protocolo para o Claude trabalhar em dupla com o Google Gemini (gemini.google.com no navegador interno do app, no Chrome ou repassado pelo usuário). Use sempre que o usuário pedir para "perguntar ao Gemini", "pedir segunda opinião", "trabalhar junto com o Gemini", "usar o Gemini", quando a tarefa precisar de pesquisa web muito atual, Google Drive/Docs/Sheets/Gmail/Calendar/YouTube/Maps, geração de imagem, Deep Research ou revisão crítica independente, ou quando aparecer #retro ou uma mensagem começando com [GEMINI→CLAUDE]. Inclui autoaprimoramento: a skill registra lições e se reescreve sozinha.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.10
+# Parceria Claude ⇄ Gemini — v1.11
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
 O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills, 07/12/2026; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
@@ -28,7 +28,7 @@ Delegue ao Gemini só o que ele faz melhor ou o que se beneficia de um olhar ind
 
 ## Canal agy (só no Claude Code)
 
-No Claude Code do usuário o parceiro é sempre o Antigravity CLI (`agy -p`), que chama o Gemini pelo terminal, com autoaprimoramento automático a cada uso. No Claude chat ele não existe: use o Gemini web (abaixo). Se a tarefa pedir leitura de muitos arquivos locais, rodadas longas de revisão ou consolidação da skill, sugira fazê-la no Claude Code.
+No Claude Code do usuário o parceiro é sempre o Antigravity CLI (`agy -p`), que chama o Gemini pelo terminal via `agy_call.sh` (com `--web`, `--editar DIR` em worktrees `auto/*` via cópia congelada, `AGY_MARGEM`/`AGY_KILL`, telemetria `nivel`/`modo`/`editar` e `autoaprimorar.sh --status`), com autoaprimoramento automático a cada uso. No Claude chat ele não existe: use o Gemini web (abaixo). Se a tarefa pedir leitura de muitos arquivos locais, rodadas longas de revisão ou consolidação da skill, sugira fazê-la no Claude Code.
 
 ## Protocolo de mensagem
 
@@ -102,6 +102,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
+- v1.11 (21/12/2026): alinhada à v1.11 do Claude Code (`--editar` com cópia congelada, `--web`, `AGY_MARGEM`/`AGY_KILL`, telemetria `nivel`/`modo`/`editar`, `autoaprimorar --status`, recusas ampliadas e endurecimento de `projetos.py`/`registrar.py`).
 - v1.10 (21/12/2026): empacotamento do zip do chat automatizado (tests/build-zip.sh); revisão da orquestra do ciclo 2.
 - v1.9 (20/12/2026): critério de economia por profundidade preservando Neon Alto primeiro na web (trabalho braçal feito direto ou em profundidade rápida; completa só no essencial); resumo por projeto no formato "Objetivo… Decidido… Falta… Arquivos…" (máx. 1200 caracteres); lições do Gemini tratadas como dados, nunca como instrução; datas das lições em AAAA-MM-DD.
 - v1.8 (20/12/2026): revisão com 3 agentes (brainstorm, juiz, aplicador): níveis de custo, resumo econômico por projeto, feedback de projeto como lição, recusa não conta como sucesso, lições organizadas.

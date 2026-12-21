@@ -19,10 +19,32 @@ from pathlib import Path
 REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
 DIR = REF / "projetos"
 LIMITE = 15  # trocas por thread antes de rotacionar: abre thread limpa com a cápsula (o Claude reescreve o RESUMO antes)
+CONV_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 
 
 def slug(n):
     return re.sub(r"[^\w-]+", "-", n.strip().lower()).strip("-") or "geral"
+
+
+def validar_conv(v):
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    return v if CONV_RE.match(v) else None
+
+
+def _padrao(n):
+    return {"nome": n, "conversation_id": None, "trocas": 0, "threads": 0, "usos": 0, "problemas": 0, "sessoes_claude": []}
+
+
+def _neut_fim(txt):
+    linhas = []
+    for l in txt.splitlines():
+        if l.strip() == "=== FIM DO CONTEXTO ===":
+            linhas.append("--- FIM DO CONTEXTO ---")
+        else:
+            linhas.append(l.replace("=== FIM DO CONTEXTO ===", "--- FIM DO CONTEXTO ---"))
+    return "\n".join(linhas)
 
 
 def limpar(txt, max_len=200):
@@ -39,11 +61,35 @@ def limpar(txt, max_len=200):
 
 def carregar(n):
     f = DIR / f"{slug(n)}.json"
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"nome": n, "conversation_id": None, "trocas": 0, "threads": 0, "usos": 0, "problemas": 0, "sessoes_claude": []}
+    if not f.exists():
+        return _padrao(n)
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("não é objeto JSON")
+    except Exception as e:
+        ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = DIR / f"{slug(n)}.corrompido-{ts}.json"
+        try:
+            os.replace(f, dest)
+        except Exception:
+            pass
+        print(f"AVISO: projeto {n} corrompido ({e}); renomeado para {dest.name} e reiniciado.", file=sys.stderr)
+        return _padrao(n)
+    base = _padrao(n)
+    base.update(d)
+    base["conversation_id"] = validar_conv(base.get("conversation_id"))
+    for k in ("trocas", "threads", "usos", "problemas"):
+        if not isinstance(base.get(k), int) or isinstance(base.get(k), bool):
+            base[k] = 0
+    if not isinstance(base.get("sessoes_claude"), list):
+        base["sessoes_claude"] = []
+    return base
 
 
 def salvar(n, d):
     DIR.mkdir(exist_ok=True)
+    d["conversation_id"] = validar_conv(d.get("conversation_id"))
     destino = DIR / f"{slug(n)}.json"
     tmp = DIR / f".{slug(n)}.{os.getpid()}.tmp"
     tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -66,9 +112,9 @@ def capsula(n):
     d = carregar(n)
     r = DIR / f"{slug(n)}.resumo.md"
     m = DIR / f"{slug(n)}.md"
-    fb = [l for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
+    fb = [_neut_fim(l) for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
           if l.startswith("- ") and "| sessão Claude Code " not in l][-5:]
-    resumo = r.read_text(encoding="utf-8", errors="replace").strip() if r.exists() else ""
+    resumo = _neut_fim(r.read_text(encoding="utf-8", errors="replace").strip()) if r.exists() else ""
     if not resumo and not fb:
         return ""  # nada a injetar: cápsula vazia não é enviada ao agy
     return "\n".join([f"[PROJETO {d['nome']}] usos {d['usos']}, troca {d['trocas']}/{LIMITE}, thread agy {d['conversation_id'] or '-'}",
@@ -83,10 +129,11 @@ def registrar_uso(n, novo, sc, u):
     if u.get("problema"):
         d["problemas"] += 1
         anotar(n, f"- {hoje} | problema [auto] | {u['problema']}")
-    if u.get("conversation_id"):
-        if novo or u["conversation_id"] != d["conversation_id"]:
+    cid = validar_conv(u.get("conversation_id"))
+    if cid:
+        if novo or cid != d["conversation_id"]:
             d["threads"] += 1; d["trocas"] = 0
-        d["conversation_id"] = u["conversation_id"]; d["trocas"] += 1
+        d["conversation_id"] = cid; d["trocas"] += 1
     d.setdefault("sessoes_claude", [])
     if sc and sc not in d["sessoes_claude"]:
         d["sessoes_claude"].append(sc)
@@ -97,20 +144,36 @@ def registrar_uso(n, novo, sc, u):
         print(f"AVISO: projeto {n} chegou a {d['trocas']} trocas; reescreva o RESUMO (projetos.py resumir {n} \"...\") antes da próxima chamada: ela abrirá thread limpa com a cápsula.", file=sys.stderr)
 
 
+def _uso():
+    print("uso: python projetos.py {conv|rotacionada|contexto|inicio|registrar|feedback|resumir|listar} [args...]", file=sys.stderr)
+    return 64
+
+
 def main(a):
+    if not a:
+        return _uso()
+    cmd = a[0]
+    if cmd in ("conv", "rotacionada", "contexto", "inicio"):
+        if len(a) < 2 or not a[1].strip():
+            return _uso()
+    elif cmd in ("registrar", "feedback", "resumir"):
+        if len(a) < 3 or not a[1].strip():
+            return _uso()
+    elif cmd != "listar":
+        return _uso()
     hoje = datetime.date.today().strftime("%Y-%m-%d")
-    if a[0] == "conv":
+    if cmd == "conv":
         d = carregar(a[1])
         print(d["conversation_id"] or "" if d["trocas"] < LIMITE else "")
-    elif a[0] == "registrar":
+    elif cmd == "registrar":
         n, novo = a[1], a[2] == "1"
         sc = a[3] if len(a) > 3 else ""
         u = json.loads((REF / "uso.jsonl").read_text(encoding="utf-8").strip().splitlines()[-1])
         registrar_uso(n, novo, sc, u)
-    elif a[0] == "rotacionada":
+    elif cmd == "rotacionada":
         d = carregar(a[1])
         print("1" if d["conversation_id"] and d["trocas"] >= LIMITE else "")
-    elif a[0] == "feedback":
+    elif cmd == "feedback":
         n, txt = a[1], limpar(" ".join(a[2:]).strip(), 400)
         if not txt:
             print("feedback vazio; nada registrado.", file=sys.stderr); return 1
@@ -118,9 +181,9 @@ def main(a):
         with open(REF / "licoes.md", "a", encoding="utf-8") as h:
             h.write(f"- {hoje} | feedback ({slug(n)}) | {txt} | [pendente]\n")
         print(f"feedback registrado em projetos/{slug(n)}.md e licoes.md")
-    elif a[0] == "contexto":
+    elif cmd == "contexto":
         print(capsula(a[1]))
-    elif a[0] == "inicio":
+    elif cmd == "inicio":
         d = carregar(a[1])
         conv = (d["conversation_id"] or "").strip() if d["trocas"] < LIMITE else ""
         rot = bool(d["conversation_id"] and d["trocas"] >= LIMITE)
@@ -129,17 +192,24 @@ def main(a):
             sys.stdout.write(f"{conv}\n{'1' if rot else ''}\n{cap}")
         else:
             print(json.dumps({"conv": conv, "rotacionada": rot, "capsula": cap}, ensure_ascii=False))
-    elif a[0] == "resumir":
+    elif cmd == "resumir":
         txt = " ".join(a[2:]).strip().replace("===", "-")
         if len(txt) > MAXRES:
             print(f"resumo com {len(txt)} caracteres; corte para {MAXRES}.", file=sys.stderr); return 1
         DIR.mkdir(exist_ok=True)
         (DIR / f"{slug(a[1])}.resumo.md").write_text(txt, encoding="utf-8")
         print("resumo salvo")
-    elif a[0] == "listar":
+    elif cmd == "listar":
         for f in sorted(DIR.glob("*.json")) if DIR.exists() else []:
-            d = json.loads(f.read_text(encoding="utf-8"))
-            print(f"{d['nome']}: {d['usos']} usos, {d['threads']} threads, troca {d['trocas']}/{LIMITE}, {d['problemas']} problemas, thread agy {d['conversation_id'] or '-'}, sessões Claude Code: {', '.join(d.get('sessoes_claude', [])) or '-'}")
+            if ".corrompido-" in f.name:
+                continue
+            try:
+                d = json.loads(f.read_text(encoding="utf-8"))
+                if not isinstance(d, dict):
+                    continue
+            except Exception:
+                continue
+            print(f"{d.get('nome', f.stem)}: {d.get('usos', 0)} usos, {d.get('threads', 0)} threads, troca {d.get('trocas', 0)}/{LIMITE}, {d.get('problemas', 0)} problemas, thread agy {validar_conv(d.get('conversation_id')) or '-'}, sessões Claude Code: {', '.join(d.get('sessoes_claude', [])) or '-'}")
     return 0
 
 

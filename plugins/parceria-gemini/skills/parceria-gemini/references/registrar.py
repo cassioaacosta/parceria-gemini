@@ -42,11 +42,39 @@ def ler(p):
         return ""
 
 
+def _int(v, default=0):
+    try:
+        return int(str(v).strip())
+    except Exception:
+        return default
+
+
+def _append_linha(caminho, linha):
+    caminho = Path(caminho)
+    precisa_nl = False
+    if caminho.exists() and caminho.stat().st_size > 0:
+        with open(caminho, "rb") as fr:
+            fr.seek(-1, os.SEEK_END)
+            precisa_nl = fr.read(1) != b"\n"
+    with open(caminho, "a", encoding="utf-8") as fa:
+        if precisa_nl:
+            fa.write("\n")
+        fa.write(linha + "\n")
+
+
 def main():
-    fjson, ferr, saida, modelo, tempo, projeto, seg, cod, chars = sys.argv[1:10]
-    novo = sys.argv[10] if len(sys.argv) > 10 else "0"
-    sessao = sys.argv[11] if len(sys.argv) > 11 else ""
-    out, err, cod = ler(fjson), ler(ferr), int(cod)
+    args = sys.argv[1:]
+    if len(args) < 3:
+        print("uso: registrar.py JSON ERR SAIDA [MODELO TIMEOUT PROJETO SEGUNDOS EXIT CHARS_PEDIDO NOVO SESSAO]", file=sys.stderr)
+        return 64
+    args += [""] * max(0, 11 - len(args))
+    fjson, ferr, saida, modelo, tempo, projeto, seg, cod, chars, novo, sessao = args[:11]
+    novo = novo or "0"
+    out, err = ler(fjson), ler(ferr)
+    cod_i = _int(cod, 0)
+    seg_i = _int(seg, 0)
+    chars_i = _int(chars, 0)
+    tempo_s = str(_int(tempo, "?"))
     resposta, conv, status, usage = "", None, "ERRO", None
     try:
         d = json.loads(out)
@@ -71,10 +99,10 @@ def main():
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
     elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
-    elif cod in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l:
-        problema = f"tempo esgotado ({tempo}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
+    elif cod_i in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l:
+        problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
-        problema = f"falha (status={status}, exit={cod}): {err.strip()[:160]}"
+        problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160]}"
     elif RECUSA.search(resposta[:400]) and ("[GEMINI→CLAUDE]" not in resposta[:200] or len(resposta.strip()) < 500):
         recusa = True
         problema = f"{modelo} recusou o pedido; tentar gemini-4-carbon-high."
@@ -83,32 +111,36 @@ def main():
     else:
         problema = None
 
+    # grava SEMPRE o arquivo de saída e a linha de uso.jsonl antes de qualquer efeito colateral
     Path(saida).write_text(resposta, encoding="utf-8")
     if problema:
-        problema = projetos.limpar(problema) or "erro não detalhado"
+        try:
+            problema = projetos.limpar(problema) or "erro não detalhado"
+        except Exception:
+            problema = str(problema)[:200] or "erro não detalhado"
     reg = {"quando": datetime.datetime.now().isoformat(timespec="seconds"), "projeto": projeto,
            "modelo": modelo, "nivel": os.environ.get("AGY_REG_NIVEL", ""),
            "modo": os.environ.get("AGY_REG_MODO", ""), "editar": os.environ.get("AGY_REG_EDITAR", ""),
-           "segundos": int(seg), "status": status, "exit": cod,
-           "conversation_id": conv, "chars_pedido": int(chars or 0), "chars_resposta": len(resposta),
+           "segundos": seg_i, "status": status, "exit": cod_i,
+           "conversation_id": conv, "chars_pedido": chars_i, "chars_resposta": len(resposta),
            "problema": problema, "usage": usage}
-    with open(REF / "uso.jsonl", "a", encoding="utf-8") as f:
-        f.write(json.dumps(reg, ensure_ascii=False) + "\n")
-    if problema:
-        hoje = datetime.date.today().strftime("%Y-%m-%d")
-        marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
-        with open(REF / "licoes.md", "a", encoding="utf-8") as f:
-            f.write(f"- {hoje} | {marca} | {problema} | [pendente]\n")
-    if projeto:
-        projetos.registrar_uso(projeto, novo == "1", sessao, reg)
-    licao = extrair_licao(resposta)
-    if licao:
-        hoje = datetime.date.today().strftime("%Y-%m-%d")
-        with open(REF / "licoes.md", "a", encoding="utf-8") as f:
-            f.write(f"- {hoje} | gemini (agy) | {licao} | [pendente]\n")
+    _append_linha(REF / "uso.jsonl", json.dumps(reg, ensure_ascii=False))
+    try:
+        if problema:
+            hoje = datetime.date.today().strftime("%Y-%m-%d")
+            marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
+            _append_linha(REF / "licoes.md", f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
-            projetos.anotar(projeto, f"- {hoje} | lição do Gemini | {licao}")
-    print(f"status={status} segundos={seg} conversation_id={conv} problema={problema or '-'}")
+            projetos.registrar_uso(projeto, novo == "1", sessao, reg)
+        licao = extrair_licao(resposta)
+        if licao:
+            hoje = datetime.date.today().strftime("%Y-%m-%d")
+            _append_linha(REF / "licoes.md", f"- {hoje} | gemini (agy) | {licao} | [pendente]")
+            if projeto:
+                projetos.anotar(projeto, f"- {hoje} | lição do Gemini | {licao}")
+    except Exception as e:
+        print(f"AVISO: falha pós-registro em registrar.py: {e}", file=sys.stderr)
+    print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
     if recusa:
         return 3
     return 0 if status == "SUCCESS" and resposta.strip() else 1

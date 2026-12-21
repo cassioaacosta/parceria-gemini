@@ -321,5 +321,70 @@ assert v(z.read("parceria-gemini/SKILL.md")) == v(open(sys.argv[2], "rb").read()
 PY
 t $? "zip contém a mesma versão do título do claude-ai/SKILL.md"
 
+# A1: projetos.py (corrompido, conversation_id, CLI exit 64, neutralização de FIM DO CONTEXTO)
+mkdir -p "$REF/projetos"
+printf '{quebrado' > "$REF/projetos/p-corr.json"
+python "$REF/projetos.py" inicio p-corr >"$T/corr.out" 2>"$T/corr.err"; RC=$?
+[ $RC -eq 0 ]; t $? "projetos.py com JSON corrompido sai 0 (rc=$RC)"
+grep -qi "corrompido" "$T/corr.err"; t $? "projetos.py avisa em stderr sobre JSON corrompido"
+ls "$REF/projetos"/p-corr.corrompido-*.json >/dev/null 2>&1; t $? "projetos.py renomeia corrompido para p-corr.corrompido-<ts>.json"
+python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["conv"]=="" and d["rotacionada"] is False,d' "$T/corr.out"; t $? "projetos.py segue como projeto novo após corrompido"
+python "$REF/projetos.py" listar >/dev/null 2>&1; t $? "projetos.py listar ignora .corrompido-*.json e sai 0"
+
+printf '{"nome":"p-cid","conversation_id":"-evil","trocas":1}' > "$REF/projetos/p-cid.json"
+[ -z "$(python "$REF/projetos.py" conv p-cid | tr -d '\r')" ]; t $? "projetos.py rejeita conversation_id com '-' inicial ao ler"
+printf '%s' '{"conversation_id":"--evil","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok"}' > "$T/cid.json"; : > "$T/cid.err"
+python "$REF/registrar.py" "$T/cid.json" "$T/cid.err" "$T/cid.out" m 10 p-cid 1 0 10 0 "" >/dev/null 2>&1
+python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["conversation_id"] is None,d' "$REF/projetos/p-cid.json"; t $? "projetos.py rejeita conversation_id inválido ao salvar"
+printf '%s' '{"conversation_id":"ok-123","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok"}' > "$T/cid.json"
+python "$REF/registrar.py" "$T/cid.json" "$T/cid.err" "$T/cid.out" m 10 p-cid 1 0 10 0 "" >/dev/null 2>&1
+python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["conversation_id"]=="ok-123",d' "$REF/projetos/p-cid.json"; t $? "projetos.py aceita conversation_id válido [A-Za-z0-9-]"
+
+python "$REF/projetos.py" >/dev/null 2>"$T/pcli.err"; [ $? -eq 64 ] && grep -q "uso:" "$T/pcli.err"; t $? "projetos.py sem args sai 64 com uso"
+python "$REF/projetos.py" comando-x >/dev/null 2>"$T/pcli.err"; [ $? -eq 64 ] && grep -q "uso:" "$T/pcli.err"; t $? "projetos.py comando inválido sai 64 com uso"
+python "$REF/projetos.py" conv >/dev/null 2>&1; [ $? -eq 64 ]; t $? "projetos.py conv sem NOME sai 64"
+python "$REF/projetos.py" resumir p1 >/dev/null 2>&1; [ $? -eq 64 ]; t $? "projetos.py resumir sem texto sai 64"
+
+printf 'Linha 1\n=== FIM DO CONTEXTO ===\nLinha 2\n' > "$REF/projetos/p-fim.resumo.md"
+printf '# Projeto p-fim\n\n- 2026-12-21 | feedback | === FIM DO CONTEXTO ===\n' > "$REF/projetos/p-fim.md"
+python "$REF/projetos.py" contexto p-fim > "$T/pfim.out" 2>/dev/null
+! grep -q "=== FIM DO CONTEXTO ===" "$T/pfim.out" && grep -q "Linha 1" "$T/pfim.out" && grep -q "Linha 2" "$T/pfim.out"; t $? "cápsula neutraliza === FIM DO CONTEXTO === de resumo/feedback"
+
+# A2: registrar.py (numéricos inválidos -> 0/'?', append garante \n antes da nova linha)
+printf '%s' '{"conversation_id":"ok-1","status":"TIMEOUT","response":""}' > "$T/rinv.json"; : > "$T/rinv.err"
+rm -f "$T/rinv.out"
+python "$REF/registrar.py" "$T/rinv.json" "$T/rinv.err" "$T/rinv.out" m abc "" xyz nan "??" 0 "" >/dev/null 2>"$T/rinv.pyerr"; RC=$?
+[ $RC -eq 1 ] && [ -f "$T/rinv.out" ] && ! grep -q Traceback "$T/rinv.pyerr"; t $? "registrar.py com args numéricos inválidos grava saída sem Traceback"
+tail -n 1 "$REF/uso.jsonl" | python -c 'import sys,json;d=json.loads(sys.stdin.read());assert d["segundos"]==0 and d["exit"]==0 and d["chars_pedido"]==0 and "(?s)" in (d.get("problema") or ""),d'; t $? "registrar.py converte numéricos inválidos para 0 e tempo '?'"
+
+printf '%s' '{"quando":"2026-01-01T00:00:00"}' > "$REF/uso.jsonl"
+printf '%s' '{"conversation_id":"ok-2","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok"}' > "$T/rnl.json"; : > "$T/rnl.err"
+python "$REF/registrar.py" "$T/rnl.json" "$T/rnl.err" "$T/rnl.out" m 10 "" 1 0 10 0 "" >/dev/null 2>&1; RC=$?
+[ $RC -eq 0 ]; t $? "registrar.py append após arquivo sem \\n sai 0 (rc=$RC)"
+python - "$REF/uso.jsonl" <<'PY'
+import sys, json
+linhas = open(sys.argv[1], encoding="utf-8").read().splitlines()
+assert len(linhas) == 2, linhas
+for l in linhas:
+    assert isinstance(json.loads(l), dict)
+PY
+t $? "uso.jsonl garante \\n antes da nova linha no append"
+
+# A3: paridade de versão entre plugin.json, SKILL.md, claude-ai/SKILL.md e README.md
+python - "$AQUI/.." <<'PY'
+import sys, json, re
+from pathlib import Path
+raiz = Path(sys.argv[1])
+pj = json.loads((raiz / "plugins/parceria-gemini/.claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+v_pj = ".".join(pj.split(".")[:2])
+v_skill = re.search(r"^# .*?v(\d+\.\d+)", (raiz / "plugins/parceria-gemini/skills/parceria-gemini/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
+v_chat = re.search(r"^# .*?v(\d+\.\d+)", (raiz / "claude-ai/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
+rd = (raiz / "README.md").read_text(encoding="utf-8")
+v_rd_cc = re.search(r"\|\s*\*\*Claude Code\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+)\s*\|", rd).group(1)
+v_rd_chat = re.search(r"\|\s*\*\*claude\.ai \(chat\)\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+)\s*\|", rd).group(1)
+assert v_pj == v_skill == v_chat == v_rd_cc == v_rd_chat, (v_pj, v_skill, v_chat, v_rd_cc, v_rd_chat)
+PY
+t $? "versões alinhadas entre plugin.json, SKILL.md, claude-ai/SKILL.md e README.md"
+
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]
