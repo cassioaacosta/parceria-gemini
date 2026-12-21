@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agy falso para tests/smoke.sh. FAKE_MODO: ok | recusa | timeout | lixo | headless_negou | sucesso_citando_erro | timeout_agy | com_licao | sem_cabecalho | sobrescreve_wrapper (FAKE_WRAPPER=arquivo a sobrescrever com lixo).
+# agy falso para tests/smoke.sh. FAKE_MODO: ok | recusa | timeout | trava | lixo | headless_negou | sucesso_citando_erro | timeout_agy | com_licao | sem_cabecalho | sobrescreve_wrapper (FAKE_WRAPPER=arquivo a sobrescrever com lixo).
 # FAKE_LOG (opcional): recebe argumentos e cwd. FAKE_SEQ (opcional): arquivo com 1 modo por linha (consome a 1ª linha a cada chamada).
 if [ -n "${FAKE_LOG:-}" ]; then
   { echo "CWD:$(pwd)"; printf 'ARG:%s\n' "$@"; echo "---"; } >> "$FAKE_LOG"
@@ -15,6 +15,9 @@ case "$MODO" in
   recusa)
     printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"Sou um modelo de linguagem e não posso ajudar com isso","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   timeout) sleep 5;;
+  trava)
+    trap '' TERM
+    sleep 30;;
   lixo) echo "isto nao eh json <<<>>> ###";;
   headless_negou)
     echo "no output produced: permission denied" >&2

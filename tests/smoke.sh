@@ -50,6 +50,7 @@ bash "$W" "$T/grande.md" "$T/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 6
 nova; U0=$(usos); run --nivel barato; [ $RC -eq 0 ]; t $? "chamada ok deve sair 0 (rc=$RC)"
 [ "$(usos)" = "$((U0+1))" ]; t $? "ok adiciona 1 linha em uso.jsonl"
 tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert isinstance(d,dict)" ; t $? "última linha de uso.jsonl é JSON válido"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='plan' and d.get('editar')=='', d"; t $? "telemetria --nivel barato: nivel=barato, modo=plan, editar=''"
 grep -q "ok" "$T/resp.md"; t $? "resposta gravada em RESPOSTA"
 grep -qx "ARG:--mode" "$T/args.log" && grep -qx "ARG:plan" "$T/args.log"; t $? "--mode plan presente"
 ! grep -q "dangerously" "$T/args.log"; t $? "nunca --dangerously-skip-permissions"
@@ -84,7 +85,30 @@ FAKE_MODO=timeout; U0=$(usos); L0=$(licoes); run --timeout 1
 [ "$(usos)" = "$((U0+1))" ]; t $? "timeout registra 1 linha de uso"
 tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema')"; t $? "timeout registra problema"
 [ "$(licoes)" -gt "$L0" ]; t $? "timeout gera lição [auto]"
+
+# kill real no timeout (FAKE_MODO=trava ignora SIGTERM e dorme 30 s)
+FAKE_MODO=trava; U0=$(usos); T0=$(date +%s)
+AGY_MARGEM=0 AGY_KILL=1 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >"$T/out.txt" 2>"$T/err.txt"; RC=$?
+DUR=$(( $(date +%s) - T0 ))
+[ "$DUR" -lt 10 ]; t $? "trava termina em menos de 10 s (${DUR}s)"
+[ "$(usos)" = "$((U0+1))" ]; t $? "trava registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('exit') in (124,137), d; assert 'tempo esgotado' in (d.get('problema') or ''), d"; t $? "trava registra exit 124/137 e problema de tempo em uso.jsonl"
 FAKE_MODO=ok
+
+# AGY_KILL=0 rejeitado (rc 64); AGY_MARGEM=08 e =010 lidos em base 10 (8 e 10)
+U0=$(usos)
+AGY_KILL=0 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --nivel barato >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 64 ]; t $? "AGY_KILL=0 deve dar 64 (rc=$RC)"
+[ "$(usos)" = "$U0" ]; t $? "AGY_KILL=0 não registra uso"
+mkdir -p "$T/fakebin"
+printf '#!/usr/bin/env bash\necho "$1 $2 $3" > "%s/to.log"\nshift 3\nexec "$@"\n' "$T" > "$T/fakebin/timeout"
+chmod +x "$T/fakebin/timeout"
+PATH="$T/fakebin:$PATH" AGY_MARGEM=08 AGY_KILL=09 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ]; t $? "AGY_MARGEM=08 AGY_KILL=09 sai 0 (rc=$RC)"
+[ "$(tr -d '\r' < "$T/to.log")" = "-k 9 9" ]; t $? "AGY_MARGEM=08 e AGY_KILL=09 lidos em base 10 (-k 9 9)"
+PATH="$T/fakebin:$PATH" AGY_MARGEM=010 AGY_KILL=010 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >/dev/null 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ]; t $? "AGY_MARGEM=010 AGY_KILL=010 sai 0 (rc=$RC)"
+[ "$(tr -d '\r' < "$T/to.log")" = "-k 10 11" ]; t $? "AGY_MARGEM=010 e AGY_KILL=010 lidos em base 10 (-k 10 11)"
 
 # --editar
 nova; run --editar "$T/nao-existe"; [ $RC -eq 64 ]; t $? "--editar pasta inexistente deve dar 64 (rc=$RC)"
@@ -112,6 +136,9 @@ grep -q "ok" "$T/resp.md"; t $? "--editar congelado salva a resposta"
 [ "$(usos)" = "$((U0+1))" ]; t $? "--editar congelado registra no uso.jsonl original"
 ! ls "$REF/.tmp" 2>/dev/null | grep -q congelado; t $? "cópia congelada é removida"
 cp "$SKILL/references/agy_call.sh" "$W"; FAKE_MODO=ok
+tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar --nivel barato: nivel=barato, modo=accept-edits, editar=worktree"
+nova; run --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar sem --nivel deve sair 0 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar sem --nivel: nivel='', modo=accept-edits, editar=worktree"
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
 run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-dir deve dar 64 (rc=$RC)"
 run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
@@ -121,7 +148,7 @@ bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC 
 bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
 grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
 # timeout com SIGKILL de segurança nas duas chamadas
-[ "$(grep -c 'timeout -k 15 ' "$W")" = 2 ]; t $? "as duas chamadas usam timeout -k"
+[ "$(grep -c 'timeout -k ' "$W")" = 2 ]; t $? "as duas chamadas usam timeout -k"
 # SKILL.md: caminho do plugin
 ! grep -q "skills-parceria-gemini/antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md sem caminho de instalação antigo"
 grep -q "plugins/parceiro-do-claude-antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md aponta o plugin do repo"

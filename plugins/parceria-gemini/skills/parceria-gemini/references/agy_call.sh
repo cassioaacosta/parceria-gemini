@@ -168,15 +168,21 @@ if [ "$TAM" -gt 32767 ]; then
 elif [ "$TAM" -gt 30000 ]; then
   echo "AVISO: linha de comando com ~$TAM caracteres (teto 32767)." >&2
 fi
+AGY_MARGEM="${AGY_MARGEM:-30}"; AGY_KILL="${AGY_KILL:-15}"
+case "$AGY_MARGEM" in ''|*[!0-9]*) echo "AGY_MARGEM inválido: $AGY_MARGEM (use inteiro >= 0)" >&2; exit 64;; esac
+case "$AGY_KILL" in ''|*[!0-9]*) echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64;; esac
+AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
+[ "$AGY_KILL" -ge 1 ] || { echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64; }
 INI=$(date +%s)
 if [ -n "$EDITAR" ]; then
-  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k 15 $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 else
-  MSYS_NO_PATHCONV=1 timeout -k 15 $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+  MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))
-python "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
+AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
+  python "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move
 mkdir -p "$(dirname "$SAIDA")"
