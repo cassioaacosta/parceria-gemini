@@ -20,6 +20,8 @@ for _s in (sys.stdout, sys.stderr):
 from pathlib import Path
 
 REF = Path(__file__).resolve().parent
+sys.path.insert(0, str(REF))
+import projetos  # travas do SO e escrita atômica (mesmas do registrar.py)
 SKILL = REF.parent / "SKILL.md"
 GEM = REF / "gem-parceiro-do-claude.md"
 LICOES = REF / "licoes.md"
@@ -196,15 +198,16 @@ def main():
                 print(f"erro: informe a versão após {flag} (ex.: {flag} v1.9).", file=sys.stderr)
                 return 1
             versao = args[idx]
-            linhas = LICOES.read_text(encoding="utf-8").splitlines() if LICOES.exists() else []
             incluidas = est.get("incluidas")  # lições levadas ao último pedido; sem o campo, marca todas as pendentes
             inc = None if incluidas is None else {x.strip() for x in incluidas}
             alvo = lambda l: eh_pendente(l) and (inc is None or l.strip() in inc)
-            marcadas = sum(1 for l in linhas if alvo(l))
-            linhas = [l.replace("[pendente]", "").rstrip(" |") + f" | [{tag} {versao}]" if alvo(l) else l for l in linhas]
-            LICOES.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+            with projetos.trava("licoes"):  # mesma trava do registrar.py e do feedback: nenhuma lição nova se perde
+                linhas = LICOES.read_text(encoding="utf-8").splitlines() if LICOES.exists() else []
+                marcadas = sum(1 for l in linhas if alvo(l))
+                linhas = [l.replace("[pendente]", "").rstrip(" |") + f" | [{tag} {versao}]" if alvo(l) else l for l in linhas]
+                projetos.escrever_atomico(LICOES, "\n".join(linhas) + "\n")
             agora = datetime.datetime.now().isoformat(timespec="seconds")
-            ESTADO.write_text(json.dumps({"ultima": est.get("pedido_em") or agora, "versao": versao}), encoding="utf-8")
+            projetos.escrever_atomico(ESTADO, json.dumps({"ultima": est.get("pedido_em") or agora, "versao": versao}))
             restam = len(pendentes())
             print(f"{marcadas} lições marcadas como [{tag} {versao}]; {restam} continuam pendentes; contador zerado.")
             return 0
@@ -278,7 +281,7 @@ PRONTO QUANDO: cada ANTES existir literalmente no texto atual e cada mudança ci
     est_novo = dict(est)
     est_novo["incluidas"] = pend
     est_novo["pedido_em"] = datetime.datetime.now().isoformat(timespec="seconds")
-    ESTADO.write_text(json.dumps(est_novo, ensure_ascii=False), encoding="utf-8")
+    projetos.escrever_atomico(ESTADO, json.dumps(est_novo, ensure_ascii=False))
     nbytes = len(prompt.encode("utf-8"))
     if nbytes > 28000:
         print(f"AVISO: pedido com {nbytes} bytes; o wrapper mede o teto real (32767 caracteres) e aborta com exit 65 se passar.", file=sys.stderr)

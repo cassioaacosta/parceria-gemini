@@ -50,16 +50,10 @@ def _int(v, default=0):
 
 
 def _append_linha(caminho, linha):
+    """Acréscimo sob trava do SO (nome = arquivo): várias chamadas paralelas do agy não perdem nem misturam linhas."""
     caminho = Path(caminho)
-    precisa_nl = False
-    if caminho.exists() and caminho.stat().st_size > 0:
-        with open(caminho, "rb") as fr:
-            fr.seek(-1, os.SEEK_END)
-            precisa_nl = fr.read(1) != b"\n"
-    with open(caminho, "a", encoding="utf-8") as fa:
-        if precisa_nl:
-            fa.write("\n")
-        fa.write(linha + "\n")
+    with projetos.trava("licoes" if caminho.name == "licoes.md" else caminho.stem):
+        projetos.append_linha(caminho, linha)
 
 
 def main():

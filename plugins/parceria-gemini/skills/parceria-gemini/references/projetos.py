@@ -1,7 +1,6 @@
 """Projetos unificados: uma thread do agy por PROJETO + feedbacks do projeto (espelho da regra "uma thread por PROJETO" da skill do chat).
 
   python projetos.py conv NOME              -> imprime o conversation_id a retomar (vazio se não houver ou se passou de 15 trocas)
-  python projetos.py registrar NOME NOVO [SESSAO_CLAUDE]   -> chamado pelo agy_call.sh: lê a última linha de uso.jsonl e atualiza projetos/NOME.json
   python projetos.py feedback NOME "texto"  -> registra feedback do usuário/Claude no projeto e como lição pendente
   python projetos.py contexto NOME          -> cápsula compacta (estado + resumo + 5 últimos feedbacks, ~400 tokens): leia isto, não o .md inteiro
   python projetos.py resumir NOME "texto"|- -> substitui o resumo do projeto (máx. 1200 caracteres; "-" lê do stdin)
@@ -9,8 +8,11 @@
   python projetos.py inicio NOME [--linhas] -> uma chamada só p/ o agy_call.sh: JSON {"conv","rotacionada","capsula"} (--linhas: linha 1 conv, linha 2 1/vazio, resto cápsula)
   python projetos.py listar                 -> resumo de todos os projetos
 Arquivos: references/projetos/NOME.json (estado) e references/projetos/NOME.md (histórico de feedbacks e lições).
+Concorrência: travas do SO em references/.tmp/locks/ (msvcrt.locking / fcntl.flock; o kernel libera se o processo cair) e escrita
+atômica (temporário + fsync + os.replace). Ficam aqui, e não num módulo novo, porque a cópia congelada do --editar só leva
+agy_call.sh, registrar.py e projetos.py.
 """
-import datetime, json, os, re, sys
+import contextlib, datetime, json, os, re, sys, time
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -20,6 +22,99 @@ REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
 DIR = REF / "projetos"
 LIMITE = 15  # trocas por thread antes de rotacionar: abre thread limpa com a cápsula (o Claude reescreve o RESUMO antes)
 CONV_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
+ESPERA_TRAVA = 120  # segundos; depois disso a operação falha em vez de travar para sempre
+
+
+def dir_estado():
+    """Pasta de estado mutável (uso.jsonl, licoes.md, projetos/, .tmp/locks/): o REF original, mesmo na cópia congelada."""
+    return REF
+
+
+@contextlib.contextmanager
+def trava(nome):
+    """Trava exclusiva entre processos (msvcrt.locking no Windows, fcntl.flock fora dele). Nomes distintos não se aninham."""
+    d = dir_estado() / ".tmp" / "locks"
+    d.mkdir(parents=True, exist_ok=True)
+    h = open(d / (re.sub(r"[^\w.-]+", "-", nome) + ".lock"), "a+b")
+    fim = time.monotonic() + ESPERA_TRAVA
+    try:
+        if os.name == "nt":
+            import msvcrt
+            while True:
+                h.seek(0)
+                try:
+                    msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() > fim:
+                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
+                    time.sleep(0.02)
+        else:
+            import fcntl
+            while True:
+                try:
+                    fcntl.flock(h.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() > fim:
+                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
+                    time.sleep(0.02)
+        yield
+    finally:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                h.seek(0)
+                msvcrt.locking(h.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(h.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        h.close()
+
+
+def escrever_atomico(caminho, texto):
+    """Grava texto em caminho sem deixar arquivo pela metade: temporário + fsync + os.replace (repete se o Windows negar)."""
+    caminho = Path(caminho)
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    tmp = caminho.parent / f".{caminho.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as h:
+        h.write(texto)
+        h.flush()
+        os.fsync(h.fileno())
+    for i in range(50):
+        try:
+            os.replace(tmp, caminho)
+            return
+        except PermissionError:
+            if i == 49:
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                raise
+            time.sleep(0.02 * (i + 1))
+
+
+def append_linha(caminho, linha):
+    """Acrescenta 1 linha (garante \\n antes se o arquivo não terminar em \\n). Quem chama segura a trava do arquivo."""
+    caminho = Path(caminho)
+    precisa_nl = False
+    if caminho.exists() and caminho.stat().st_size > 0:
+        with open(caminho, "rb") as fr:
+            fr.seek(-1, os.SEEK_END)
+            precisa_nl = fr.read(1) != b"\n"
+    with open(caminho, "a", encoding="utf-8", newline="") as fa:
+        fa.write(("\n" if precisa_nl else "") + linha + "\n")
+        fa.flush()
+        os.fsync(fa.fileno())
+
+
+def licao(linha):
+    """Acrescenta uma linha a licoes.md sob a trava única de licoes.md (registrar.py, feedback e autoaprimorar --marcar)."""
+    with trava("licoes"):
+        append_linha(dir_estado() / "licoes.md", linha)
 
 
 def slug(n):
@@ -88,21 +183,17 @@ def carregar(n):
 
 
 def salvar(n, d):
-    DIR.mkdir(exist_ok=True)
     d["conversation_id"] = validar_conv(d.get("conversation_id"))
-    destino = DIR / f"{slug(n)}.json"
-    tmp = DIR / f".{slug(n)}.{os.getpid()}.tmp"
-    tmp.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, destino)
+    escrever_atomico(DIR / f"{slug(n)}.json", json.dumps(d, ensure_ascii=False, indent=1))
 
 
 def anotar(n, linha):
     DIR.mkdir(exist_ok=True)
     f = DIR / f"{slug(n)}.md"
-    if not f.exists():
-        f.write_text(f"# Projeto {n}: feedbacks e lições\n\n", encoding="utf-8")
-    with open(f, "a", encoding="utf-8") as h:
-        h.write(linha + "\n")
+    with trava(f"md-{slug(n)}"):
+        if not f.exists():
+            append_linha(f, f"# Projeto {n}: feedbacks e lições\n")
+        append_linha(f, linha)
 
 
 MAXRES = 1200
@@ -138,6 +229,13 @@ def capsula(n):
 
 
 def registrar_uso(n, novo, sc, u):
+    with trava(f"proj-{slug(n)}"):
+        d = _registrar_uso(n, novo, sc, u)
+    if d["trocas"] >= LIMITE:
+        print(f"AVISO: projeto {n} chegou a {d['trocas']} trocas; reescreva o RESUMO (projetos.py resumir {n} \"...\") antes da próxima chamada: ela abrirá thread limpa com a cápsula.", file=sys.stderr)
+
+
+def _registrar_uso(n, novo, sc, u):
     hoje = datetime.date.today().strftime("%Y-%m-%d")
     d = carregar(n)
     d["usos"] += 1
@@ -155,12 +253,11 @@ def registrar_uso(n, novo, sc, u):
         anotar(n, f"- {hoje} | sessão Claude Code {sc} ligada à thread agy {d['conversation_id']}")
     d["ultimo"] = u["quando"]
     salvar(n, d)
-    if d["trocas"] >= LIMITE:
-        print(f"AVISO: projeto {n} chegou a {d['trocas']} trocas; reescreva o RESUMO (projetos.py resumir {n} \"...\") antes da próxima chamada: ela abrirá thread limpa com a cápsula.", file=sys.stderr)
+    return d
 
 
 def _uso():
-    print("uso: python projetos.py {conv|rotacionada|contexto|inicio|registrar|feedback|resumir|listar} [args...]", file=sys.stderr)
+    print("uso: python projetos.py {conv|rotacionada|contexto|inicio|feedback|resumir|listar} [args...]", file=sys.stderr)
     return 64
 
 
@@ -171,7 +268,7 @@ def main(a):
     if cmd in ("conv", "rotacionada", "contexto", "inicio"):
         if len(a) < 2 or not a[1].strip():
             return _uso()
-    elif cmd in ("registrar", "feedback", "resumir"):
+    elif cmd in ("feedback", "resumir"):
         if len(a) < 3 or not a[1].strip():
             return _uso()
     elif cmd != "listar":
@@ -180,11 +277,6 @@ def main(a):
     if cmd == "conv":
         d = carregar(a[1])
         print(d["conversation_id"] or "" if d["trocas"] < LIMITE else "")
-    elif cmd == "registrar":
-        n, novo = a[1], a[2] == "1"
-        sc = a[3] if len(a) > 3 else ""
-        u = json.loads((REF / "uso.jsonl").read_text(encoding="utf-8").strip().splitlines()[-1])
-        registrar_uso(n, novo, sc, u)
     elif cmd == "rotacionada":
         d = carregar(a[1])
         print("1" if d["conversation_id"] and d["trocas"] >= LIMITE else "")
@@ -193,8 +285,7 @@ def main(a):
         if not txt:
             print("feedback vazio; nada registrado.", file=sys.stderr); return 1
         anotar(n, f"- {hoje} | feedback | {txt}")
-        with open(REF / "licoes.md", "a", encoding="utf-8") as h:
-            h.write(f"- {hoje} | feedback ({slug(n)}) | {txt} | [pendente]\n")
+        licao(f"- {hoje} | feedback ({slug(n)}) | {txt} | [pendente]")
         print(f"feedback registrado em projetos/{slug(n)}.md e licoes.md")
     elif cmd == "contexto":
         print(capsula(a[1]))
@@ -212,8 +303,8 @@ def main(a):
         txt = bruto.strip().replace("===", "-")
         if len(txt) > MAXRES:
             print(f"resumo com {len(txt)} caracteres; corte para {MAXRES}.", file=sys.stderr); return 1
-        DIR.mkdir(exist_ok=True)
-        (DIR / f"{slug(a[1])}.resumo.md").write_text(txt, encoding="utf-8")
+        with trava(f"proj-{slug(a[1])}"):
+            escrever_atomico(DIR / f"{slug(a[1])}.resumo.md", txt)
         print("resumo salvo")
     elif cmd == "listar":
         for f in sorted(DIR.glob("*.json")) if DIR.exists() else []:
