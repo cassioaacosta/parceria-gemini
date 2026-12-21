@@ -37,6 +37,10 @@ run --foo; [ $RC -eq 64 ]; t $? "opção desconhecida deve dar 64 (rc=$RC)"
 run --model claude-opus-4; [ $RC -eq 64 ]; t $? "modelo claude-* deve dar 64 (rc=$RC)"
 run --nivel inexistente; [ $RC -eq 64 ]; t $? "nível inválido deve dar 64 (rc=$RC)"
 run --timeout abc; [ $RC -eq 64 ]; t $? "timeout não numérico deve dar 64 (rc=$RC)"
+run --timeout 0; [ $RC -eq 64 ]; t $? "--timeout 0 deve dar 64 (rc=$RC)"
+run --model ""; [ $RC -eq 64 ]; t $? "--model vazio deve dar 64 (rc=$RC)"
+run --projeto ""; [ $RC -eq 64 ]; t $? "--projeto vazio deve dar 64 (rc=$RC)"
+run --resume ""; [ $RC -eq 64 ]; t $? "--resume vazio deve dar 64 (rc=$RC)"
 FAKE_LOG="$T/args.log" bash "$W" "$T/nao-existe.md" "$T/r.md" >/dev/null 2>&1; RC=$?; [ $RC -eq 66 ]; t $? "pedido inexistente deve dar 66 (rc=$RC)"
 python -c "print('[CLAUDE→GEMINI] ' + 'a'*40000)" > "$T/grande.md"
 bash "$W" "$T/grande.md" "$T/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 65 ]; t $? "pedido acima do teto deve dar 65 (rc=$RC)"
@@ -63,6 +67,7 @@ nova; run --nivel barato --web --timeout 50; grep -qx "ARG:50s" "$T/args.log"; t
 
 # recusa
 FAKE_MODO=recusa; U0=$(usos); L0=$(licoes); run --nivel barato
+[ $RC -eq 3 ]; t $? "recusa deve sair 3 (rc=$RC)"
 [ "$(usos)" = "$((U0+1))" ]; t $? "recusa registra 1 linha de uso"
 tail -n 1 "$REF/uso.jsonl" | grep -q "recusou"; t $? "recusa registra problema em uso.jsonl"
 [ "$(licoes)" -gt "$L0" ]; t $? "recusa gera lição [auto]"
@@ -101,6 +106,8 @@ grep -qx "ARG:--add-dir" "$T/args.log"; t $? "--editar passa --add-dir"
 WTM="$(cd "$WT" && pwd)"; grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar roda com cwd = worktree"
 [ "$(usos)" = "$((U0+1))" ]; t $? "--editar registra 1 linha de uso"
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
+run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-dir deve dar 64 (rc=$RC)"
+run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
 bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--editar mantém teto da linha de comando (rc=$RC)"
 
 # uso: sem argumentos
@@ -118,6 +125,95 @@ python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
 grep -q "Uso:" "$T/aa.txt"; t $? "autoaprimorar imprime Uso:"
 ! grep -q Traceback "$T/aa.err"; t $? "sem Traceback"
 rm -f "$REF/uso.jsonl"
+# --add-dir relativo vira caminho absoluto
+mkdir -p "$T/rel-dir"
+nova; ( cd "$T" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --add-dir "rel-dir" --nivel barato ) >/dev/null 2>&1; RC=$?
+[ $RC -eq 0 ]; t $? "--add-dir relativo deve sair 0 (rc=$RC)"
+REL_ABS="$(cd "$T/rel-dir" && pwd)"; command -v cygpath >/dev/null 2>&1 && REL_ABS="$(cygpath -m "$REL_ABS")"
+grep -qxF "ARG:$REL_ABS" "$T/args.log"; t $? "--add-dir relativo vira caminho absoluto"
+
+# registrar.py: falso positivo em SUCCESS, timeout nativo do agy, headless negou, sem cabeçalho, LIÇÃO
+FAKE_MODO=sucesso_citando_erro; U0=$(usos); L0=$(licoes); run --nivel barato
+[ $RC -eq 0 ]; t $? "sucesso_citando_erro deve sair 0 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema') is None"; t $? "sucesso_citando_erro não marca problema"
+[ "$(licoes)" = "$L0" ]; t $? "sucesso_citando_erro não gera lição [auto]"
+
+FAKE_MODO=timeout_agy; L0=$(licoes); run --nivel barato
+[ $RC -eq 1 ]; t $? "timeout_agy deve sair 1 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | grep -q "tempo esgotado"; t $? "timeout_agy registra tempo esgotado"
+[ "$(licoes)" -gt "$L0" ]; t $? "timeout_agy gera lição [auto]"
+
+FAKE_MODO=headless_negou; L0=$(licoes); run --nivel barato
+[ $RC -eq 1 ]; t $? "headless_negou deve sair 1 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | grep -q "headless negou"; t $? "headless_negou registra problema específico"
+[ "$(licoes)" -gt "$L0" ]; t $? "headless_negou gera lição [auto]"
+
+FAKE_MODO=sem_cabecalho; L0=$(licoes); run --nivel barato
+[ $RC -eq 0 ]; t $? "sem_cabecalho mantém saída 0 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | grep -q "cabeçalho"; t $? "sem_cabecalho registra problema de cabeçalho"
+[ "$(licoes)" -gt "$L0" ]; t $? "sem_cabecalho gera lição [auto]"
+
+FAKE_MODO=com_licao; run --nivel barato --projeto proj-licao
+[ $RC -eq 0 ]; t $? "com_licao deve sair 0 (rc=$RC)"
+grep -q "evitar flag X / teste (pendente)" "$REF/licoes.md"; t $? "com_licao sanitiza e grava em licoes.md"
+grep -q "evitar flag X / teste (pendente)" "$REF/projetos/proj-licao.md"; t $? "com_licao grava em projetos/<nome>.md"
+FAKE_MODO=ok
+
+# projetos.py: cápsula vazia omitida, sanitização, cápsula após cabeçalho, retomada e rotação em 15 trocas
+nova; run --nivel barato --projeto p1
+[ $RC -eq 0 ]; t $? "projeto p1 primeira chamada sai 0 (rc=$RC)"
+! grep -q "CONTEXTO DO PROJETO" "$T/args.log"; t $? "cápsula vazia não é injetada"
+python "$REF/projetos.py" resumir p1 "Objetivo X === ok" >/dev/null 2>&1; t $? "projetos.py resumir sai 0"
+python "$REF/projetos.py" feedback p1 "nota | [pendente] === fim" >/dev/null 2>&1; t $? "projetos.py feedback sai 0"
+grep -q "nota / (pendente) - fim" "$REF/projetos/p1.md"; t $? "feedback sanitizado em projetos/p1.md"
+nova; run --nivel barato --projeto p1 --novo
+! grep -qx "ARG:-r" "$T/args.log"; t $? "--novo não envia -r"
+python -c '
+import sys
+txt = open(sys.argv[1], encoding="utf-8").read()
+i_hdr = txt.find("ARG:[CLAUDE→GEMINI]")
+i_ctx = txt.find("=== CONTEXTO DO PROJETO")
+assert i_hdr != -1 and i_ctx > i_hdr, (i_hdr, i_ctx)
+' "$T/args.log"; t $? "cápsula injetada após cabeçalho [CLAUDE→GEMINI]"
+nova; run --nivel barato --projeto p1
+grep -qx "ARG:-r" "$T/args.log" && grep -qx "ARG:fake-1" "$T/args.log"; t $? "chamada seguinte retoma -r fake-1"
+! grep -q "CONTEXTO DO PROJETO" "$T/args.log"; t $? "thread retomada não reinjeta cápsula"
+python -c '
+import json, sys
+p = sys.argv[1]
+d = json.loads(open(p, encoding="utf-8").read())
+d["trocas"] = 15
+open(p, "w", encoding="utf-8").write(json.dumps(d))
+' "$REF/projetos/p1.json"
+nova; run --nivel barato --projeto p1
+! grep -qx "ARG:-r" "$T/args.log"; t $? "rotação em 15 trocas omite -r"
+grep -q "CONTEXTO DO PROJETO" "$T/args.log"; t $? "rotação em 15 trocas injeta cápsula"
+grep -q "thread rotacionada" "$T/err.txt"; t $? "rotação em 15 trocas avisa no stderr"
+
+# autoaprimorar.py e autoaprimorar.sh
+rm -rf "$REF/propostas" "$REF/.estado.json" "$REF/uso.jsonl"
+printf '# Lições\n\n## Lições\n' > "$REF/licoes.md"
+bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 0 ]; t $? "autoaprimorar --check abaixo do gatilho sai 0 (rc=$RC)"
+for i in 1 2 3 4 5; do printf -- '- 2026-12-21 | canal | licao %d | [pendente]\n' "$i" >> "$REF/licoes.md"; done
+bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 2 ]; t $? "autoaprimorar --check com 5 pendentes sai 2 (rc=$RC)"
+
+FAKE_MODO=timeout_agy; U0=$(usos)
+bash "$REF/autoaprimorar.sh" --force >"$T/auto.out" 2>"$T/auto.err"; RC=$?
+[ $RC -eq 1 ]; t $? "autoaprimorar em timeout_agy sai 1 (rc=$RC)"
+[ "$(usos)" = "$((U0+1))" ]; t $? "autoaprimorar em timeout_agy não dispara fallback --embutir"
+
+printf 'headless_negou\nok\n' > "$T/seq.txt"
+U0=$(usos)
+FAKE_MODO=ok FAKE_SEQ="$T/seq.txt" bash "$REF/autoaprimorar.sh" --force >"$T/auto.out" 2>"$T/auto.err"; RC=$?
+[ $RC -eq 2 ]; t $? "autoaprimorar fallback headless_negou->ok sai 2 (rc=$RC)"
+[ "$(usos)" = "$((U0+2))" ]; t $? "autoaprimorar fallback registra 2 chamadas"
+grep -q "^PROPOSTA: " "$T/auto.out"; t $? "autoaprimorar fallback imprime PROPOSTA:"
+
+printf -- '- 2026-12-21 | canal | licao nova apos pedido | [pendente]\n' >> "$REF/licoes.md"
+bash "$REF/autoaprimorar.sh" --marcar v1.11 >/dev/null 2>&1; RC=$?
+[ $RC -eq 0 ]; t $? "autoaprimorar --marcar sai 0 (rc=$RC)"
+grep -q "licao 1 | \[aplicada v1.11\]" "$REF/licoes.md"; t $? "--marcar aplica v1.11 nas incluídas"
+grep -q "licao nova apos pedido | \[pendente\]" "$REF/licoes.md"; t $? "--marcar preserva lição nova pendente"
 
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

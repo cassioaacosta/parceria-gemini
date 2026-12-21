@@ -19,21 +19,30 @@ PEDIDO="$1"; SAIDA="$2"; shift 2
 [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
 [ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
-NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan
+NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --model) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; MODELO="$2"; MODEL_EXPL=1; shift 2;;
+    --model)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
+      MODELO="$2"; MODEL_EXPL=1; shift 2;;
     --timeout)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       case "$2" in ''|*[!0-9]*) echo "timeout inválido: $2 (use segundos inteiros)" >&2; exit 64;; esac
+      [ "$2" -gt 0 ] || { echo "timeout inválido: $2 (use inteiro > 0)" >&2; exit 64; }
       TEMPO="$2"; TEMPO_EXPL=1; shift 2;;
     --add-dir)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       DIR="$2"
       [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR" >&2; exit 66; }
+      DIR="$(cd "$DIR" && pwd)"
       command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
+      ADD_DIR_EXPL=1
       EXTRA+=(--add-dir "$DIR"); shift 2;;
-    --resume) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; RESUME="$2"; shift 2;;
+    --resume)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
+      RESUME="$2"; shift 2;;
     --novo) NOVO=1; shift;;
     --nivel)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
@@ -46,12 +55,16 @@ while [ $# -gt 0 ]; do
       shift 2;;
     --web) WEB=1; shift;;
     --editar) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; EDITAR="$2"; shift 2;;
-    --projeto) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; PROJETO="$2"; shift 2;;
+    --projeto)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
+      PROJETO="$2"; shift 2;;
     *) echo "opção desconhecida: $1" >&2; exit 64;;
   esac
 done
 # --editar: só em worktree git linkado cuja branch comece com auto/ (o agy edita arquivos só ali)
 if [ -n "$EDITAR" ]; then
+  [ "$ADD_DIR_EXPL" -eq 0 ] || { echo "erro: --editar não pode ser combinado com --add-dir (edição restrita ao worktree auto/*)" >&2; exit 64; }
   [ -d "$EDITAR" ] || { echo "erro: --editar exige uma pasta existente: $EDITAR" >&2; exit 64; }
   EDITAR="$(cd "$EDITAR" && pwd)"
   RAMO="$(git -C "$EDITAR" rev-parse --abbrev-ref HEAD 2>/dev/null | tr -d '\r')"
@@ -60,7 +73,7 @@ if [ -n "$EDITAR" ]; then
   TOP="$(git -C "$EDITAR" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
   case "$RAMO" in auto/?*) ;; *) echo "erro: --editar exige worktree de branch auto/* (branch atual: ${RAMO:-nenhuma}): $EDITAR" >&2; exit 64;; esac
   [ -n "$GD" ] && [ "$GD" != "$GC" ] || { echo "erro: --editar exige um worktree git linkado (git worktree add), não o repositório principal: $EDITAR" >&2; exit 64; }
-  [ "$(cd "$TOP" && pwd)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: $TOP" >&2; exit 64; }
+  [ -n "$TOP" ] && [ "$(cd "$TOP" && pwd)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: ${TOP:-desconhecida}" >&2; exit 64; }
   MODO=accept-edits
   DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
   EXTRA+=(--add-dir "$DIRE")
