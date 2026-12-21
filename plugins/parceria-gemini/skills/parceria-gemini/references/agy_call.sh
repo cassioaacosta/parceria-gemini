@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
-# Uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR]
+# Uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR]
 # --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
 # --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 120 s (pesquisa web leva ~50 s), salvo --timeout explícito.
 # Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
@@ -29,7 +29,7 @@ varrer() {
   done
 }
 varrer "$@"
-USO_TXT="uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--seco] [--help]"
+USO_TXT="uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--seco] [--help]"
 if [ "$V_HELP" -eq 1 ]; then
     cat <<EOF
 $USO_TXT
@@ -39,6 +39,7 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 --projeto NOME retoma a conversa do projeto; --novo abre thread limpa. --resume ID só aceita [A-Za-z0-9-] sem começar por "-".
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
+PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sair); vazio dá exit 64; todas as demais checagens valem.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 127 agy ausente.
 EOF
@@ -78,6 +79,19 @@ if [ $# -lt 2 ]; then
 fi
 PEDIDO="$1"; SAIDA="$2"; shift 2
 [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
+TMP="$REF/.tmp"; mkdir -p "$TMP"
+ID="$(date +%s)-$$"
+limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.prompt" "$TMP/$ID.stdin"; }
+trap limpar_tmp EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# PEDIDO "-": lê o pedido da entrada padrão para um temporário em $REF/.tmp (removido pelo trap); as demais checagens valem igual
+if [ "$PEDIDO" = "-" ]; then
+  [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
+  cat > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
+  grep -q '[^[:space:]]' "$TMP/$ID.stdin" || { echo "erro: pedido vazio na entrada padrão" >&2; exit 64; }
+  PEDIDO="$TMP/$ID.stdin"
+fi
 [ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
 SECO=0; EDITAR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
@@ -218,12 +232,6 @@ esac
 case "$PROMPT" in
   -*) echo "AVISO: pedido começando com - seria lido como opção pelo agy; prefixo neutro adicionado." >&2; PROMPT="Pedido: $PROMPT";;
 esac
-TMP="$REF/.tmp"; mkdir -p "$TMP"
-ID="$(date +%s)-$$"
-limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.prompt"; }
-trap limpar_tmp EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 # teto real da linha de comando (Windows: 32767 caracteres UTF-16 no total). O pedido vai por arquivo no .tmp
 # (o Python empacotado só lê a pasta da skill); os demais argumentos são medidos como serão passados.
 ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)

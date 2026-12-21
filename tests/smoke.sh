@@ -481,6 +481,17 @@ for l in linhas:
 PY
 t $? "uso.jsonl garante \\n antes da nova linha no append"
 
+# C6: PEDIDO "-" lê da entrada padrão
+FAKE_MODO=ok
+nova; U0=$(usos); FAKE_LOG="$T/args.log" bash "$W" - "$T/resp-stdin.md" --nivel barato <"$T/pedido.md" >"$T/out.txt" 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ] && grep -q "TAREFA: x" "$T/args.log" && grep -q "ok" "$T/resp-stdin.md" && [ "$(usos)" = "$((U0+1))" ]; t $? "stdin: pedido chega ao agy falso e registra uso (rc=$RC)"
+: > "$T/vazio.txt"; U0=$(usos); bash "$W" - "$T/r.md" <"$T/vazio.txt" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ "$(usos)" = "$U0" ]; t $? "stdin vazio deve dar 64 (rc=$RC)"
+nova; U0=$(usos); bash "$W" - "$T/r-seco.md" --seco <"$T/pedido.md" >"$T/out.txt" 2>&1; RC=$?; [ $RC -eq 0 ] && [ ! -s "$T/args.log" ] && [ ! -e "$T/r-seco.md" ] && [ "$(usos)" = "$U0" ] && grep -q "seco:" "$T/out.txt"; t $? "--seco com stdin sai 0 sem agy nem uso (rc=$RC)"
+bash "$W" - "$T/r.md" <"$T/grande.md" >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "stdin acima do teto deve dar 65 (rc=$RC)"
+bash "$W" - "$T/r.md" --model claude-opus-4 <"$T/pedido.md" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "stdin mantém bloqueio de claude-* (rc=$RC)"
+printf 'sem cabecalho\n' | bash "$W" - "$T/r.md" --seco >/dev/null 2>"$T/err.txt"; grep -q "AVISO: pedido sem cabeçalho" "$T/err.txt"; t $? "stdin mantém aviso de cabeçalho"
+ls "$REF/.tmp" | grep -q '\.stdin$'; [ $? -ne 0 ]; t $? "temporário .stdin removido ao sair"
+
 # A3: paridade de versão entre plugin.json, SKILL.md, claude-ai/SKILL.md e README.md
 python - "$AQUI/.." <<'PY'
 import sys, json, re
