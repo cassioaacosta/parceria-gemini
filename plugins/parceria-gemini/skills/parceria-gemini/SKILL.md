@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Dupla Claude ⇄ Gemini (Google). No Claude Code o parceiro é o Antigravity CLI (agy, references/agy_call.sh); Gemini web só para apps Google, Deep Research e imagens. Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão crítica e pesquisa web atual (gatilhos: #retro, [GEMINI→CLAUDE]). Não use para o que o Claude resolve sozinho nem para enviar segredos.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.14.1
+# Parceria Claude ⇄ Gemini — v1.15.0
 
 Dupla de trabalho: o Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica (red team). Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`). Outras úteis na web: `get-more-perspectives`, `argus`, `generate-fresh-ideas`, `match-my-writing-style`.
 Delegue só o que o Gemini faz melhor ou o que pede olhar independente; diga no CONTEXTO o que já foi validado localmente.
@@ -68,5 +68,6 @@ Estado (uso, lições, projetos, config) fica em `$AGY_STATE_DIR` (padrão `~/.c
 5. Verifique flags do agy contra `--help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
+- v1.15.0 (21/12/2026): Fase 3: estado em `AGY_STATE_DIR` (fora da skill) com `migrar_estado.py`; `config.json` com `doc_id` e fila `licoes.md` (`--fila`/`--sincronizado`); `preflight.py` (segredos e pastas proibidas, exit 67); `autoaprimorar=sim` no wrapper e autoaprimorar em padrao; description < 400; smoke em `tests/smoke/`; CI Windows+Ubuntu; `tests/real-agy.sh`; plugin agy v1.1.
 - v1.14.1 (21/12/2026): correções: travas do SO e escrita atômica (uso, lições, projetos), `.estado.json` corrompido tolerado, pedido com nome único, timeout fora do gatilho, staging com 6 arquivos, empacotar via `claude-ai/`; doc de `--seco`/stdin, plugin OU sync.sh.
-- v1.14 (21/12/2026): SKILL.md enxuto (regras inegociáveis explícitas no núcleo; detalhes do wrapper, ritual web, autoaprimoramento e changelog antigo em `references/`); smoke exige cada regra e um teto de bytes. Anteriores: `references/changelog.md`.
+Anteriores: `references/changelog.md`.

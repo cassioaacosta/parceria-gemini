@@ -15,7 +15,7 @@ Pedido: por padrão (staging) copia 6 arquivos (SKILL.md, habilidade, agy-detalh
 propostas/revisao-atual/ e manda o Gemini lê-los com --add-dir (DIR:); com --embutir cola só SKILL.md e a habilidade no pedido (abaixo do teto) (cópia compactada sem perda: LF, sem espaços finais nem linhas vazias repetidas).
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
 """
-import datetime, json, os, re, shutil, sys
+import datetime, json, os, re, shutil, sys, time
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -86,8 +86,19 @@ def estado():
     """Lê .estado.json; se estiver corrompido, renomeia para .estado.corrompido-TS.json, avisa e segue com o padrão."""
     if not ESTADO.exists():
         return {"ultima": ""}
+    texto = None
+    for i in range(50):  # no Windows, ler durante o os.replace de outro processo dá PermissionError: é concorrência, não corrupção
+        try:
+            texto = ESTADO.read_text(encoding="utf-8")
+            break
+        except PermissionError:
+            time.sleep(0.02 * (i + 1))
+        except FileNotFoundError:
+            return {"ultima": ""}
+    if texto is None:
+        return {"ultima": ""}
     try:
-        d = json.loads(ESTADO.read_text(encoding="utf-8"))
+        d = json.loads(texto)
         if not isinstance(d, dict) or not isinstance(d.get("ultima", ""), str):
             raise ValueError("não é objeto JSON válido")
         d.setdefault("ultima", "")
