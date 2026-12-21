@@ -50,6 +50,7 @@ bash "$W" "$T/grande.md" "$T/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 6
 nova; U0=$(usos); run --nivel barato; [ $RC -eq 0 ]; t $? "chamada ok deve sair 0 (rc=$RC)"
 [ "$(usos)" = "$((U0+1))" ]; t $? "ok adiciona 1 linha em uso.jsonl"
 tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert isinstance(d,dict)" ; t $? "última linha de uso.jsonl é JSON válido"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='plan' and d.get('editar')=='', d"; t $? "telemetria --nivel barato: nivel=barato, modo=plan, editar=''"
 grep -q "ok" "$T/resp.md"; t $? "resposta gravada em RESPOSTA"
 grep -qx "ARG:--mode" "$T/args.log" && grep -qx "ARG:plan" "$T/args.log"; t $? "--mode plan presente"
 ! grep -q "dangerously" "$T/args.log"; t $? "nunca --dangerously-skip-permissions"
@@ -84,6 +85,14 @@ FAKE_MODO=timeout; U0=$(usos); L0=$(licoes); run --timeout 1
 [ "$(usos)" = "$((U0+1))" ]; t $? "timeout registra 1 linha de uso"
 tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema')"; t $? "timeout registra problema"
 [ "$(licoes)" -gt "$L0" ]; t $? "timeout gera lição [auto]"
+
+# kill real no timeout (FAKE_MODO=trava ignora SIGTERM e dorme 30 s)
+FAKE_MODO=trava; U0=$(usos); T0=$(date +%s)
+AGY_MARGEM=0 AGY_KILL=1 FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --timeout 1 >"$T/out.txt" 2>"$T/err.txt"; RC=$?
+DUR=$(( $(date +%s) - T0 ))
+[ "$DUR" -lt 10 ]; t $? "trava termina em menos de 10 s (${DUR}s)"
+[ "$(usos)" = "$((U0+1))" ]; t $? "trava registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('exit') in (124,137), d; assert 'tempo esgotado' in (d.get('problema') or ''), d"; t $? "trava registra exit 124/137 e problema de tempo em uso.jsonl"
 FAKE_MODO=ok
 
 # --editar
@@ -105,6 +114,9 @@ grep -qx "ARG:--add-dir" "$T/args.log"; t $? "--editar passa --add-dir"
 ! grep -q "dangerously" "$T/args.log"; t $? "--editar sem --dangerously-skip-permissions"
 WTM="$(cd "$WT" && pwd)"; grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar roda com cwd = worktree"
 [ "$(usos)" = "$((U0+1))" ]; t $? "--editar registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar --nivel barato: nivel=barato, modo=accept-edits, editar=worktree"
+nova; run --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar sem --nivel deve sair 0 (rc=$RC)"
+tail -n 1 "$REF/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cygpath -m "$WTM")"; t $? "telemetria --editar sem --nivel: nivel='', modo=accept-edits, editar=worktree"
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
 run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-dir deve dar 64 (rc=$RC)"
 run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
@@ -114,7 +126,7 @@ bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC 
 bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
 grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
 # timeout com SIGKILL de segurança nas duas chamadas
-[ "$(grep -c 'timeout -k 15 ' "$W")" = 2 ]; t $? "as duas chamadas usam timeout -k"
+[ "$(grep -c 'timeout -k ' "$W")" = 2 ]; t $? "as duas chamadas usam timeout -k"
 # SKILL.md: caminho do plugin
 ! grep -q "skills-parceria-gemini/antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md sem caminho de instalação antigo"
 grep -q "plugins/parceiro-do-claude-antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md aponta o plugin do repo"

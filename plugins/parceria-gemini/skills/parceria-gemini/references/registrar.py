@@ -4,7 +4,7 @@ Args: JSON ERR SAIDA MODELO TIMEOUT PROJETO SEGUNDOS EXIT CHARS_PEDIDO [NOVO] [S
 Grava: SAIDA (texto da resposta), references/uso.jsonl (1 linha por uso) e, se houver problema, uma lição [auto] em licoes.md.
 Exit 0 se a resposta veio com sucesso, 3 em recusa, 1 caso contrário.
 """
-import datetime, json, re, sys
+import datetime, json, os, re, sys
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -71,7 +71,7 @@ def main():
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
     elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
-    elif cod == 124 or status.upper() == "TIMEOUT" or "timed out" in err_l:
+    elif cod in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l:
         problema = f"tempo esgotado ({tempo}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
         problema = f"falha (status={status}, exit={cod}): {err.strip()[:160]}"
@@ -87,7 +87,9 @@ def main():
     if problema:
         problema = projetos.limpar(problema) or "erro não detalhado"
     reg = {"quando": datetime.datetime.now().isoformat(timespec="seconds"), "projeto": projeto,
-           "modelo": modelo, "segundos": int(seg), "status": status, "exit": cod,
+           "modelo": modelo, "nivel": os.environ.get("AGY_REG_NIVEL", ""),
+           "modo": os.environ.get("AGY_REG_MODO", ""), "editar": os.environ.get("AGY_REG_EDITAR", ""),
+           "segundos": int(seg), "status": status, "exit": cod,
            "conversation_id": conv, "chars_pedido": int(chars or 0), "chars_resposta": len(resposta),
            "problema": problema, "usage": usage}
     with open(REF / "uso.jsonl", "a", encoding="utf-8") as f:
