@@ -165,6 +165,17 @@ python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
 [ $RC -eq 0 ]; t $? "--status com resumo por nivel/modo sai 0 (rc=$RC)"
 grep -qF "  nivel=barato modo=plan: 2 usos, 15 tokens" "$T/aa.txt"; t $? "resumo soma tokens de tokens e usage.total_tokens"
 grep -qF "  nivel=? modo=plan: 1 usos, tokens ausentes" "$T/aa.txt"; t $? "chave ausente conta como '?' e sem tokens fica 'tokens ausentes'"
+rm -f "$REF/uso.jsonl"
+# chaves só com espaços viram '?'; tokens negativos/booleanos não contam; marcador parcial
+printf '%s\n' '{"nivel":"  ","modo":" plan ","tokens":10}' '{"nivel":"?","modo":"plan","tokens":-3}' '{"nivel":"?","modo":"plan","tokens":true}' > "$REF/uso.jsonl"
+python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
+[ $RC -eq 0 ]; t $? "--status com chaves em branco sai 0 (rc=$RC)"
+grep -qF "  nivel=? modo=plan: 3 usos, 10 tokens (parcial: 2 sem tokens)" "$T/aa.txt"; t $? "chave em branco vira '?', tokens negativos/booleanos ignorados, marcador parcial"
+rm -f "$REF/uso.jsonl"
+printf '%s\n' '{"nivel":"caro","modo":"plan","tokens":7}' '{"nivel":"caro","modo":"plan"}' '{"nivel":"caro","modo":"plan","usage":{"total_tokens":3}}' '{"nivel":"caro","modo":"plan"}' > "$REF/uso.jsonl"
+python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"
+grep -qF "  nivel=caro modo=plan: 4 usos, 10 tokens (parcial: 2 sem tokens)" "$T/aa.txt"; t $? "grupo parcial mostra '(parcial: N sem tokens)'"
+rm -f "$REF/uso.jsonl"
 # --add-dir relativo vira caminho absoluto
 mkdir -p "$T/rel-dir"
 nova; ( cd "$T" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --add-dir "rel-dir" --nivel barato ) >/dev/null 2>&1; RC=$?

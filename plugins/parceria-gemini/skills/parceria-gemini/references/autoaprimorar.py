@@ -78,11 +78,15 @@ def estado():
 
 
 def _inteiro(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def _texto_chave(v):
+    return str(v or "").strip() or "?"
 
 
 def resumo_grupos():
-    """Usos de uso.jsonl agrupados por (nivel, modo); chaves ausentes ou vazias viram '?'. Linhas malformadas são puladas."""
+    """Usos de uso.jsonl agrupados por (nivel, modo); chaves ausentes ou só com espaços viram '?'. Linhas malformadas são puladas."""
     if not USO.exists():
         return []
     grupos = {}
@@ -93,17 +97,26 @@ def resumo_grupos():
             continue
         if not isinstance(d, dict):
             continue
-        chave = tuple(str(d.get(k) or "?") for k in ("nivel", "modo"))
-        g = grupos.setdefault(chave, {"usos": 0, "tokens": None})
+        chave = tuple(_texto_chave(d.get(k)) for k in ("nivel", "modo"))
+        g = grupos.setdefault(chave, {"usos": 0, "sem": 0, "tokens": None})
         g["usos"] += 1
         tok = _inteiro(d.get("tokens"))
         if tok is None and isinstance(d.get("usage"), dict):
             tok = _inteiro(d["usage"].get("total_tokens"))
-        if tok is not None:
+        if tok is None:
+            g["sem"] += 1
+        else:
             g["tokens"] = (g["tokens"] or 0) + tok
-    return [f"  nivel={n} modo={m}: {g['usos']} usos, "
-            + (f"{g['tokens']} tokens" if g["tokens"] is not None else "tokens ausentes")
-            for (n, m), g in sorted(grupos.items())]
+    saida = []
+    for (n, m), g in sorted(grupos.items()):
+        if g["tokens"] is None:
+            tok = "tokens ausentes"
+        elif g["sem"]:
+            tok = f"{g['tokens']} tokens (parcial: {g['sem']} sem tokens)"
+        else:
+            tok = f"{g['tokens']} tokens"
+        saida.append(f"  nivel={n} modo={m}: {g['usos']} usos, {tok}")
+    return saida
 
 
 def resumo(usos):
