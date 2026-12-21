@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Dupla Claude ⇄ Gemini. No Claude Code: Antigravity CLI (agy, references/agy_call.sh); Gemini web só para apps Google, Deep Research e imagens. Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão crítica e pesquisa web atual (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, código local trivial ou enviar segredos.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.15.0
+# Parceria Claude ⇄ Gemini — v1.15.1
 
 Dupla de trabalho: o Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica (red team). Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`). Outras úteis na web: `get-more-perspectives`, `argus`, `generate-fresh-ideas`, `match-my-writing-style`.
 Delegue só o que o Gemini faz melhor ou o que pede olhar independente; diga no CONTEXTO o que já foi validado localmente.
@@ -26,14 +26,14 @@ No Claude Code o parceiro é o **Antigravity (`agy`)**, sempre pelo wrapper `ref
 - Plugin do agy: `agy plugin install <raiz do repo>/plugins/parceiro-do-claude-antigravity`.
 
 ```bash
-# K = references/ na pasta desta skill (${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references quando existir, ou <pasta-da-skill>/references; ~/.claude/skills/parceria-gemini/references só como fallback do sync.sh)
+# K = references/ na pasta desta skill (${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references no plugin, ou fallback sync.sh em ~/.claude/skills/parceria-gemini/references)
 K="${CLAUDE_PLUGIN_ROOT:+$CLAUDE_PLUGIN_ROOT/skills/parceria-gemini/references}"
-[ -d "$K" ] || K="<pasta-da-skill>/references"  # fallback sync.sh: ~/.claude/skills/parceria-gemini/references
+[ -d "$K" ] || K=~/.claude/skills/parceria-gemini/references
 bash "$K/agy_call.sh" pedido.md resposta.md --nivel barato|padrao|caro \
   --projeto <nome> [--web] [--add-dir "D:/pasta"] [--editar DIR]
 ```
 Ensaio sem chamar o agy nem registrar: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-` (ex.: `... | bash "$K/agy_call.sh" - resposta.md ...`).
-Contexto e modos no wrapper: `-f ARQ` (repetível), `--staged` e `--diff-base REF` (empacotam contexto no prompt); `--modo adversarial|precommit|challenge`, `--cego`; no `--editar`, `--allow GLOB` e `--permitir-sujo` (detalhes em `references/agy-detalhes.md`).
+Contexto e modos no wrapper: `-f ARQ` (repetível), `--staged` e `--diff-base REF` (empacotam contexto no prompt); `--modo adversarial|precommit|challenge|seguranca`, `--cego`; no `--editar`, `--allow GLOB` e `--permitir-sujo` (detalhes em `references/agy-detalhes.md`).
 Níveis: `barato` (neon-low, 90 s), `padrao` (neon-high, 240 s), `caro` (neon-xhigh, 600 s). Comece pelo mais barato que resolve; braçal (achar/mover arquivo) é Bash ou subagente `haiku`, nunca o modelo caro. Tarefas longas em `run_in_background`. Headless nega comandos: cole saídas no prompt e escreva "NÃO rode comandos".
 
 ## Protocolo de mensagem
@@ -53,7 +53,7 @@ Curto (1–2 linhas por campo); nunca "conversa entre IAs"; prompt nunca começa
 - Atribua: "O Gemini sugeriu X; verifiquei e…".
 
 ## Memória compartilhada (Google Doc)
-Doc "Log de Aprendizados — Gemini & Claude": https://docs.google.com/document/d/SEU_DOC_ID/edit, onde `SEU_DOC_ID` = `doc_id` de `$AGY_STATE_DIR/config.json` (nunca no repo). Sem `doc_id`: modo local (só a fila `licoes.md`). Ler pelo conector do Drive no início de sessão longa e antes de cada #retro; escrever só pelo navegador interno (regra 7), formato Data | Ferramenta | Regra.
+Doc "Log de Aprendizados — Gemini & Claude": `doc_id` em `$AGY_STATE_DIR/config.json` (nunca no repo nem aqui). Sem `doc_id`: modo local (só a fila `licoes.md`). Ler pelo conector do Drive no início de sessão longa e antes de cada #retro; escrever só pelo navegador interno (regra 7), formato Data | Ferramenta | Regra.
 
 ## Projetos e fechamento
 Use `--projeto <nome>`: ao retomar, leia só `projetos.py contexto <nome>`; ao fim, `projetos.py resumir <nome> "…"` (feedback: `projetos.py feedback <nome> "texto"`; estado em `$AGY_STATE_DIR`, padrão `~/.claude/state/parceria-gemini`).
@@ -67,6 +67,7 @@ Use `--projeto <nome>`: ao retomar, leia só `projetos.py contexto <nome>`; ao f
 5. Verifique flags do agy contra `--help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
+- v1.15.1 (21/12/2026): correções das revisões finais (agy): `-f` pelo preflight, symlinks de arquivo, `--allow` com quotePath e fail-closed, regex 429 do fallback, validação de SAIDA, restos só em `$AGY_STATE_DIR/.tmp`, SKILL.md sem URL do Doc (`doc_id` só no `config.json`); testes alinhados.
 - v1.15.0 (21/12/2026): Fase 3: estado em `AGY_STATE_DIR` (fora da skill) com `migrar_estado.py`; `config.json` com `doc_id` e fila `licoes.md` (`--fila`/`--sincronizado`); `preflight.py` (segredos e pastas proibidas, exit 67); `autoaprimorar=sim` no wrapper e autoaprimorar em padrao; description < 400; smoke em `tests/smoke/` (`SMOKE_RAPIDO`); CI Windows+Ubuntu com shellcheck; `tests/real-agy.sh`; plugin agy v1.1. Wrapper: cwd neutro, `-f`/`--staged`/`--diff-base`, `--modo`/`--cego`, `--allow`/`--permitir-sujo`, fallback de cota; preflight ampliado (conteúdo, links, limites fail-closed); migrador mescla arquivo a arquivo; `--confirmar` (detalhes em `references/changelog.md`).
 - v1.14.1 (21/12/2026): correções: travas do SO e escrita atômica (uso, lições, projetos), `.estado.json` corrompido tolerado, pedido com nome único, timeout fora do gatilho, staging com 6 arquivos, empacotar via `claude-ai/`; doc de `--seco`/stdin, plugin OU sync.sh.
 Anteriores: `references/changelog.md`.

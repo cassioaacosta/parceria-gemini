@@ -471,8 +471,12 @@ def main(argv):
                 res, extra = _copiar_dir_exclusivo(src, destino, nome, ts, tentar_direto=(acao == "copiar"))
                 if res == "mesclar":
                     conflitos += extra
+                elif res == "conflito":
+                    conflitos.append((destino / nome, extra))
             else:
-                _copiar_arquivo_seguro(src, destino, nome, ts, acao, tmpls)
+                res, cand = _copiar_arquivo_seguro(src, destino, nome, ts, acao, tmpls)
+                if res == "conflito":
+                    conflitos.append((destino / nome, cand))
             novos_feitos.append((nome, str(origem_res / nome)))
         if grava_doc_exec:
             _gravar_config_doc(destino, cfg_f, doc)

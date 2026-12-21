@@ -80,6 +80,22 @@ class TestMigrador(CopiaSkill):
         self.assertEqual((novo / "uso.jsonl").read_text(encoding="utf-8"), '{"ja":1}\n')
         self.assertEqual(len(list(novo.glob("uso.jsonl.migrado-*"))), 1)
         self.assertTrue(any((p / "destino" / "uso.jsonl").exists() for p in (Path(self._tmp) / "bk").iterdir()))
+        self.assertIn("RESUMO: 1 arquivo(s) em conflito", r.stdout)
+        self.assertIn("uso.jsonl.migrado-", r.stdout)
+
+    def test_resumo_lista_conflito_de_arquivos_raiz_e_subdirs(self):
+        origem = self.montar_antigo()
+        novo = self.st / "novo"
+        (novo / "projetos").mkdir(parents=True)
+        (novo / "uso.jsonl").write_text('{"ja":1}\n', encoding="utf-8")
+        (novo / "licoes.md").write_text("# L\n- 2026-12-02 | y | nova | [pendente]\n", encoding="utf-8")
+        (novo / "projetos" / "p.json").write_text('{"novo":1}', encoding="utf-8")
+        r = self.migrar(origem)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("RESUMO: 3 arquivo(s) em conflito", r.stdout)
+        self.assertIn("uso.jsonl.migrado-", r.stdout)
+        self.assertIn("licoes.md.migrado-", r.stdout)
+        self.assertIn("p.json.migrado-", r.stdout)
 
     def test_seco_nao_grava_e_erros(self):
         origem = self.montar_antigo()

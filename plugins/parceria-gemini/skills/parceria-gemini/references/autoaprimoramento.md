@@ -2,7 +2,7 @@
 
 Movido do SKILL.md na v1.14 (fluxo de fechamento e fila consolidado aqui).
 
-Nos comandos abaixo, defina `K` pela pasta onde esta skill foi carregada: `${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` quando existir, ou `<pasta-da-skill>/references`; use `~/.claude/skills/parceria-gemini/references` só como fallback de instalação via `sync.sh`.
+Nos comandos abaixo, defina `K` pela pasta onde esta skill foi carregada: `${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` quando existir, ou `~/.claude/skills/parceria-gemini/references` (fallback de instalação via `sync.sh`).
 
 Arquivos na pasta de estado `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, fora da skill, para que atualizar a skill nunca apague dados): `licoes.md` (fila local de lições), `uso.jsonl` (cada chamada ao agy), `propostas/` (propostas de nova versão), `.estado.json` (data da última consolidação), `projetos/` e `config.json` (`doc_id` do Doc; sem ele, modo local). Instalação antiga com dados em `references/`: `python "$K/migrar_estado.py" --seco` e depois sem `--seco` (copia com backup, nunca apaga a origem, idempotente).
 
@@ -17,8 +17,8 @@ Arquivos na pasta de estado `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-
    - PATCH DAS REFERENCES: aplique em `references/` com o mesmo cuidado (ANTES literal, lição que justifique);
    - PATCH DO GEM: atualize `references/gem-parceiro-do-claude.md` e a habilidade no Gemini (ver `references/web-ritual.md`);
    - replique em `claude-ai/SKILL.md` do repositório e regenere o .zip com `bash tests/build-zip.sh` (`references/empacotar.md`); o reenvio ao claude.ai é feito pelo usuário;
-   - com Google Doc configurado: grave as lições incorporadas no Doc pelo navegador interno (regra 7) e depois rode `--sincronizado`; em modo local (sem `doc_id`), arquive-as com `--arquivar-local`;
-   - `bash "$K/autoaprimorar.sh" --marcar vX.Y` para fechar o ciclo (marca só as lições incluídas no pedido; as que chegaram durante a revisão continuam pendentes);
+   - `bash "$K/autoaprimorar.sh" --marcar vX.Y` para marcar como `[aplicada vX.Y]` as lições incluídas no pedido e zerar o contador (as que chegaram durante a revisão continuam pendentes);
+   - depois de `--marcar`: com Google Doc configurado, grave as lições incorporadas no Doc pelo navegador interno (regra 7) e rode `bash "$K/autoaprimorar.sh" --sincronizado`; em modo local (sem `doc_id`), arquive-as com `bash "$K/autoaprimorar.sh" --arquivar-local`;
    - conte ao usuário em 2–3 linhas o que mudou.
 4. **Manual, fila do Doc e modo local:** `#retro` = `bash "$K/autoaprimorar.sh" --retro` (ou `--force` por pedido do usuário; ambos usam nível `caro` / `neon-xhigh`, timeout de 600 s). O `.estado.json` só recebe a lista de lições incluídas depois que o agy devolve proposta não vazia (`autoaprimorar.py --confirmar`, chamado pelo `autoaprimorar.sh`); falha ou resposta vazia não consome as lições. `--status` (`--curto`) lista pendências e estatísticas.
    - **Com Doc (`doc_id` em `config.json`):** `bash "$K/autoaprimorar.sh" --fila` lista as lições consolidadas para gravar no Doc pelo navegador interno (regra 7) e `bash "$K/autoaprimorar.sh" --sincronizado` tira-as da fila e arquiva-as em `licoes-arquivo.md` após a gravação.

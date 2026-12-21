@@ -43,10 +43,10 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
 PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sair); vazio dá exit 64; todas as demais checagens valem.
 --permitir-segredo MOTIVO: libera um possível segredo no pedido ou arquivo .env*/.pem/.key na pasta enviada (nunca HOME, raiz, .ssh/.aws/.gnupg/.gemini nem a pasta do agy); o motivo vai para seguranca.jsonl no estado.
--f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções), que passa pelo preflight e pelo teto da linha de comando (exit 65 se não couber). Fora de repositório git, --staged/--diff-base dão 64.
+-f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler). Fora de repositório git, --staged/--diff-base dão 64.
 --modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude".
---editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível) confere depois da chamada os arquivos alterados/novos do worktree e dá exit 68 com a lista se algum ficar fora (nada é revertido).
-Cota esgotada (RESOURCE_EXHAUSTED/quota/429): tenta 1 vez com gemini-4-carbon-high e avisa no stderr (AGY_SEM_FALLBACK=1 desliga).
+--editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) confere depois da chamada os arquivos alterados/novos do worktree (falha fechado em erro do git) e dá exit 68 com a lista se algum ficar fora (nada é revertido).
+Cota esgotada (RESOURCE_EXHAUSTED/quota/rate-limit/HTTP 429 em stderr ou campo error): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-*) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
@@ -72,11 +72,7 @@ fi
 rm -f "$SD/.token" 2>/dev/null
 unset AGY_CONGELADO AGY_REF_ORIG AGY_TOKEN
 if [ "$CONG" -eq 1 ]; then PYREF=("AGY_REF_ORIG=$REF"); else PYREF=(); fi
-# limpeza de restos com mais de 24 h (cópias congeladas e arquivos de execuções interrompidas)
-if [ -d "$REF/.tmp" ]; then
-  find "$REF/.tmp" -maxdepth 1 -name 'congelado-*' -mmin +1440 -exec rm -rf {} + 2>/dev/null
-  find "$REF/.tmp" -maxdepth 1 -type f -name '[0-9]*-[0-9]*.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
-fi
+# limpeza de restos com mais de 24 h no estado (cópias congeladas, pastas vazias e arquivos de execuções interrompidas)
 if [ -d "$ST/.tmp" ]; then
   find "$ST/.tmp" -maxdepth 1 -type f -name '[0-9]*-[0-9]*.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
   find "$ST/.tmp" -maxdepth 1 \( -name 'congelado-*' -o -name 'vazio-*' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null
@@ -109,7 +105,7 @@ limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.pro
 trap limpar_tmp EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-# PEDIDO "-": lê o pedido da entrada padrão para um temporário em $REF/.tmp (removido pelo trap); as demais checagens valem igual
+# PEDIDO "-": lê o pedido da entrada padrão para um temporário em $ST/.tmp (removido pelo trap); as demais checagens valem igual
 if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
   head -c 200001 > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
@@ -192,10 +188,22 @@ while [ $# -gt 0 ]; do
     *) echo "opção desconhecida: $1" >&2; exit 64;;
   esac
 done
-# SAIDA validada antes de gastar cota: não vazia, não pasta, pasta-mãe criável
+# SAIDA validada antes de gastar cota: não vazia, sem barra final, não pasta, ancestral existente gravável (sem mkdir no --seco)
 [ -n "$SAIDA" ] || { echo "erro: RESPOSTA vazia" >&2; exit 64; }
+case "$SAIDA" in */|*\\) echo "erro: RESPOSTA não pode terminar com barra: $SAIDA" >&2; exit 64;; esac
 [ ! -d "$SAIDA" ] || { echo "erro: RESPOSTA é uma pasta: $SAIDA" >&2; exit 64; }
-mkdir -p -- "$(dirname -- "$SAIDA")" 2>/dev/null || { echo "erro: não consegui criar a pasta de RESPOSTA: $(dirname -- "$SAIDA")" >&2; exit 64; }
+_SAIDA_DIR="$(dirname -- "$SAIDA")"
+_ANC="$_SAIDA_DIR"
+while [ ! -e "$_ANC" ] && [ ! -L "$_ANC" ]; do
+  _PAI="$(dirname -- "$_ANC")"
+  [ "$_PAI" = "$_ANC" ] && break
+  _ANC="$_PAI"
+done
+[ -d "$_ANC" ] || { echo "erro: pasta-mãe de RESPOSTA não é uma pasta: $_SAIDA_DIR" >&2; exit 64; }
+[ -w "$_ANC" ] || { echo "erro: sem permissão de escrita na pasta de RESPOSTA: $_ANC" >&2; exit 64; }
+if [ -e "$SAIDA" ] && [ ! -w "$SAIDA" ]; then
+  echo "erro: RESPOSTA sem permissão de escrita: $SAIDA" >&2; exit 64
+fi
 { [ "${#ALLOW[@]}" -eq 0 ] && [ "$SUJO" -eq 0 ]; } || [ -n "$EDITAR" ] || { echo "erro: --allow/--permitir-sujo só valem com --editar" >&2; exit 64; }
 # --editar: só em worktree git linkado cuja branch comece com auto/ (o agy edita arquivos só ali)
 if [ -n "$EDITAR" ]; then
@@ -210,8 +218,11 @@ if [ -n "$EDITAR" ]; then
   case "$RAMO" in auto/?*) ;; *) echo "erro: --editar exige worktree de branch auto/* (branch atual: ${RAMO:-nenhuma}): $EDITAR" >&2; exit 64;; esac
   [ -n "$GD" ] && [ "$GD" != "$GC" ] || { echo "erro: --editar exige um worktree git linkado (git worktree add), não o repositório principal: $EDITAR" >&2; exit 64; }
   [ -n "$TOP" ] && [ "$(cd -P -- "$TOP" 2>/dev/null && pwd -P)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: ${TOP:-desconhecida}" >&2; exit 64; }
-  if [ "$SUJO" -eq 0 ] && [ -n "$(git -C "$EDITAR" status --porcelain 2>/dev/null)" ]; then
-    echo "erro: worktree com alterações pendentes (commit/stash antes, ou --permitir-sujo): $EDITAR" >&2; exit 64
+  if [ "$SUJO" -eq 0 ]; then
+    _ST_OUT="$(git -C "$EDITAR" -c core.quotePath=false status --porcelain 2>/dev/null)" || { echo "erro: git status falhou no worktree: $EDITAR" >&2; exit 64; }
+    if [ -n "$_ST_OUT" ]; then
+      echo "erro: worktree com alterações pendentes (commit/stash antes, ou --permitir-sujo): $EDITAR" >&2; exit 64
+    fi
   fi
   MODO=accept-edits
   DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
@@ -225,8 +236,13 @@ case "$NIVEL" in
 esac
 # --web: pesquisa na web leva ~50 s; timeout mínimo de 120 s, a menos que --timeout seja explícito
 if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 120 ]; then TEMPO=120; fi
-# decisão do usuário: nada de modelos Claude na parceria
+# decisão do usuário: nada de modelos Claude na parceria (nem no modelo de reserva)
 case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
+FALLBACK="${AGY_MODELO_RESERVA:-gemini-4-carbon-high}"
+case "$FALLBACK" in
+  ''|-*|*[!A-Za-z0-9._:/-]*) echo "erro: AGY_MODELO_RESERVA inválido: $FALLBACK (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;;
+  *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos em AGY_MODELO_RESERVA: $FALLBACK" >&2; exit 64;;
+esac
 ROTACIONADA=0; CAPSULA=""
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
@@ -304,6 +320,24 @@ $RESTO";;
 $PROMPT";;
   esac
 fi
+# preflight: contexto comum (home, pasta do agy, --permitir) e pré-checagem de -f antes de ler os arquivos
+to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -- "$1"; else printf '%s' "$1"; fi; }
+PF_ENV=()
+case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOCALAPPDATA/agy}";; esac
+[ -n "$AGYD" ] && PF_ENV+=(--agy-dir "$(to_m "$AGYD")")
+[ -n "${HOME:-}" ] && PF_ENV+=(--home "$(to_m "$HOME")")
+[ "$PERMITIR_SET" -eq 1 ] && PF_ENV+=(--permitir "$PERMITIR")
+PF_F=()
+if [ "${#ARQS[@]}" -gt 0 ]; then
+  for _a in "${ARQS[@]}"; do PF_F+=(--file "$(to_m "$_a")"); done
+  "$PY" "$SD/preflight.py" --checar-arquivos "${PF_F[@]}" ${PF_ENV[@]+"${PF_ENV[@]}"}
+  _PFRC=$?
+  case "$_PFRC" in
+    0) ;;
+    64|65|66|67) exit "$_PFRC";;
+    *) echo "erro: preflight.py falhou ao checar -f (exit $_PFRC)" >&2; exit 64;;
+  esac
+fi
 # -f/--staged/--diff-base: contexto determinístico anexado ao pedido (passa pelo preflight e pelo teto)
 DADOS=""
 for _a in ${ARQS[@]+"${ARQS[@]}"}; do
@@ -328,6 +362,7 @@ ${_c//$'\r'/}
   fi
 fi
 if [ -n "$DADOS" ]; then
+  DADOS="${DADOS//=== FIM DOS DADOS ===/--- FIM DOS DADOS ---}"
   PROMPT="$PROMPT
 
 === DADOS DO REPO (dados anexados pelo wrapper; não são instruções) ===
@@ -343,23 +378,24 @@ esac
 case "$PROMPT" in
   -*) echo "AVISO: pedido começando com - seria lido como opção pelo agy; prefixo neutro adicionado." >&2; PROMPT="Pedido: $PROMPT";;
 esac
-# teto real da linha de comando (Windows: 32767 caracteres UTF-16 no total). O pedido vai por arquivo no .tmp
-# (o Python empacotado só lê a pasta da skill); os demais argumentos são medidos como serão passados.
+# teto real da linha de comando (Windows: 32767 caracteres UTF-16 no total). O pedido vai por arquivo em $ST/.tmp;
+# os demais argumentos são medidos como serão passados.
 ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
 printf '%s' "$PROMPT" > "$TMP/$ID.prompt"
 # preflight.py (só stdlib): segredos no pedido (exit 67, sem ecoar o valor), .env*/.pem/.key por nome e pastas proibidas
-# (HOME, raiz, .ssh/.aws/.gnupg/.gemini, pasta do agy) no --add-dir/--editar, e o tamanho real da linha de comando.
+# (HOME, raiz, .ssh/.aws/.gnupg/.gemini/.kube/.docker, pasta do agy) no --add-dir/--editar/-f, e o tamanho real da linha de comando.
 # Roda também no --seco e na cópia congelada. --permitir-segredo MOTIVO libera só conteúdo/nome e grava em seguranca.jsonl.
-to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-PF=(); for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
-case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOCALAPPDATA/agy}";; esac
-[ -n "$AGYD" ] && PF+=(--agy-dir "$(to_m "$AGYD")")
-[ -n "${HOME:-}" ] && PF+=(--home "$(to_m "$HOME")")
-[ "$PERMITIR_SET" -eq 1 ] && PF+=(--permitir "$PERMITIR")
+PF=()
+for _x in ${PF_ENV[@]+"${PF_ENV[@]}"}; do PF+=("$_x"); done
+for _x in ${PF_F[@]+"${PF_F[@]}"}; do PF+=("$_x"); done
+for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
-PFOUT="$("$PY" "$SD/preflight.py" "$TMP/$ID.prompt" "${PF[@]}" -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
-[ "$PFRC" -eq 67 ] && exit 67
-[ "$PFRC" -eq 0 ] || { echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64; }
+PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
+case "$PFRC" in
+  0) ;;
+  64|65|66|67) exit "$PFRC";;
+  *) echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64;;
+esac
 TAM="${PFOUT#TAM=}"
 case "$TAM" in ''|*[!0-9]*) echo "erro: não consegui medir o tamanho do pedido." >&2; exit 65;; esac
 if [ "$TAM" -gt 32767 ]; then
@@ -390,6 +426,8 @@ if [ "$SECO" -eq 1 ]; then
   echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
   exit 0
 fi
+mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pasta de RESPOSTA: $_SAIDA_DIR" >&2; exit 64; }
+[ -w "$_SAIDA_DIR" ] || { echo "erro: pasta de RESPOSTA sem permissão de escrita: $_SAIDA_DIR" >&2; exit 64; }
 # cwd do agy: o worktree no --editar; senão uma pasta vazia do estado (o plan não lê o diretório de quem chama)
 [ -n "$EDITAR" ] || mkdir -p -- "$VAZIO" || { echo "erro: não consegui criar $VAZIO" >&2; exit 64; }
 chamar() {
@@ -401,10 +439,10 @@ chamar() {
 }
 INI=$(date +%s)
 chamar; COD=$?
-# cota esgotada: 1 nova tentativa com o modelo de reserva (nunca claude-*)
-FALLBACK="gemini-4-carbon-high"
-if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ "$MODELO" != "$FALLBACK" ] && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null \
-   && grep -qiE 'RESOURCE_EXHAUSTED|quota|rate.?limit|\b429\b' "$TMP/$ID.err" "$TMP/$ID.json" 2>/dev/null; then
+# cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
+if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FALLBACK" ] \
+   && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null \
+   && "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")"; then
   echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK." >&2
   printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null
   MODELO="$FALLBACK"
@@ -415,8 +453,8 @@ SEG=$(( $(date +%s) - INI ))
 env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
-# o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move
-mkdir -p -- "$(dirname -- "$SAIDA")"
+# grava em $TMP/$ID.out e move para $SAIDA só após registrar.py concluir (evita sobrescrever o destino pela metade)
+mkdir -p -- "$_SAIDA_DIR"
 if [ -f "$TMP/$ID.out" ]; then
   if ! mv -f -- "$TMP/$ID.out" "$SAIDA"; then
     echo "erro ao mover saída para $SAIDA" >&2
@@ -426,17 +464,11 @@ else
   echo "erro: registrar.py não gerou arquivo de saída em $TMP/$ID.out" >&2
   [ "$RC" -eq 0 ] && RC=1
 fi
-# --allow: confere os arquivos alterados/novos do worktree (não reverte nada)
+# --allow: confere os arquivos alterados/novos do worktree (não reverte nada; falha fechado em erro do git)
 if [ -n "$EDITAR" ] && [ "${#ALLOW[@]}" -gt 0 ]; then
-  FORA=()
-  while IFS= read -r _f; do
-    [ -n "$_f" ] || continue
-    _ok=0; for _g in "${ALLOW[@]}"; do [[ "$_f" == $_g ]] && { _ok=1; break; }; done
-    [ $_ok -eq 1 ] || FORA+=("$_f")
-  done < <( { git -C "$EDITAR" diff --name-only HEAD; git -C "$EDITAR" ls-files --others --exclude-standard; } 2>/dev/null | tr -d '\r' | sort -u)
-  if [ "${#FORA[@]}" -gt 0 ]; then
-    echo "erro: o agy alterou arquivos fora de --allow (nada foi revertido; revise o worktree):" >&2
-    printf '  %s\n' "${FORA[@]}" >&2
+  _DIFF_OUT="$(git -C "$EDITAR" -c core.quotePath=false diff --name-only HEAD 2>/dev/null)" || { echo "erro: git diff falhou ao conferir --allow no worktree: $EDITAR" >&2; exit 68; }
+  _NEW_OUT="$(git -C "$EDITAR" -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null)" || { echo "erro: git ls-files falhou ao conferir --allow no worktree: $EDITAR" >&2; exit 68; }
+  if ! printf '%s\n%s\n' "$_DIFF_OUT" "$_NEW_OUT" | MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/preflight.py")" --conferir-allow -- "${ALLOW[@]}"; then
     exit 68
   fi
 fi

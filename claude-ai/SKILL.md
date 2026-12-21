@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Dupla Claude ⇄ Google Gemini (gemini.google.com ou repassado pelo usuário). Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web atual, Drive/Docs/Gmail, imagens, Deep Research e revisão crítica (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, edições ou código trivial, nem enviar segredos ou dados pessoais.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.15.0
+# Parceria Claude ⇄ Gemini — v1.15.1
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
 O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills, 07/12/2026; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
@@ -62,8 +62,8 @@ Resposta esperada: `[GEMINI→CLAUDE]` + entregável + `CONFIANÇA` + `FONTES` +
 
 ## Memória compartilhada (Google Doc)
 
-Doc "Log de Aprendizados — Gemini & Claude": https://docs.google.com/document/d/SEU_DOC_ID/edit (placeholder `SEU_DOC_ID`, nunca com ID real no pacote). Estrutura: REGRAS ATIVAS (máx. 10), COMANDOS, LIÇÕES PENDENTES, ARQUIVO HISTÓRICO.
-- **Ler:** no início de uma sessão longa com o Gemini e antes de cada #retro, leia o Doc pelo conector do Drive (`read_file_content` com o id) e funda as LIÇÕES PENDENTES no log local. Se o id ainda for `SEU_DOC_ID`, **não** chame `read_file_content` com o placeholder: busque o Doc no Drive pelo título `"Log de Aprendizados — Gemini & Claude"` ou peça o ID/link ao usuário (sem Doc, siga em modo local).
+Doc "Log de Aprendizados — Gemini & Claude" (o ID real nunca vai no pacote; busque no Drive pelo título ou peça o ID/link ao usuário). Estrutura: REGRAS ATIVAS (máx. 10), COMANDOS, LIÇÕES PENDENTES, ARQUIVO HISTÓRICO.
+- **Ler:** no início de uma sessão longa com o Gemini e antes de cada #retro, busque o Doc no Drive pelo título `"Log de Aprendizados — Gemini & Claude"` (ou use o ID/link informado pelo usuário) e leia pelo conector do Drive (`read_file_content` com o ID real, nunca com placeholder); funda as LIÇÕES PENDENTES no log local (sem Doc, siga em modo local).
 - **Escrever (preferência do usuário):** só pelo navegador interno do Claude Code. No Claude chat não escreva no Doc nem peça ao Gemini: entregue as linhas prontas e diga "No Claude Code: grave estas lições no Log de Aprendizados".
 - Comando do Gemini: `[SYNC INÍCIO]` (lê o Doc e confirma). Lições são gravadas pelo Claude, no formato Data | Ferramenta | Regra.
 - Após cada #retro, mova as lições aplicadas para o ARQUIVO HISTÓRICO e atualize as versões no topo.
@@ -103,6 +103,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
+- v1.15.1 (21/12/2026): alinhada à v1.15.1 do Claude Code (correções de revisão no wrapper; sem mudança de comportamento no chat).
 - v1.15.0 (21/12/2026): alinhada à v1.15.0 do Claude Code (description curta com "Não use para"; estado, preflight e fila do Doc são do Claude Code; sem mudança de comportamento no chat).
 - v1.14.1 (21/12/2026): alinhada à v1.14.1 do Claude Code (correções de concorrência, estado e autoaprimoramento; sem mudança de comportamento no chat).
 Anteriores (v1.0–v1.14): `references/changelog.md` no repositório.

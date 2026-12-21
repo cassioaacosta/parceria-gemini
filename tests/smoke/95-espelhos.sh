@@ -15,5 +15,5 @@ grep -q 'command -v python3' "$SKILL/references/agy_call.sh" && grep -q 'command
 chk "v1.15: bash -n real-agy.sh" bash -n "$AQUI/real-agy.sh"
 ! grep -q "real-agy" "$WF"; t $? "v1.15: real-agy.sh fica fora do CI"
 AGY_BIN="$T/nao-existe-agy" bash "$AQUI/real-agy.sh" >/dev/null 2>&1; RC=$?; [ $RC -eq 127 ]; t $? "v1.15: real-agy.sh sem agy sai 127 sem gastar nada (rc=$RC)"
-VC=$(sed -n 's/^# Parceria Claude ⇄ Gemini — v\([0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); [ "$VC" = "1.15.0" ] && grep -q "parceria-gemini v$VC do Claude" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity cita a versão atual da skill do Claude (v$VC)"
+VC=$(sed -n 's/^# Parceria Claude ⇄ Gemini — v\([0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); [ "$VC" = "1.15.1" ] && grep -q "parceria-gemini v$VC do Claude" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity cita a versão atual da skill do Claude (v$VC)"
 grep -q "^- v1.15.0 " "$AQUI/../claude-ai/SKILL.md" && grep -q "^- v1.14 " "$SKILL/references/changelog.md"; t $? "v1.15: changelog do claude-ai tem v1.15.0 e a v1.14 foi para references/changelog.md"
