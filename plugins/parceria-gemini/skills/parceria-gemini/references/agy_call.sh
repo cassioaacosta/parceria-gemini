@@ -199,6 +199,7 @@ if [ -n "$RESUME" ]; then
 fi
 PROMPT="$(cat -- "$PEDIDO")"
 PROMPT="${PROMPT//$'\r'/}"
+PEDIDO_CHARS=${#PROMPT}  # tamanho do pedido original (sem cápsula), para o aviso de nível caro
 PRIM0="${PROMPT%%$'\n'*}"  # 1ª linha do pedido original (antes da cápsula)
 # thread nova de um projeto: injeta só a cápsula compacta (vazia = nada), depois da 1ª linha se for o cabeçalho
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
@@ -257,6 +258,18 @@ case "$AGY_MARGEM" in ''|*[!0-9]*) echo "AGY_MARGEM inválido: $AGY_MARGEM (use 
 case "$AGY_KILL" in ''|*[!0-9]*) echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64;; esac
 AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 [ "$AGY_KILL" -ge 1 ] || { echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64; }
+# avisos determinísticos (só stderr; nunca alteram a chamada; --seco também mostra)
+if { [ "$NIVEL" = caro ] || [[ "$MODELO" == *-xhigh ]]; } && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXPL" -eq 0 ] && [ -z "$EDITAR" ]; then
+  echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
+fi
+# versão da skill instalada vs. a deste repositório: só com AGY_AVISO_VERSAO=1 (barato: 2 greps)
+if [ "${AGY_AVISO_VERSAO:-0}" = 1 ]; then
+  _VA="$(grep -m1 '^# ' "$REF/../SKILL.md" 2>/dev/null | grep -o 'v[0-9][0-9]*\.[0-9][0-9]*' | head -1)"
+  _VI="$(grep -m1 '^# ' "${HOME:-/nonexistent}/.claude/skills/parceria-gemini/SKILL.md" 2>/dev/null | grep -o 'v[0-9][0-9]*\.[0-9][0-9]*' | head -1)"
+  if [ -n "$_VA" ] && [ -n "$_VI" ] && [ "$_VA" != "$_VI" ]; then
+    echo "aviso: skill instalada em ~/.claude/skills/parceria-gemini é $_VI e esta cópia é $_VA; rode tools/sync.sh" >&2
+  fi
+fi
 if [ "$SECO" -eq 1 ]; then
   echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
   exit 0

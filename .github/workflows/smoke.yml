@@ -1,0 +1,27 @@
+name: smoke
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # sem conversão CRLF: os .sh e .py do repositório exigem LF
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Smoke
+        run: bash tests/smoke.sh
+      # Zip: não dá para usar `git diff --exit-code` após rebuild, pois o zip guarda a data/hora dos membros
+      # e muda a cada build. check-zip.sh compara estrutura e conteúdo (CRLF normalizado), o que é estável.
+      - name: Integridade do zip do claude.ai
+        run: |
+          bash tests/build-zip.sh "$RUNNER_TEMP/chat.zip"
+          bash tests/check-zip.sh

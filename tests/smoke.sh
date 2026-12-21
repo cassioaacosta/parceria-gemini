@@ -280,7 +280,7 @@ grep -q "Uso:" "$T/aa.txt"; t $? "autoaprimorar imprime Uso:"
 ! grep -q Traceback "$T/aa.err"; t $? "sem Traceback"
 rm -f "$REF/uso.jsonl"
 # resumo por nivel/modo: agrupa, soma tokens (top-level ou usage), '?' para chaves ausentes, pula malformadas
-printf '%s\n' '{"nivel":"barato","modo":"plan","usage":{"total_tokens":10}}' '{"nivel":"barato","modo":"plan","tokens":5}' '{"modo":"plan"}' 'lixo {' '[1]' > "$REF/uso.jsonl"
+printf '%s\n' '{"nivel":"barato","modo":"plan","usage":{"total_tokens":10}}' '{"nivel":"barato","modo":"plan","tokens":5}' '{"modo":"plan","usage":{}}' 'lixo {' '[1]' > "$REF/uso.jsonl"
 python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
 [ $RC -eq 0 ]; t $? "--status com resumo por nivel/modo sai 0 (rc=$RC)"
 grep -qF "  nivel=barato modo=plan: 2 usos, 15 tokens" "$T/aa.txt"; t $? "resumo soma tokens de tokens e usage.total_tokens"
@@ -292,7 +292,7 @@ python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
 [ $RC -eq 0 ]; t $? "--status com chaves em branco sai 0 (rc=$RC)"
 grep -qF "  nivel=? modo=plan: 3 usos, 10 tokens (parcial: 2 sem tokens)" "$T/aa.txt"; t $? "chave em branco vira '?', tokens negativos/booleanos ignorados, marcador parcial"
 rm -f "$REF/uso.jsonl"
-printf '%s\n' '{"nivel":"caro","modo":"plan","tokens":7}' '{"nivel":"caro","modo":"plan"}' '{"nivel":"caro","modo":"plan","usage":{"total_tokens":3}}' '{"nivel":"caro","modo":"plan"}' > "$REF/uso.jsonl"
+printf '%s\n' '{"nivel":"caro","modo":"plan","tokens":7}' '{"nivel":"caro","modo":"plan","usage":{}}' '{"nivel":"caro","modo":"plan","usage":{"total_tokens":3}}' '{"nivel":"caro","modo":"plan","usage":{}}' > "$REF/uso.jsonl"
 python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"
 grep -qF "  nivel=caro modo=plan: 4 usos, 10 tokens (parcial: 2 sem tokens)" "$T/aa.txt"; t $? "grupo parcial mostra '(parcial: N sem tokens)'"
 rm -f "$REF/uso.jsonl"
@@ -566,6 +566,66 @@ printf '# Lições\n\n## Lições\n' > "$REF/licoes.md"
 bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 0 ]; t $? "A5: --check abaixo do gatilho mantém exit 0 (rc=$RC)"
 for i in 1 2 3 4 5; do printf -- '- 2026-12-21 | canal | licao %d | [pendente]\n' "$i" >> "$REF/licoes.md"; done
 bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 2 ]; t $? "A5: --check atingido mantém exit 2 (rc=$RC)"
+
+# v1.14 item 2: --status ignora usos sem 'usage' e mostra custo por projeto
+printf '%s\n' '{"projeto":"velho","nivel":"padrao","modo":"plan"}' '{"projeto":"velho","nivel":"padrao","modo":"plan","status":"SUCCESS"}' \
+  '{"projeto":"alfa","nivel":"barato","modo":"plan","usage":{"total_tokens":100}}' '{"projeto":"alfa","nivel":"caro","modo":"plan","usage":{"total_tokens":50}}' \
+  '{"projeto":"beta","nivel":"barato","modo":"plan","usage":{"total_tokens":7}}' > "$REF/uso.jsonl"
+bash "$REF/autoaprimorar.sh" --status >"$T/st.out" 2>"$T/st.err"; RC=$?
+[ $RC -eq 0 ]; t $? "v1.14: --status sai 0 (rc=$RC)"
+grep -q "2 usos antigos sem captura de tokens (ignorados)" "$T/st.out"; t $? "v1.14: --status reporta usos antigos em 1 linha"
+[ "$(grep -c "antigos" "$T/st.out")" = 1 ]; t $? "v1.14: aviso de antigos aparece uma só vez"
+grep -q "projeto=alfa: 2 usos, 150 tokens" "$T/st.out" && grep -q "projeto=beta: 1 usos, 7 tokens" "$T/st.out"; t $? "v1.14: --status mostra tokens por projeto"
+! grep -q "projeto=velho" "$T/st.out" && ! grep -q "nivel=padrao" "$T/st.out"; t $? "v1.14: usos antigos não entram nas contas"
+grep -q "nivel=barato modo=plan: 2 usos, 107 tokens" "$T/st.out"; t $? "v1.14: por nivel/modo segue mostrado"
+bash "$REF/autoaprimorar.sh" --status --curto 2>/dev/null | grep -q "2 usos antigos sem captura de tokens (ignorados)"; t $? "v1.14: --status --curto também reporta os antigos"
+rm -f "$REF/uso.jsonl" "$REF/.estado.json"
+
+# v1.14 item 3: aviso de nível caro para pedido curto sem --add-dir (só avisa; --seco também)
+AV="aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao"
+nova; run --nivel caro; [ $RC -eq 0 ] && grep -qF "$AV" "$T/err.txt" && grep -qx "ARG:gemini-4-neon-xhigh" "$T/args.log" && grep -qx "ARG:600s" "$T/args.log"; t $? "v1.14: caro + pedido curto avisa e não muda a chamada (rc=$RC)"
+run --seco --nivel caro; grep -qF "$AV" "$T/err.txt"; t $? "v1.14: --seco mostra o aviso"
+run --model gemini-4-neon-xhigh; grep -qF "$AV" "$T/err.txt"; t $? "v1.14: modelo *-xhigh também avisa"
+run --nivel padrao; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: nível padrao não avisa"
+mkdir -p "$T/ctx"; run --nivel caro --add-dir "$T/ctx"; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: com --add-dir não avisa"
+python -c "print('[CLAUDE→GEMINI] ' + 'a'*1600)" > "$T/medio.md"
+FAKE_LOG="$T/args.log" bash "$W" "$T/medio.md" "$T/resp.md" --nivel caro --seco >/dev/null 2>"$T/err.txt"; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: pedido de 1500+ caracteres não avisa"
+
+# v1.14 item 4: aviso de versão (só com AGY_AVISO_VERSAO=1)
+mkdir -p "$T/h/.claude/skills/parceria-gemini"; printf '# Parceria Claude ⇄ Gemini — v0.1\n' > "$T/h/.claude/skills/parceria-gemini/SKILL.md"
+HOME="$T/h" run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: versão desatualizada não avisa por padrão"
+HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; [ $RC -eq 0 ] && grep -q "skill instalada.*v0.1" "$T/err.txt"; t $? "v1.14: AGY_AVISO_VERSAO=1 avisa versão diferente (rc=$RC)"
+cp "$REF/../SKILL.md" "$T/h/.claude/skills/parceria-gemini/SKILL.md"
+HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: versões iguais não avisam"
+
+# v1.14 item 4: tools/sync.sh (só pastas temporárias)
+SY="$AQUI/../tools/sync.sh"; ALVO="$T/alvo"; BK="$T/bk"; sy() { HOME="$T/h" SYNC_BACKUP_DIR="$BK" bash "$SY" "$@"; }
+chk "v1.14: bash -n sync.sh" bash -n "$SY"
+mkdir -p "$ALVO/references/projetos" "$ALVO/references/propostas" "$ALVO/references/__pycache__"
+printf 'Doc https://docs.google.com/document/d/1AbC_dEf-123/edit\n# x v0.1\n' > "$ALVO/SKILL.md"
+printf 'uso\n' > "$ALVO/references/uso.jsonl"; printf 'minhas licoes\n' > "$ALVO/references/licoes.md"; printf '{"ultima":"x"}' > "$ALVO/references/.estado.json"
+printf 'p\n' > "$ALVO/references/projetos/p.json"; printf 'q\n' > "$ALVO/references/propostas/q.md"; printf 'c\n' > "$ALVO/references/__pycache__/c.pyc"; printf 'velho\n' > "$ALVO/references/obsoleto.md"
+sy --destino "$ALVO" --seco >"$T/sy1.out" 2>&1; RC=$?
+[ $RC -eq 0 ] && grep -q "arquivos alterados" "$T/sy1.out" && grep -q "seco: nada gravado" "$T/sy1.out" && grep -q "v0.1" "$ALVO/SKILL.md" && [ ! -e "$BK" ]; t $? "v1.14: sync --seco mostra mudanças sem gravar nem criar backup (rc=$RC)"
+sy --destino "$ALVO" >"$T/sy2.out" 2>&1; RC=$?
+[ $RC -eq 0 ] && grep -q "sincronizado" "$T/sy2.out"; t $? "v1.14: sync grava (rc=$RC)"
+[ "$(cat "$ALVO/references/uso.jsonl")" = uso ] && [ "$(cat "$ALVO/references/licoes.md")" = "minhas licoes" ] && [ -f "$ALVO/references/.estado.json" ] && [ -f "$ALVO/references/projetos/p.json" ] && [ -f "$ALVO/references/propostas/q.md" ] && [ -f "$ALVO/references/__pycache__/c.pyc" ]; t $? "v1.14: sync preserva uso, licoes, estado, projetos, propostas e __pycache__"
+grep -q "docs.google.com/document/d/1AbC_dEf-123/" "$ALVO/SKILL.md" && ! grep -q "SEU_DOC_ID" "$ALVO/SKILL.md"; t $? "v1.14: sync troca SEU_DOC_ID pelo Doc ID do alvo"
+cmp -s "$REF/agy_call.sh" "$ALVO/references/agy_call.sh" || diff -q "$SKILL/references/agy_call.sh" "$ALVO/references/agy_call.sh" >/dev/null; t $? "v1.14: sync copia os arquivos da skill"
+[ ! -e "$ALVO/references/obsoleto.md" ]; t $? "v1.14: sync remove arquivo que saiu da origem"
+[ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && [ -f "$BK"/parceria-gemini-*/references/obsoleto.md ] && [ -f "$BK"/parceria-gemini-*/SKILL.md ]; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"
+sy --destino "$ALVO" >"$T/sy3.out" 2>&1; RC=$?
+[ $RC -eq 0 ] && grep -qx "nada a mudar" "$T/sy3.out" && [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ]; t $? "v1.14: segunda execução é idempotente (nada a mudar, sem novo backup)"
+mkdir -p "$T/novo-alvo"; printf '# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
+sy --destino "$T/novo-alvo" >"$T/sy4.out" 2>&1; grep -q "aviso: nenhum Doc ID" "$T/sy4.out" && grep -q "SEU_DOC_ID" "$T/novo-alvo/SKILL.md"; t $? "v1.14: sem Doc ID no alvo mantém o placeholder e avisa"
+sy --foo >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: sync opção desconhecida sai 64 (rc=$RC)"
+mkdir -p "$T/skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/skills/bk" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: backup dentro de skills/ é recusado (rc=$RC)"
+
+# v1.14 item 5: CI
+WF="$AQUI/../.github/workflows/smoke.yml"
+grep -q "windows-latest" "$WF" && grep -q "bash tests/smoke.sh" "$WF" && grep -q "bash tests/build-zip.sh" "$WF" && grep -q "pull_request" "$WF" && grep -q "^  push:" "$WF"; t $? "v1.14: workflow roda smoke e build-zip em windows-latest, push e PR"
+! grep -qi "secrets\.\|release\|gh-release\|upload-artifact" "$WF"; t $? "v1.14: workflow sem segredos nem release"
+bash "$AQUI/check-zip.sh" >/dev/null 2>&1; t $? "v1.14: zip commitado confere com o build (estrutura e conteúdo)"
 
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

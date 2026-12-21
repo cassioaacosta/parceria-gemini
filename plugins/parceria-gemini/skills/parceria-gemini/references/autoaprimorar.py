@@ -4,7 +4,7 @@
   python autoaprimorar.py                 -> checa o gatilho; se disparar, gera pedido para o Gemini (agy)
   python autoaprimorar.py --force         -> gera o pedido mesmo abaixo do gatilho
   python autoaprimorar.py --embutir       -> (com ou sem --force) embute SKILL.md e a habilidade no pedido em vez do staging (fallback)
-  python autoaprimorar.py --status [--curto] -> mostra lições pendentes e estatísticas (--curto: 1 linha por nivel/modo)
+  python autoaprimorar.py --status [--curto] -> mostra lições pendentes e estatísticas (--curto: 1 linha por nivel/modo; ignora usos sem captura de tokens e mostra custo por projeto no modo completo)
   python autoaprimorar.py --marcar v1.9   -> marca como [aplicada v1.9] só as lições incluídas no último pedido e zera o contador
   python autoaprimorar.py --descartar v1.9 -> marca como [descartada v1.9] só as lições incluídas no último pedido e zera o contador
 
@@ -85,11 +85,17 @@ def _texto_chave(v):
     return str(v or "").strip() or "?"
 
 
-def resumo_grupos():
-    """Usos de uso.jsonl agrupados por (nivel, modo); chaves ausentes ou só com espaços viram '?'. Linhas malformadas são puladas."""
+def sem_captura(d):
+    """Registro anterior à captura de tokens: sem a chave 'usage' (nem 'tokens' no topo)."""
+    return "usage" not in d and "tokens" not in d
+
+
+def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
+    """Usos de uso.jsonl agrupados por campos; chaves ausentes ou só com espaços viram '?'. Linhas malformadas são puladas.
+    Registros sem captura de tokens (sem 'usage') não entram nas contas; devolve (linhas, n_antigos)."""
     if not USO.exists():
-        return []
-    grupos = {}
+        return [], 0
+    grupos, antigos = {}, 0
     for l in USO.read_text(encoding="utf-8").splitlines():
         try:
             d = json.loads(l)
@@ -97,7 +103,10 @@ def resumo_grupos():
             continue
         if not isinstance(d, dict):
             continue
-        chave = tuple(_texto_chave(d.get(k)) for k in ("nivel", "modo"))
+        if sem_captura(d):
+            antigos += 1
+            continue
+        chave = tuple(_texto_chave(d.get(k)) for k in campos)
         g = grupos.setdefault(chave, {"usos": 0, "sem": 0, "tokens": None})
         g["usos"] += 1
         tok = _inteiro(d.get("tokens"))
@@ -107,16 +116,22 @@ def resumo_grupos():
             g["sem"] += 1
         else:
             g["tokens"] = (g["tokens"] or 0) + tok
+    rotulos = rotulos or campos
     saida = []
-    for (n, m), g in sorted(grupos.items()):
+    for chave, g in sorted(grupos.items()):
         if g["tokens"] is None:
             tok = "tokens ausentes"
         elif g["sem"]:
             tok = f"{g['tokens']} tokens (parcial: {g['sem']} sem tokens)"
         else:
             tok = f"{g['tokens']} tokens"
-        saida.append(f"  nivel={n} modo={m}: {g['usos']} usos, {tok}")
-    return saida
+        rot = " ".join(f"{r}={v}" for r, v in zip(rotulos, chave))
+        saida.append(f"  {rot}: {g['usos']} usos, {tok}")
+    return saida, antigos
+
+
+def aviso_antigos(n):
+    return f"{n} usos antigos sem captura de tokens (ignorados)"
 
 
 def resumo(usos):
@@ -162,8 +177,11 @@ def main():
             return 64
 
     if "--status" in args and "--curto" in args:
-        for g in resumo_grupos():
+        grupos, antigos = resumo_grupos()
+        for g in grupos:
             print(g.strip())
+        if antigos:
+            print(aviso_antigos(antigos))
         return 0
 
     est = estado()
@@ -191,13 +209,22 @@ def main():
             print(f"{marcadas} lições marcadas como [{tag} {versao}]; {restam} continuam pendentes; contador zerado.")
             return 0
 
+    if "--status" in args:
+        usos = [u for u in usos if not sem_captura(u)]  # --status ignora registros pré-captura (o gatilho segue contando todos)
     print(f"Pendentes: {len(pend)} ({len(auto)} automáticas) | Uso: {resumo(usos)}")
     if "--status" in args:
-        grupos = resumo_grupos()
+        grupos, antigos = resumo_grupos()
         if grupos:
-            print("Uso por nível e modo (todo o uso.jsonl):")
+            print("Uso por nível e modo (registros com captura de tokens):")
             for g in grupos:
                 print(g)
+        por_proj, _ = resumo_grupos(("projeto",))
+        if por_proj:
+            print("Custo em tokens por projeto:")
+            for g in por_proj:
+                print(g)
+        if antigos:
+            print(aviso_antigos(antigos))
         for p in pend:
             print("  " + p)
         return 0
