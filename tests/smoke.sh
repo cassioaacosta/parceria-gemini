@@ -153,6 +153,69 @@ run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-d
 run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
 bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--editar mantém teto da linha de comando (rc=$RC)"
 
+# C1: validação de --resume / conversation_id do projeto e 1ª linha começando com "-"
+for v in "-x" "a b" 'a;b' 'a$b' '../x' 'a"b'; do
+  nova; U0=$(usos); run --resume "$v"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ]; t $? "--resume '$v' inválido: 64, sem agy e sem uso (rc=$RC)"
+done
+nova; run --resume "abc-123-DEF"; [ $RC -eq 0 ]; t $? "--resume válido sai 0 (rc=$RC)"
+grep -qx "ARG:abc-123-DEF" "$T/args.log"; t $? "--resume válido repassado ao agy"
+python - "$REF/projetos/p-edit.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "-evil"
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+nova; U0=$(usos); run --projeto p-edit; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ]; t $? "conversation_id do projeto inválido: 64, sem agy e sem uso (rc=$RC)"
+printf -- '-opcao-falsa\nresto\n' > "$T/pedido-dash.md"
+nova; FAKE_LOG="$T/args.log" bash "$W" "$T/pedido-dash.md" "$T/resp.md" >"$T/out.txt" 2>"$T/err.txt"; RC=$?
+[ $RC -eq 0 ]; t $? "pedido com 1ª linha '-' sai 0 (rc=$RC)"
+grep -q "começando com -" "$T/err.txt"; t $? "pedido com 1ª linha '-' avisa no stderr"
+! grep -q '^ARG:-opcao-falsa' "$T/args.log"; t $? "pedido com 1ª linha '-' não vai ao agy como opção"
+grep -q '^ARG:Pedido: -opcao-falsa' "$T/args.log"; t $? "pedido com 1ª linha '-' recebe prefixo neutro"
+
+# C2: --editar endurecido
+run --editar ""; [ $RC -eq 64 ]; t $? "--editar vazio deve dar 64 (rc=$RC)"
+run --editar "$WT" --editar "$WT"; [ $RC -eq 64 ]; t $? "--editar repetido deve dar 64 (rc=$RC)"
+# caminho com .. e symlink resolvem para a raiz canônica do worktree
+nova; run --editar "$WT/sub/.."; [ $RC -eq 0 ]; t $? "--editar com .. que resolve à raiz do worktree sai 0 (rc=$RC)"
+if ln -s "$WT" "$T/link-wt" 2>/dev/null && [ -L "$T/link-wt" ]; then
+  nova; run --editar "$T/link-wt"; [ $RC -eq 0 ]; t $? "--editar via symlink canonicalizado sai 0 (rc=$RC)"
+  grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar via symlink roda no caminho canônico"
+fi
+# AGY_CONGELADO/AGY_REF_ORIG herdados do ambiente são ignorados
+mkdir -p "$T/falso-ref"
+nova; U0=$(usos); AGY_CONGELADO=1 AGY_REF_ORIG="$T/falso-ref" run; [ $RC -eq 0 ]; t $? "AGY_CONGELADO/AGY_REF_ORIG herdados: chamada sai 0 (rc=$RC)"
+[ "$(usos)" = "$((U0+1))" ] && [ ! -e "$T/falso-ref/uso.jsonl" ] && [ ! -d "$T/falso-ref/.tmp" ]; t $? "AGY_REF_ORIG herdado é ignorado (uso vai ao REF real)"
+nova; U0=$(usos); AGY_CONGELADO=1 AGY_TOKEN=x AGY_REF_ORIG="$T/falso-ref" run --editar "$WT"; [ $RC -eq 0 ]; t $? "token herdado falso com --editar sai 0 (rc=$RC)"
+[ "$(usos)" = "$((U0+1))" ] && [ ! -e "$T/falso-ref/uso.jsonl" ]; t $? "token herdado falso é ignorado (uso vai ao REF real)"
+# limpeza de restos > 24 h
+mkdir -p "$REF/.tmp/congelado-velho" "$REF/.tmp/congelado-novo"
+: > "$REF/.tmp/111-222.json"; : > "$REF/.tmp/111-222.prompt"; : > "$REF/.tmp/outro.txt"
+touch -d "3 days ago" "$REF/.tmp/congelado-velho" "$REF/.tmp/111-222.json" "$REF/.tmp/111-222.prompt" "$REF/.tmp/outro.txt"
+: > "$REF/.tmp/333-444.json"
+run; [ $RC -eq 0 ]; t $? "chamada com restos antigos sai 0 (rc=$RC)"
+[ ! -e "$REF/.tmp/congelado-velho" ] && [ ! -e "$REF/.tmp/111-222.json" ] && [ ! -e "$REF/.tmp/111-222.prompt" ]; t $? "limpeza remove congelado-* e ID.* com mais de 24 h"
+[ -d "$REF/.tmp/congelado-novo" ] && [ -e "$REF/.tmp/333-444.json" ] && [ -e "$REF/.tmp/outro.txt" ]; t $? "limpeza preserva restos recentes e arquivos alheios"
+rm -rf "$REF/.tmp/congelado-novo" "$REF/.tmp/333-444.json" "$REF/.tmp/outro.txt"
+
+# C3: --help e --seco
+nova; U0=$(usos); bash "$W" --help >"$T/h.txt" 2>"$T/h.err"; RC=$?; [ $RC -eq 0 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ]; t $? "--help sai 0 sem agy e sem uso (rc=$RC)"
+grep -q "rapida" "$T/h.txt" && grep -q "completa" "$T/h.txt" && grep -q -- "--seco" "$T/h.txt" && grep -q -- "--editar DIR" "$T/h.txt"; t $? "--help lista sinônimos rapida/completa, --seco e --editar"
+bash "$W" "$T/pedido.md" "$T/resp.md" --help >/dev/null 2>&1; RC=$?; [ $RC -eq 0 ]; t $? "--help depois dos argumentos também sai 0 (rc=$RC)"
+nova; U0=$(usos); P0="$(cat "$REF/projetos/p-edit.json")"; rm -f "$T/resp.md"
+run --seco --nivel caro --resume abc-1 --web; [ $RC -eq 0 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ] && [ ! -e "$T/resp.md" ]; t $? "--seco sai 0 sem agy, sem uso e sem RESPOSTA (rc=$RC)"
+grep -q "modelo=gemini-4-neon-xhigh" "$T/out.txt" && grep -q "timeout=600s" "$T/out.txt" && grep -q "modo=plan" "$T/out.txt" && grep -q "resume=abc-1" "$T/out.txt" && grep -Eq "linha_de_comando=~[0-9]+" "$T/out.txt"; t $? "--seco mostra modelo, timeout, modo, resume e tamanho"
+python - "$REF/projetos/p-edit.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "fake-1"
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+P0="$(cat "$REF/projetos/p-edit.json")"
+run --seco --projeto p-edit; [ $RC -eq 0 ] && [ "$(cat "$REF/projetos/p-edit.json")" = "$P0" ] && [ "$(usos)" = "$U0" ]; t $? "--seco com --projeto não altera projetos nem uso (rc=$RC)"
+run --seco --editar "$WT"; [ $RC -eq 0 ] && grep -q "modo=accept-edits" "$T/out.txt" && [ "$(usos)" = "$U0" ]; t $? "--seco com --editar mostra accept-edits e não registra (rc=$RC)"
+run --seco --model claude-opus-4; [ $RC -eq 64 ]; t $? "--seco mantém bloqueio de claude-* (rc=$RC)"
+run --seco --resume "-x"; [ $RC -eq 64 ]; t $? "--seco mantém validação de --resume (rc=$RC)"
+bash "$W" "$T/grande.md" "$T/r.md" --seco >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--seco mantém teto 65 (rc=$RC)"
+
 # uso: sem argumentos
 bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
 grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
