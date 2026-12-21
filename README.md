@@ -15,6 +15,8 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 **Claude Code: escolha um caminho só, plugin OU `sync.sh`.** Pelo plugin (`/plugin install`, linha acima) ou, para seguir este clone, `bash tools/sync.sh`, que copia a skill para `~/.claude/skills/parceria-gemini` preservando lições, uso e projetos. Os exemplos do SKILL.md usam `K=~/.claude/skills/parceria-gemini/references` (caminho do `sync.sh`); instalado pelo plugin, aponte `K` para a pasta `references/` da skill do plugin. Variáveis como `CLAUDE_PLUGIN_ROOT`/`CLAUDE_SKILL_DIR` não são usadas: ainda não foi comprovado que chegam ao Bash.
 
+**Aviso: skill duplicada.** Plugin e `sync.sh` juntos (ou um plugin antigo da parceria ainda ligado) deixam duas skills `parceria-gemini` ativas, com versões diferentes. Confira em `/plugin` e `/skills` e mantenha uma só.
+
 Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
 
 ## O que tem
@@ -42,7 +44,7 @@ gemini-web/                                habilidade do Gemini web
 
 ## Segurança
 
-Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
+Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. O `--editar` limita o agy a um worktree `auto/*`, mas não é sandbox do sistema operacional. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
 
 Na skill, troque `SEU_DOC_ID` pelo id do seu Google Doc de lições, se quiser a memória compartilhada.
 

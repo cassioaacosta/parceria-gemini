@@ -645,5 +645,9 @@ guarda_cam() { grep -rIlE "$CAM_RE" "$@" 2>/dev/null; }
 [ -z "$(guarda_cam "$AQUI/../plugins" "$AQUI/../claude-ai" "$AQUI/../gemini-web" "$AQUI/../README.md" "$AQUI/../tools")" ]; t $? "v1.14.1: sem caminhos pessoais (skills-parceria-gemini, josim, X:/Users) nos arquivos da skill"
 mkdir -p "$T/guarda"; printf 'ok D:/pasta e C:/Program Files\n' > "$T/guarda/limpo.md"; [ -z "$(guarda_cam "$T/guarda")" ]; t $? "v1.14.1: guarda de caminhos sem falso positivo"
 printf 'veja C:\\Users\\fulano\n' > "$T/guarda/sujo.md"; [ -n "$(guarda_cam "$T/guarda")" ]; t $? "v1.14.1: guarda de caminhos pega arquivo plantado"
+# v1.14.1 (D13/D3/D12, doc): --seco e stdin no SKILL.md; aviso de skill duplicada e --editar não é sandbox
+grep -q -- "--seco" "$SKILL/SKILL.md" && grep -q "PEDIDO\` = \`-\`" "$SKILL/SKILL.md"; t $? "v1.14.1: SKILL.md documenta --seco e pedido por stdin"
+grep -q "Não é sandbox do SO" "$SKILL/SKILL.md" && grep -q "não é sandbox do sistema operacional" "$AQUI/../README.md"; t $? "v1.14.1: --editar documentado como não sandbox"
+grep -q "skill duplicada" "$AQUI/../README.md" && grep -q "plugin OU" "$AQUI/../README.md"; t $? "v1.14.1: README avisa skill duplicada e plugin OU sync.sh"
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]
