@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: Protocolo para o Claude trabalhar em dupla com o Google Gemini. No Claude Code o parceiro é o Antigravity CLI (agy -p, via references/agy_call.sh); o Gemini web (gemini.google.com no navegador) só para apps Google, Deep Research, imagens e habilidades do Gemini, ou fora do Claude Code. Use sempre que o usuário pedir para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "pedir segunda opinião", "trabalhar junto com o Gemini", quando precisar de revisão crítica independente (inclusive de arquivos locais), pesquisa web atual, Google Drive/Docs/Sheets/Gmail/Calendar/YouTube/Maps, geração de imagem, Deep Research, ou quando aparecer #retro ou [GEMINI→CLAUDE]. Inclui autoaprimoramento automático a cada uso.
+description: Dupla Claude ⇄ Gemini (Google). No Claude Code o parceiro é o Antigravity CLI (agy, references/agy_call.sh); Gemini web só para apps Google, Deep Research e imagens. Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão crítica e pesquisa web atual (gatilhos: #retro, [GEMINI→CLAUDE]). Não use para o que o Claude resolve sozinho nem para enviar segredos.
 ---
 
 # Parceria Claude ⇄ Gemini — v1.14.1
@@ -51,11 +51,13 @@ Curto (1–2 linhas por campo); nunca "conversa entre IAs"; prompt nunca começa
 ## Memória compartilhada (Google Doc)
 Doc "Log de Aprendizados — Gemini & Claude": https://docs.google.com/document/d/SEU_DOC_ID/edit, onde `SEU_DOC_ID` = `doc_id` de `$AGY_STATE_DIR/config.json` (nunca no repo). Sem `doc_id`: modo local (só a fila `licoes.md`). Ler pelo conector do Drive no início de sessão longa e antes de cada #retro; escrever só pelo navegador interno (regra 7), formato Data | Ferramenta | Regra.
 
-## Projetos e fechamento (obrigatório a cada uso)
+## Projetos e fechamento
+O `uso.jsonl` é gravado sempre. Fechamento manual opcional em consulta `barato`/`rápida` sem `--projeto`, sem erro e sem correção do usuário; nos demais usos, obrigatório.
 Use `--projeto <nome>`; ao retomar, leia só `projetos.py contexto <nome>`; ao fim, `projetos.py resumir <nome> "…"`. Feedback: `projetos.py feedback <nome> "texto"`.
 Estado (uso, lições, projetos, config) fica em `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`), fora da skill; migração: `python "$K/migrar_estado.py" --seco`.
 1. Registre 0–2 lições em `$AGY_STATE_DIR/licoes.md` (`- AAAA-MM-DD | canal | lição | [pendente]`).
-2. `bash "$K/autoaprimorar.sh" --check`; exit 2 → rode `autoaprimorar.sh` em background.
+2. O wrapper avisa `autoaprimorar=sim` quando o gatilho dispara (ou `autoaprimorar.sh --check` dá exit 2): rode `autoaprimorar.sh` em background (nível padrao; caro só com `--force` ou `--retro` no #retro).
+4. Fila do Doc: `autoaprimorar.sh --fila` lista as consolidadas; grave-as no Doc pelo navegador interno e rode `--sincronizado`.
 3. Proposta gerada: verifique cada ANTES/DEPOIS, mostre ao usuário e **só aplique com a aprovação dele** (regra 8). Detalhes: `references/autoaprimoramento.md`; empacotar: `references/empacotar.md`.
 
 ## Regras aprendidas (máx. 12)

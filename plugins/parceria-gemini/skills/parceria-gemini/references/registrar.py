@@ -135,6 +135,14 @@ def main():
     except Exception as e:
         print(f"AVISO: falha pós-registro em registrar.py: {e}", file=sys.stderr)
     print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
+    if projetos.slug(projeto or "x") != "autoaprimoramento":
+        try:  # o fechamento passa a vir do próprio wrapper: o Claude não precisa rodar --check à mão
+            sys.path.insert(0, str(Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)))
+            import autoaprimorar
+            if autoaprimorar.gatilho_atingido():
+                print("autoaprimorar=sim (rode autoaprimorar.sh em background)")
+        except Exception as e:
+            print(f"AVISO: não consegui avaliar o gatilho do autoaprimorar: {e}", file=sys.stderr)
     if recusa:
         return 3
     return 0 if status == "SUCCESS" and resposta.strip() else 1

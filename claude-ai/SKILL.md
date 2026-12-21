@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: Protocolo para o Claude trabalhar em dupla com o Google Gemini (gemini.google.com no navegador interno do app, no Chrome ou repassado pelo usuário). Use sempre que o usuário pedir para "perguntar ao Gemini", "pedir segunda opinião", "trabalhar junto com o Gemini", "usar o Gemini", quando a tarefa precisar de pesquisa web muito atual, Google Drive/Docs/Sheets/Gmail/Calendar/YouTube/Maps, geração de imagem, Deep Research ou revisão crítica independente, ou quando aparecer #retro ou uma mensagem começando com [GEMINI→CLAUDE]. Inclui autoaprimoramento: a skill registra lições e se reescreve sozinha.
+description: Dupla Claude ⇄ Google Gemini (gemini.google.com no navegador ou repassado pelo usuário). Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web atual, Drive/Docs/Gmail, imagens, Deep Research e revisão crítica (gatilhos: #retro, [GEMINI→CLAUDE]). Não use para tarefas que o Claude resolve sozinho, nem para enviar segredos ou dados pessoais.
 ---
 
 # Parceria Claude ⇄ Gemini — v1.14.1

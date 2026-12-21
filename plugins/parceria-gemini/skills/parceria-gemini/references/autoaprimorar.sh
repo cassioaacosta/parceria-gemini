@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
-# Fecha o ciclo de cada uso: checa o gatilho (--check, rápido) e, se disparar, pede ao Gemini (agy, neon-xhigh) a proposta da próxima versão.
-# Uso: bash autoaprimorar.sh [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y] [--embutir]
+# Fecha o ciclo de cada uso: checa o gatilho (--check, rápido) e, se disparar, pede ao Gemini (agy, nível padrao) a proposta da próxima versão.
+# Uso: bash autoaprimorar.sh [--check|--force|--retro|--status [--curto]|--marcar vX.Y|--descartar vX.Y|--fila|--sincronizado] [--embutir]
+# Nível caro (neon-xhigh) só com --force ou --retro (#retro); o gatilho automático usa padrao.
 # Padrão: staging (cópias de SKILL.md e da habilidade em propostas/revisao-atual/, lidas pelo Gemini via --add-dir).
 # Fallback sem perda: se o headless negar a leitura ou a resposta vier vazia, refaz o pedido embutido (--embutir), se couber no teto.
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 REF="$(cd "$(dirname "$0")" && pwd)"
 to_u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-SAIDA_PY="$(python "$REF/autoaprimorar.py" "$@")"; RC=$?
+# nível: padrao por padrão; caro (neon-xhigh) só com --force ou --retro (pedido #retro do usuário)
+NIVEL=padrao; ARGS_PY=()
+for arg in "$@"; do
+  case "$arg" in
+    --retro) NIVEL=caro; ARGS_PY+=(--force);;
+    --force) NIVEL=caro; ARGS_PY+=("$arg");;
+    *) ARGS_PY+=("$arg");;
+  esac
+done
+SAIDA_PY="$(python "$REF/autoaprimorar.py" ${ARGS_PY[@]+"${ARGS_PY[@]}"})"; RC=$?
 [ -n "$SAIDA_PY" ] && printf '%s\n' "$SAIDA_PY"
 for arg in "$@"; do
   [ "$arg" = "--check" ] && exit $RC
@@ -15,7 +25,7 @@ done
 [ $RC -eq 2 ] || exit $RC
 campo() { printf '%s\n' "$SAIDA_PY" | sed -n "s/^$1: //p" | tr -d '\r'; }
 chamar() {  # chamar PEDIDO SAIDA [--add-dir DIR]; grava a saída do wrapper em $LOG
-  bash "$REF/agy_call.sh" "$(to_u "$1")" "$(to_u "$2")" --nivel caro --timeout 420 \
+  bash "$REF/agy_call.sh" "$(to_u "$1")" "$(to_u "$2")" --nivel "$NIVEL" --timeout 420 \
     --projeto autoaprimoramento --novo "${@:3}" 2>&1 | tee "$LOG"
   return "${PIPESTATUS[0]}"
 }

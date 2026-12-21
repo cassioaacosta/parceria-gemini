@@ -7,6 +7,8 @@
   python autoaprimorar.py --status [--curto] -> mostra lições pendentes e estatísticas (--curto: 1 linha por nivel/modo; ignora usos sem captura de tokens e mostra custo por projeto no modo completo)
   python autoaprimorar.py --marcar v1.9   -> marca como [aplicada v1.9] só as lições incluídas no último pedido e zera o contador
   python autoaprimorar.py --descartar v1.9 -> marca como [descartada v1.9] só as lições incluídas no último pedido e zera o contador
+  python autoaprimorar.py --fila          -> modo do Doc (configurado/local) e lições consolidadas que ainda devem ir para o Doc
+  python autoaprimorar.py --sincronizado  -> depois de gravá-las no Doc pelo navegador interno: tira-as da fila (cópia em licoes-arquivo.md)
 
 Gatilho: 5+ lições pendentes OU 10+ usos do agy desde a última consolidação OU 3+ problemas [auto] (timeouts "tempo esgotado" ficam registrados mas não contam; usos e problemas [auto] de teste-*, sondagem e autoaprimoramento não contam nos respectivos gatilhos).
 Pedido: por padrão (staging) copia 6 arquivos (SKILL.md, habilidade, agy-detalhes, web-ritual, autoaprimoramento, empacotar) para
@@ -191,12 +193,58 @@ def resumo(usos):
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")
 
 
-USO_CLI = "uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y] [--embutir]"
+USO_CLI = "uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y|--fila|--sincronizado] [--embutir]"
+
+
+def gatilho_atingido(pend=None, usos=None):
+    """5+ lições pendentes OU 10+ usos desde a última consolidação OU 3+ problemas [auto] relevantes (timeout não conta)."""
+    if pend is None:
+        pend = pendentes()
+    if usos is None:
+        usos = usos_desde(estado()["ultima"])
+    auto = [p for p in pend if "[auto" in canal_licao(p) and eh_auto_relevante(p)]
+    auto_gatilho = [p for p in auto if "tempo esgotado" not in p.lower()]  # timeout é custo/rede, não defeito da skill
+    return len(pend) >= 5 or len(usos) >= 10 or len(auto_gatilho) >= 3
+
+
+def consolidada(l):
+    return bool(DATA.match(l)) and ("[aplicada" in l or "[descartada" in l)
+
+
+def fila(sincronizar):
+    """licoes.md é a fila local. --fila lista as lições consolidadas que o Claude ainda deve levar ao Doc (pelo navegador
+    interno, regra 7); --sincronizado, depois disso, move-as para licoes-arquivo.md (nada se perde) e grava o marcador."""
+    doc = projetos.doc_id()
+    with projetos.trava("licoes"):
+        linhas = LICOES.read_text(encoding="utf-8").splitlines() if LICOES.exists() else []
+        prontas = [l for l in linhas if consolidada(l)]
+        if not sincronizar:
+            print(f"doc={'configurado' if doc else 'local'} | para o Doc: {len(prontas)} | pendentes: {sum(1 for l in linhas if eh_pendente(l))}")
+            for l in prontas:
+                print("  " + l)
+            return 0
+        if not doc:
+            print("modo local (sem doc_id em config.json): nada a sincronizar; as lições ficam na fila.", file=sys.stderr)
+            return 1
+        if not prontas:
+            print("nada a sincronizar")
+            return 0
+        hoje = datetime.date.today().isoformat()
+        arq = ST / "licoes-arquivo.md"
+        with open(arq, "a", encoding="utf-8", newline="\n") as h:
+            h.write(f"<!-- sincronizado com o Doc em {hoje} -->\n" + "\n".join(prontas) + "\n")
+        resto = [l for l in linhas if not consolidada(l) and not l.startswith("<!-- sincronizado")]
+        marca = f"<!-- sincronizado com o Doc em {hoje}: {len(prontas)} lições (cópia em licoes-arquivo.md) -->"
+        cab = [l for l in resto if not DATA.match(l)]
+        corpo = [l for l in resto if DATA.match(l)]
+        projetos.escrever_atomico(LICOES, "\n".join(cab + [marca] + corpo) + "\n")
+    print(f"{len(prontas)} lições sincronizadas saíram da fila (arquivadas em licoes-arquivo.md).")
+    return 0
 
 
 def main():
     args = sys.argv[1:]
-    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto"}
+    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto", "--fila", "--sincronizado"}
     flags_valor = {"--marcar", "--descartar"}
     i = 0
     while i < len(args):
@@ -213,6 +261,9 @@ def main():
             print(f"opção desconhecida: {a}", file=sys.stderr)
             print(USO_CLI, file=sys.stderr)
             return 64
+
+    if "--fila" in args or "--sincronizado" in args:
+        return fila("--sincronizado" in args)
 
     if "--status" in args and "--curto" in args:
         grupos, antigos = resumo_grupos()
@@ -268,8 +319,7 @@ def main():
             print("  " + p)
         return 0
 
-    auto_gatilho = [p for p in auto if "tempo esgotado" not in p.lower()]  # timeout é custo/rede, não defeito da skill
-    gatilho = len(pend) >= 5 or len(usos) >= 10 or len(auto_gatilho) >= 3
+    gatilho = gatilho_atingido(pend, usos)
     if not gatilho and "--force" not in args:
         print("Abaixo do gatilho (5 lições, 10 usos ou 3 problemas automáticos). Nada a fazer.")
         return 0
