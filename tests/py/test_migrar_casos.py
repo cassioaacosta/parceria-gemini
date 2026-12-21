@@ -81,8 +81,10 @@ class TestMigrarCasos(CopiaSkill):
         self.assertEqual((dest / "uso.jsonl.migrado-20261221-120000").read_text(encoding="utf-8"), '{"o":1}\n')
         self.assertEqual((dest / "uso.jsonl.migrado-20261221-120000-1").read_text(encoding="utf-8"), '{"o":2}\n')
         self.assertEqual((dest / "projetos" / "base.json").read_text(encoding="utf-8"), '{"base":0}')
-        self.assertEqual((dest / "projetos.migrado-20261221-120000" / "p1.json").read_text(encoding="utf-8"), '{"p":1}')
-        self.assertEqual((dest / "projetos.migrado-20261221-120000-1" / "p2.json").read_text(encoding="utf-8"), '{"p":2}')
+        # v1.15 (item 5): projetos/ é mesclado arquivo a arquivo, sem pasta projetos.migrado-*
+        self.assertEqual((dest / "projetos" / "p1.json").read_text(encoding="utf-8"), '{"p":1}')
+        self.assertEqual((dest / "projetos" / "p2.json").read_text(encoding="utf-8"), '{"p":2}')
+        self.assertEqual(list(dest.glob("projetos.migrado-*")), [])
         self.assertEqual(len(list(bk.iterdir())), 2)
 
     def test_toctou_arquivo_criado_durante_backup_nao_sobrescreve(self):
@@ -116,9 +118,8 @@ class TestMigrarCasos(CopiaSkill):
         rc, _ = self._rodar_com_toctou(mod, origem, dest, bk, criar_dir)
         self.assertEqual(rc, 0)
         self.assertEqual((dest / "projetos" / "concorrente.json").read_text(encoding="utf-8"), '{"novo":2}')
-        migrados = [p for p in dest.glob("projetos.migrado-*") if p.is_dir()]
-        self.assertEqual(len(migrados), 1)
-        self.assertEqual((migrados[0] / "antigo.json").read_text(encoding="utf-8"), '{"a":1}')
+        self.assertEqual((dest / "projetos" / "antigo.json").read_text(encoding="utf-8"), '{"a":1}')
+        self.assertEqual(list(dest.glob("projetos.migrado-*")), [])
 
     def test_toctou_licoes_template_alterado_durante_backup_nao_sobrescreve(self):
         mod = self._carregar_migrador()
@@ -281,13 +282,36 @@ class TestMigrarCasos(CopiaSkill):
         self.assertEqual((dest / "uso.jsonl").read_text(encoding="utf-8"), '{"base":0}\n')
         usos = sorted(p.read_text(encoding="utf-8") for p in dest.glob("uso.jsonl.migrado-*"))
         self.assertEqual(usos, ['{"p":1}\n', '{"p":2}\n'])
-        dirs = [p for p in dest.glob("projetos.migrado-*") if p.is_dir()]
-        self.assertEqual(len(dirs), 2)
-        arqs = sorted(f.name for d in dirs for f in d.iterdir())
-        self.assertEqual(arqs, ["a.json", "b.json"])
+        arqs = sorted(f.name for f in (dest / "projetos").iterdir())
+        self.assertEqual(arqs, ["a.json", "b.json", "base.json"])
         marca = json.loads((dest / ".migrado.json").read_text(encoding="utf-8"))
         self.assertEqual(len(marca["itens"].get("uso.jsonl", [])), 2)
         self.assertEqual([p for p in dest.glob("*.tmp") if p.is_file()], [])
+
+    def test_mescla_arquivo_a_arquivo_com_conflito_pontual(self):
+        """Item 5: só o arquivo em conflito vira NOME.migrado-TS ao lado; o resto entra; resumo lista o conflito."""
+        origem = self._criar_origem("orig-mescla", projetos={"novo.json": '{"n":1}', "igual.json": '{"i":1}',
+                                                              "briga.json": '{"antigo":1}'})
+        (origem / "propostas").mkdir()
+        (origem / "propostas" / "x.md").write_text("antiga", encoding="utf-8")
+        dest = self.st / "dest-mescla"
+        (dest / "projetos").mkdir(parents=True)
+        (dest / "propostas").mkdir()
+        (dest / "projetos" / "igual.json").write_text('{"i":1}', encoding="utf-8")
+        (dest / "projetos" / "briga.json").write_text('{"novo":2}', encoding="utf-8")
+        (dest / "propostas" / "x.md").write_text("nova", encoding="utf-8")
+        r = self.py("migrar_estado.py", "--origem", origem, "--destino", dest, "--backup", Path(self._tmp) / "bk-mescla")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((dest / "projetos" / "novo.json").read_text(encoding="utf-8"), '{"n":1}')
+        self.assertEqual((dest / "projetos" / "briga.json").read_text(encoding="utf-8"), '{"novo":2}')
+        c = list((dest / "projetos").glob("briga.json.migrado-*"))
+        self.assertEqual(len(c), 1)
+        self.assertEqual(c[0].read_text(encoding="utf-8"), '{"antigo":1}')
+        self.assertEqual(list((dest / "projetos").glob("igual.json.migrado-*")), [])
+        self.assertEqual(len(list((dest / "propostas").glob("x.md.migrado-*"))), 1)
+        self.assertEqual(list(dest.glob("projetos.migrado-*")) + list(dest.glob("propostas.migrado-*")), [])
+        self.assertIn("RESUMO: 2 arquivo(s) em conflito", r.stdout)
+        self.assertIn("briga.json", r.stdout)
 
 
 if __name__ == "__main__":

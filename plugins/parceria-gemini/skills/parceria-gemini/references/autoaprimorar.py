@@ -9,6 +9,9 @@
   python autoaprimorar.py --descartar v1.9 -> marca como [descartada v1.9] só as lições incluídas no último pedido e zera o contador
   python autoaprimorar.py --fila          -> modo do Doc (configurado/local) e lições consolidadas que ainda devem ir para o Doc
   python autoaprimorar.py --sincronizado  -> depois de gravá-las no Doc pelo navegador interno: tira-as da fila (cópia em licoes-arquivo.md)
+  python autoaprimorar.py --arquivar-local -> modo local (sem Doc): move as lições consolidadas para licoes-arquivo.md
+  python autoaprimorar.py --confirmar PEDIDO -> (usado pelo autoaprimorar.sh) só depois de o agy responder com proposta
+                                             não vazia: grava em .estado.json as lições desse pedido (lidas pelo --marcar)
 
 Gatilho: 5+ lições pendentes OU 10+ usos do agy desde a última consolidação OU 3+ problemas [auto] (timeouts "tempo esgotado" ficam registrados mas não contam; usos e problemas [auto] de teste-*, sondagem e autoaprimoramento não contam nos respectivos gatilhos).
 Pedido: por padrão (staging) copia 6 arquivos (SKILL.md, habilidade, agy-detalhes, web-ritual, autoaprimoramento, empacotar) para
@@ -204,7 +207,8 @@ def resumo(usos):
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")
 
 
-USO_CLI = "uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y|--fila|--sincronizado] [--embutir]"
+USO_CLI = ("uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y|--fila|--sincronizado"
+           "|--arquivar-local|--confirmar PEDIDO] [--embutir]")
 
 
 def gatilho_atingido(pend=None, usos=None):
@@ -222,7 +226,7 @@ def consolidada(l):
     return bool(DATA.match(l)) and ("[aplicada" in l or "[descartada" in l)
 
 
-def fila(sincronizar):
+def fila(sincronizar, local=False):
     """licoes.md é a fila local. --fila lista as lições consolidadas que o Claude ainda deve levar ao Doc (pelo navegador
     interno, regra 7); --sincronizado, depois disso, move-as para licoes-arquivo.md (nada se perde) e grava o marcador."""
     doc = projetos.doc_id()
@@ -234,29 +238,60 @@ def fila(sincronizar):
             for l in prontas:
                 print("  " + l)
             return 0
-        if not doc:
-            print("modo local (sem doc_id em config.json): nada a sincronizar; as lições ficam na fila.", file=sys.stderr)
+        if local and doc:
+            print("Doc configurado: leve as lições ao Doc e use --sincronizado (--arquivar-local é só para o modo local).",
+                  file=sys.stderr)
+            return 1
+        if not local and not doc:
+            print("modo local (sem doc_id em config.json): nada a sincronizar; use --arquivar-local para arquivar as "
+                  "lições consolidadas em licoes-arquivo.md.", file=sys.stderr)
             return 1
         if not prontas:
-            print("nada a sincronizar")
+            print("nada a arquivar" if local else "nada a sincronizar")
             return 0
         hoje = datetime.date.today().isoformat()
         arq = ST / "licoes-arquivo.md"
+        rotulo = "arquivado localmente (sem Doc)" if local else "sincronizado com o Doc"
         with open(arq, "a", encoding="utf-8", newline="\n") as h:
-            h.write(f"<!-- sincronizado com o Doc em {hoje} -->\n" + "\n".join(prontas) + "\n")
-        resto = [l for l in linhas if not consolidada(l) and not l.startswith("<!-- sincronizado")]
-        marca = f"<!-- sincronizado com o Doc em {hoje}: {len(prontas)} lições (cópia em licoes-arquivo.md) -->"
+            h.write(f"<!-- {rotulo} em {hoje} -->\n" + "\n".join(prontas) + "\n")
+        resto = [l for l in linhas if not consolidada(l) and not l.startswith(("<!-- sincronizado", "<!-- arquivado"))]
+        marca = f"<!-- {rotulo} em {hoje}: {len(prontas)} lições (cópia em licoes-arquivo.md) -->"
         cab = [l for l in resto if not DATA.match(l)]
         corpo = [l for l in resto if DATA.match(l)]
         projetos.escrever_atomico(LICOES, "\n".join(cab + [marca] + corpo) + "\n")
-    print(f"{len(prontas)} lições sincronizadas saíram da fila (arquivadas em licoes-arquivo.md).")
+    print(f"{len(prontas)} lições {'arquivadas' if local else 'sincronizadas'} saíram da fila (cópia em licoes-arquivo.md).")
+    return 0
+
+
+def confirmar(pedido):
+    """Grava em .estado.json (sob a trava "estado") as lições do pedido, só se a proposta dele existir e não for vazia."""
+    pf = Path(pedido)
+    meta = pf.with_name(pf.stem + ".meta.json")
+    prop = pf.with_name(pf.name.replace("pedido-", "proposta-", 1))
+    if not prop.is_file() or not prop.read_text(encoding="utf-8", errors="replace").strip():
+        print(f"erro: proposta ausente ou vazia ({prop.name}); .estado.json não foi alterado.", file=sys.stderr)
+        return 1
+    try:
+        m = json.loads(meta.read_text(encoding="utf-8"))
+        if not isinstance(m, dict) or not isinstance(m.get("incluidas"), list):
+            raise ValueError("meta inválida")
+    except Exception as e:
+        print(f"erro: meta do pedido ilegível ({meta.name}: {e}); .estado.json não foi alterado.", file=sys.stderr)
+        return 1
+    with projetos.trava("estado"):
+        est = estado()
+        est["incluidas"] = m["incluidas"]
+        est["pedido_em"] = m.get("pedido_em") or datetime.datetime.now().isoformat(timespec="seconds")
+        est["proposta"] = prop.name
+        projetos.escrever_atomico(ESTADO, json.dumps(est, ensure_ascii=False))
+    print(f"confirmado: {len(m['incluidas'])} lições do pedido {pf.name} aguardam --marcar/--descartar.")
     return 0
 
 
 def main():
     args = sys.argv[1:]
-    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto", "--fila", "--sincronizado"}
-    flags_valor = {"--marcar", "--descartar"}
+    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto", "--fila", "--sincronizado", "--arquivar-local"}
+    flags_valor = {"--marcar", "--descartar", "--confirmar"}
     i = 0
     while i < len(args):
         a = args[i]
@@ -273,6 +308,10 @@ def main():
             print(USO_CLI, file=sys.stderr)
             return 64
 
+    if "--confirmar" in args:
+        return confirmar(args[args.index("--confirmar") + 1])
+    if "--arquivar-local" in args:
+        return fila(True, local=True)
     if "--fila" in args or "--sincronizado" in args:
         return fila("--sincronizado" in args)
 
@@ -296,6 +335,8 @@ def main():
                 print(f"erro: informe a versão após {flag} (ex.: {flag} v1.9).", file=sys.stderr)
                 return 1
             versao = args[idx]
+            with projetos.trava("estado"):  # lista confirmada mais recente (gravada por --confirmar)
+                est = estado()
             incluidas = est.get("incluidas")  # lições levadas ao último pedido; sem o campo, marca todas as pendentes
             inc = None if incluidas is None else {x.strip() for x in incluidas}
             alvo = lambda l: eh_pendente(l) and (inc is None or l.strip() in inc)
@@ -305,7 +346,8 @@ def main():
                 linhas = [l.replace("[pendente]", "").rstrip(" |") + f" | [{tag} {versao}]" if alvo(l) else l for l in linhas]
                 projetos.escrever_atomico(LICOES, "\n".join(linhas) + "\n")
             agora = datetime.datetime.now().isoformat(timespec="seconds")
-            projetos.escrever_atomico(ESTADO, json.dumps({"ultima": est.get("pedido_em") or agora, "versao": versao}))
+            with projetos.trava("estado"):
+                projetos.escrever_atomico(ESTADO, json.dumps({"ultima": est.get("pedido_em") or agora, "versao": versao}))
             restam = len(pendentes())
             print(f"{marcadas} lições marcadas como [{tag} {versao}]; {restam} continuam pendentes; contador zerado.")
             return 0
@@ -379,10 +421,9 @@ PRONTO QUANDO: cada ANTES existir literalmente no texto atual e cada mudança ci
 {arquivos}"""
     stamp, pf = novo_pedido(pasta)
     projetos.escrever_atomico(pf, prompt)
-    est_novo = dict(est)
-    est_novo["incluidas"] = pend
-    est_novo["pedido_em"] = datetime.datetime.now().isoformat(timespec="seconds")
-    projetos.escrever_atomico(ESTADO, json.dumps(est_novo, ensure_ascii=False))
+    # .estado.json só muda em --confirmar (depois de o agy responder); até lá a lista fica na meta deste pedido
+    meta = {"incluidas": pend, "pedido_em": datetime.datetime.now().isoformat(timespec="seconds")}
+    projetos.escrever_atomico(pf.with_name(pf.stem + ".meta.json"), json.dumps(meta, ensure_ascii=False))
     nbytes = len(prompt.encode("utf-8"))
     if nbytes > 28000:
         print(f"AVISO: pedido com {nbytes} bytes; o wrapper mede o teto real (32767 caracteres) e aborta com exit 65 se passar.", file=sys.stderr)

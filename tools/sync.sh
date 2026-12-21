@@ -66,6 +66,9 @@ PY
 }
 
 ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"
+# caminho que o Python do Windows entende (C:/...), para o comando de migração impresso
+_win() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+CMD_MIGRAR="python \"$(_win "$SRC/references/migrar_estado.py")\" --origem \"$(_win "$DEST/references")\""
 # Doc ID do alvo
 ID=""
 if [ -f "$DEST/SKILL.md" ]; then
@@ -105,14 +108,14 @@ if [ -n "$ID" ] && [ "$ID" != "SEU_DOC_ID" ] && grep -qxF -- "SKILL.md" "$S/troc
   DOC_BLOQ=1
 fi
 if [ "$DOC_BLOQ" -eq 1 ] && [ "$SECO" -eq 0 ]; then
-  echo "erro: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; abortado antes de sobrescrever (nada foi alterado). Rode antes: python \"$SRC/references/migrar_estado.py\" --origem \"$DEST/references\"" >&2
+  echo "erro: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; abortado antes de sobrescrever (nada foi alterado). Rode antes: $CMD_MIGRAR" >&2
   exit 1
 fi
 cat "$S/resumo"
 echo " $ALT arquivos alterados, $INS inserções(+), $REM remoções(-)"
 if [ "$SECO" -eq 1 ]; then
   if [ "$DOC_BLOQ" -eq 1 ]; then
-    echo "aviso: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; sem --seco o sync abortará. Rode antes: python \"$SRC/references/migrar_estado.py\" --origem \"$DEST/references\"" >&2
+    echo "aviso: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; sem --seco o sync abortará. Rode antes: $CMD_MIGRAR" >&2
   fi
   echo "seco: nada gravado"
   exit 0
@@ -122,7 +125,9 @@ BK="$BKROOT/parceria-gemini-$(date +%Y%m%d-%H%M%S)"
 [ ! -e "$BK" ] || BK="$BK-$$"
 cp -r -- "$DEST" "$BK" || { echo "erro: backup falhou; nada foi alterado" >&2; exit 1; }
 while IFS= read -r rel; do
-  mkdir -p "$DEST/$(dirname "$rel")"; cp -- "$S/novo/$rel" "$DEST/$rel" || { echo "erro ao copiar $rel (backup em $BK)" >&2; exit 1; }
+  # escrita atômica: cópia temporária ao lado e mv -f (ninguém lê arquivo pela metade)
+  mkdir -p "$DEST/$(dirname "$rel")"; TMPF="$DEST/$rel.sync-$$.tmp"
+  { cp -- "$S/novo/$rel" "$TMPF" && mv -f -- "$TMPF" "$DEST/$rel"; } || { rm -f -- "$TMPF"; echo "erro ao copiar $rel (backup em $BK)" >&2; exit 1; }
 done < "$S/trocar"
 while IFS= read -r rel; do rm -f -- "$DEST/$rel"; done < "$S/apagar"
 echo "sincronizado em $DEST (backup: $BK)"
