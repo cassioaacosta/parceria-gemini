@@ -9,7 +9,7 @@ Dupla de trabalho: o Claude coordena, executa e decide; o Gemini pesquisa, acess
 Delegue só o que o Gemini faz melhor ou o que pede olhar independente; diga no CONTEXTO o que já foi validado localmente.
 
 ## Regras inegociáveis
-1. **agy sempre em `--mode plan`** (o Gemini lê e critica; quem edita e executa é o Claude).
+1. **agy sempre em `--mode plan`** (o Gemini lê e critica; quem edita e executa é o Claude). Única exceção: a regra 2.
 2. **`--editar DIR` só em worktrees `auto/*`** (raiz de worktree git linkado cuja branch começa com `auto/`; senão exit 64). Revise o diff antes de integrar.
 3. **Nada de modelos `claude-*` na parceria**: perde a visão independente (o wrapper barra).
 4. **Nunca `--dangerously-skip-permissions`.**
