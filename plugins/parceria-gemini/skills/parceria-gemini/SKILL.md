@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Protocolo para o Claude trabalhar em dupla com o Google Gemini. No Claude Code o parceiro é o Antigravity CLI (agy -p, via references/agy_call.sh); o Gemini web (gemini.google.com no navegador) só para apps Google, Deep Research, imagens e habilidades do Gemini, ou fora do Claude Code. Use sempre que o usuário pedir para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "pedir segunda opinião", "trabalhar junto com o Gemini", quando precisar de revisão crítica independente (inclusive de arquivos locais), pesquisa web atual, Google Drive/Docs/Sheets/Gmail/Calendar/YouTube/Maps, geração de imagem, Deep Research, ou quando aparecer #retro ou [GEMINI→CLAUDE]. Inclui autoaprimoramento automático a cada uso.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.14
+# Parceria Claude ⇄ Gemini — v1.14.1
 
 Dupla de trabalho: o Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica (red team). Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`). Outras úteis na web: `get-more-perspectives`, `argus`, `generate-fresh-ideas`, `match-my-writing-style`.
 Delegue só o que o Gemini faz melhor ou o que pede olhar independente; diga no CONTEXTO o que já foi validado localmente.
@@ -65,4 +65,5 @@ Use `--projeto <nome>`; ao retomar, leia só `projetos.py contexto <nome>`; ao f
 5. Verifique flags do agy contra `--help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
+- v1.14.1 (21/12/2026): correções: travas do SO e escrita atômica (uso, lições, projetos), `.estado.json` corrompido tolerado, pedido com nome único, timeout fora do gatilho, staging com 6 arquivos, empacotar via `claude-ai/`; doc de `--seco`/stdin, plugin OU sync.sh.
 - v1.14 (21/12/2026): SKILL.md enxuto (regras inegociáveis explícitas no núcleo; detalhes do wrapper, ritual web, autoaprimoramento e changelog antigo em `references/`); smoke exige cada regra e um teto de bytes. Anteriores: `references/changelog.md`.

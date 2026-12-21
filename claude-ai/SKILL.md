@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Protocolo para o Claude trabalhar em dupla com o Google Gemini (gemini.google.com no navegador interno do app, no Chrome ou repassado pelo usuário). Use sempre que o usuário pedir para "perguntar ao Gemini", "pedir segunda opinião", "trabalhar junto com o Gemini", "usar o Gemini", quando a tarefa precisar de pesquisa web muito atual, Google Drive/Docs/Sheets/Gmail/Calendar/YouTube/Maps, geração de imagem, Deep Research ou revisão crítica independente, ou quando aparecer #retro ou uma mensagem começando com [GEMINI→CLAUDE]. Inclui autoaprimoramento: a skill registra lições e se reescreve sozinha.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.14
+# Parceria Claude ⇄ Gemini — v1.14.1
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
 O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills, 07/12/2026; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
@@ -102,6 +102,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
+- v1.14.1 (21/12/2026): alinhada à v1.14.1 do Claude Code (correções de concorrência, estado e autoaprimoramento; sem mudança de comportamento no chat).
 - v1.14 (21/12/2026): alinhada à v1.14 do Claude Code (SKILL enxuto com regras inegociáveis explícitas, sync.sh, CI no GitHub, telemetria sem registros antigos, aviso de nível caro).
 - v1.13 (21/12/2026): orquestra, ciclo 6: pedido pela entrada padrão (`agy_call.sh - resp.md`, teto defensivo de 200 KB, todas as checagens valem); cápsula sem feedback repetido (5 últimos distintos); `projetos.py resumir NOME -` lê do stdin; `autoaprimorar` recusa opção desconhecida (exit 64) e ganha `--status --curto`; smoke com 233 testes.
 - v1.12 (21/12/2026): orquestra Claude+agy, ciclos 4 e 5 (4 planejadores: 2 Opus + 2 neon): `--help` e `--seco` (ensaio sem chamar o agy); `--resume`, conversation_id e `--model` validados (nada começado por `-` chega ao agy como opção); `--editar` blindado (GIT_* herdados ignorados, `cd -P --`, vazio/repetido recusado); cópia congelada com token de uso único e sem vazar variáveis ao agy; limpeza de `.tmp` com mais de 24 h; `projetos.py` tolera JSON corrompido e neutraliza o delimitador da cápsula; `registrar.py` grava resposta e uso antes de qualquer falha; resumo por nível/modo com soma parcial; README alinhado; smoke com 216 testes.
