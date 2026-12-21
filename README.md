@@ -50,7 +50,7 @@ gemini-web/                                habilidade do Gemini web
 
 Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. O `--editar` limita o agy a um worktree `auto/*`, mas não é sandbox do sistema operacional. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
 
-Na skill, troque `SEU_DOC_ID` pelo id do seu Google Doc de lições, se quiser a memória compartilhada.
+Para a memória compartilhada no Google Doc, configure `{"doc_id": "..."}` em `$AGY_STATE_DIR/config.json` (o ID nunca vai para o repositório nem para o `SKILL.md`; sem `doc_id`, a skill roda em modo local usando só `licoes.md`).
 
 ## Licença
 
