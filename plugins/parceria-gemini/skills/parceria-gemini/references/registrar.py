@@ -63,15 +63,17 @@ def main():
     except Exception:
         resposta = out
 
-    tudo = (err + out).lower()
+    falhou = status != "SUCCESS" or not resposta.strip()
+    err_l = err.lower()
+    tudo_falha = (err + out).lower() if falhou else err_l
     recusa = False
-    if "no output produced" in tudo and "permission" in tudo:
+    if falhou and "no output produced" in tudo_falha and "permission" in tudo_falha:
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
-    elif "conflicts with --effort" in tudo:
+    elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
-    elif cod == 124:
+    elif cod == 124 or status.upper() == "TIMEOUT" or "timed out" in err_l:
         problema = f"tempo esgotado ({tempo}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
-    elif status != "SUCCESS" or not resposta.strip():
+    elif falhou:
         problema = f"falha (status={status}, exit={cod}): {err.strip()[:160]}"
     elif RECUSA.search(resposta[:400]) and ("[GEMINI→CLAUDE]" not in resposta[:200] or len(resposta.strip()) < 500):
         recusa = True
