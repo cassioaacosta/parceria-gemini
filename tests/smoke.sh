@@ -159,6 +159,12 @@ python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
 grep -q "Uso:" "$T/aa.txt"; t $? "autoaprimorar imprime Uso:"
 ! grep -q Traceback "$T/aa.err"; t $? "sem Traceback"
 rm -f "$REF/uso.jsonl"
+# resumo por nivel/modo: agrupa, soma tokens (top-level ou usage), '?' para chaves ausentes, pula malformadas
+printf '%s\n' '{"nivel":"barato","modo":"plan","usage":{"total_tokens":10}}' '{"nivel":"barato","modo":"plan","tokens":5}' '{"modo":"plan"}' 'lixo {' '[1]' > "$REF/uso.jsonl"
+python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
+[ $RC -eq 0 ]; t $? "--status com resumo por nivel/modo sai 0 (rc=$RC)"
+grep -qF "  nivel=barato modo=plan: 2 usos, 15 tokens" "$T/aa.txt"; t $? "resumo soma tokens de tokens e usage.total_tokens"
+grep -qF "  nivel=? modo=plan: 1 usos, tokens ausentes" "$T/aa.txt"; t $? "chave ausente conta como '?' e sem tokens fica 'tokens ausentes'"
 # --add-dir relativo vira caminho absoluto
 mkdir -p "$T/rel-dir"
 nova; ( cd "$T" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --add-dir "rel-dir" --nivel barato ) >/dev/null 2>&1; RC=$?

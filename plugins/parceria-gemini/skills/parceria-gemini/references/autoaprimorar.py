@@ -77,6 +77,35 @@ def estado():
     return json.loads(ESTADO.read_text(encoding="utf-8")) if ESTADO.exists() else {"ultima": ""}
 
 
+def _inteiro(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def resumo_grupos():
+    """Usos de uso.jsonl agrupados por (nivel, modo); chaves ausentes ou vazias viram '?'. Linhas malformadas são puladas."""
+    if not USO.exists():
+        return []
+    grupos = {}
+    for l in USO.read_text(encoding="utf-8").splitlines():
+        try:
+            d = json.loads(l)
+        except Exception:
+            continue
+        if not isinstance(d, dict):
+            continue
+        chave = tuple(str(d.get(k) or "?") for k in ("nivel", "modo"))
+        g = grupos.setdefault(chave, {"usos": 0, "tokens": None})
+        g["usos"] += 1
+        tok = _inteiro(d.get("tokens"))
+        if tok is None and isinstance(d.get("usage"), dict):
+            tok = _inteiro(d["usage"].get("total_tokens"))
+        if tok is not None:
+            g["tokens"] = (g["tokens"] or 0) + tok
+    return [f"  nivel={n} modo={m}: {g['usos']} usos, "
+            + (f"{g['tokens']} tokens" if g["tokens"] is not None else "tokens ausentes")
+            for (n, m), g in sorted(grupos.items())]
+
+
 def resumo(usos):
     if not usos:
         return "sem usos do agy registrados desde a última consolidação"
@@ -125,6 +154,11 @@ def main():
 
     print(f"Pendentes: {len(pend)} ({len(auto)} automáticas) | Uso: {resumo(usos)}")
     if "--status" in args:
+        grupos = resumo_grupos()
+        if grupos:
+            print("Uso por nível e modo (todo o uso.jsonl):")
+            for g in grupos:
+                print(g)
         for p in pend:
             print("  " + p)
         return 0
