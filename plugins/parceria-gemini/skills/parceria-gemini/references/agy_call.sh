@@ -12,7 +12,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 REF="$(cd "$(dirname "$0")" && pwd)"
 AGY="${AGY_BIN:-${LOCALAPPDATA:-}/agy/bin/agy.exe}"
 if [ $# -lt 2 ]; then
-  echo "uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web]" >&2
+  echo "uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR]" >&2
   exit 64
 fi
 PEDIDO="$1"; SAIDA="$2"; shift 2
@@ -146,9 +146,9 @@ elif [ "$TAM" -gt 30000 ]; then
 fi
 INI=$(date +%s)
 if [ -n "$EDITAR" ]; then
-  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k 15 $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 else
-  MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+  MSYS_NO_PATHCONV=1 timeout -k 15 $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))

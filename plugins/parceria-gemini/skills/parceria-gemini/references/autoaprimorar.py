@@ -63,6 +63,8 @@ def usos_desde(marco):
             d = json.loads(l)
         except Exception:
             continue
+        if not isinstance(d, dict):
+            continue
         proj = (d.get("projeto") or "").strip().lower()
         if proj == "autoaprimoramento" or proj.startswith("teste-") or proj.startswith("sondagem"):
             continue
@@ -79,16 +81,16 @@ def resumo(usos):
     if not usos:
         return "sem usos do agy registrados desde a última consolidação"
     ok = sum(1 for u in usos if u.get("status") == "SUCCESS")
-    seg = sorted(u.get("segundos", 0) for u in usos)
+    seg = sorted(x for x in (u.get("segundos", 0) for u in usos) if isinstance(x, (int, float)) and not isinstance(x, bool)) or [0]
     por_modelo = {}
     for u in usos:
-        por_modelo[u["modelo"]] = por_modelo.get(u["modelo"], 0) + 1
-    probs = [u["problema"] for u in usos if u.get("problema")]
+        por_modelo[u.get("modelo", "?")] = por_modelo.get(u.get("modelo", "?"), 0) + 1
+    probs = [u.get("problema") for u in usos if u.get("problema")]
     tokens = {}
     for u in usos:
         us = u.get("usage")
         if isinstance(us, dict) and isinstance(us.get("total_tokens"), int) and not isinstance(us.get("total_tokens"), bool):
-            tokens[u["modelo"]] = tokens.get(u["modelo"], 0) + us["total_tokens"]
+            tokens[u.get("modelo", "?")] = tokens.get(u.get("modelo", "?"), 0) + us["total_tokens"]
     extra = f"; tokens por modelo {tokens}" if tokens else ""
     return (f"{len(usos)} usos, {ok} com sucesso; tempo mediano {seg[len(seg)//2]} s; "
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")

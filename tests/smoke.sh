@@ -103,5 +103,21 @@ WTM="$(cd "$WT" && pwd)"; grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar rod
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
 bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--editar mantém teto da linha de comando (rc=$RC)"
 
+# uso: sem argumentos
+bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
+grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
+# timeout com SIGKILL de segurança nas duas chamadas
+[ "$(grep -c 'timeout -k 15 ' "$W")" = 2 ]; t $? "as duas chamadas usam timeout -k"
+# SKILL.md: caminho do plugin
+! grep -q "skills-parceria-gemini/antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md sem caminho de instalação antigo"
+grep -q "plugins/parceiro-do-claude-antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md aponta o plugin do repo"
+# uso.jsonl malformado não derruba o autoaprimorar
+printf '%s\n' '[1,2]' '{"quando":"2999-01-01T00:00:00"}' '{"quando":"2999-01-01T00:00:01","modelo":"m","segundos":"x"}' > "$REF/uso.jsonl"
+python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?
+[ $RC -eq 0 ]; t $? "autoaprimorar --status com uso.jsonl malformado sai 0 (rc=$RC)"
+grep -q "Uso:" "$T/aa.txt"; t $? "autoaprimorar imprime Uso:"
+! grep -q Traceback "$T/aa.err"; t $? "sem Traceback"
+rm -f "$REF/uso.jsonl"
+
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

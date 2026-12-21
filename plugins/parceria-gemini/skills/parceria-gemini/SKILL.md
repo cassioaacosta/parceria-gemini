@@ -69,7 +69,7 @@ Imprime `status=… segundos=… conversation_id=… problema=…` e grava o tex
 - **Tempo:** tarefas `completa` podem passar de 2 min; rode em background (`run_in_background`) e leia o arquivo ao ser notificado. `--print-timeout` sempre abaixo do timeout do Bash.
 - **Contexto grande:** o wrapper mede a linha de comando inteira como o Windows a vê (caracteres do pedido com a cápsula, +1 por `"` ou `\` escapado, caminho do agy e demais argumentos, margem de 256): avisa acima de 30000 e aborta com exit 65 acima do teto real de 32767; arquivos grandes vão por `--add-dir`, não colados. Ele também avisa se o pedido não tiver o cabeçalho `[CLAUDE→GEMINI]` ou começar com `/`.
 - **Thread:** use sempre `--projeto <nome>`: o wrapper retoma sozinho a thread agy do projeto (`--novo` abre uma limpa; `--resume ID` força uma).
-- **Plugin `parceiro-do-claude` no agy (v1.0, instalado com `agy plugin install D:/skills-parceria-gemini/antigravity/parceiro-do-claude`):** o agy já responde no formato `[GEMINI→CLAUDE]` sem precisar do FORMATO; ainda assim declare o FORMATO quando ele for composto.
+- **Plugin `parceiro-do-claude` no agy (v1.0, instalado com `agy plugin install <raiz do repo>/plugins/parceiro-do-claude-antigravity`):** o agy já responde no formato `[GEMINI→CLAUDE]` sem precisar do FORMATO; ainda assim declare o FORMATO quando ele for composto.
 - **ToS (FAQ oficial):** usar o agy oficial, sem modificar, como subagente é permitido. Nunca copiar/extrair login, token ou cookie do agy para outro programa (pode suspender o acesso ao Antigravity) e nunca modificar o binário.
 
 ### Roteamento no Claude Code
