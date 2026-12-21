@@ -12,7 +12,7 @@ Arquivos em `references/`: `licoes.md` (lições), `uso.jsonl` (cada chamada ao 
 3. **Aplicar a proposta (se houver):**
    - confira cada ANTES/DEPOIS: o ANTES existe literalmente, a mudança tem lição que a justifique, flags do agy batem com `agy --help`; descarte o que não passar e diga por quê;
    - edite esta SKILL.md, suba a versão no título, linha no changelog, "Regras aprendidas" com no máx. 12 itens;
-   - PATCH DO GEM: atualize `references/gem-parceiro-do-claude.md` e a habilidade no Gemini (seção abaixo);
+   - PATCH DO GEM: atualize `references/gem-parceiro-do-claude.md` e a habilidade no Gemini (ver `references/web-ritual.md`);
    - replique em `D:\skills-parceria-gemini\SKILL.chat.md`, copie os arquivos e regenere o .zip (`references/empacotar.md`); o reenvio ao claude.ai é feito pelo usuário;
    - grave as lições incorporadas no Doc compartilhado (navegador interno);
    - `bash .../autoaprimorar.sh --marcar vX.Y` para fechar o ciclo (marca só as lições incluídas no pedido; as que chegaram durante a revisão continuam pendentes);

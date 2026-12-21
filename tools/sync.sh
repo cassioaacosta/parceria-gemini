@@ -29,8 +29,11 @@ fi
 [ "$VAZIO" -eq 1 ] || DEST="$(cd -P -- "$DEST" && pwd -P)"
 [ "$DEST" != "$SRC" ] || { echo "erro: origem e destino são a mesma pasta" >&2; exit 64; }
 BKROOT="${SYNC_BACKUP_DIR:-${HOME:-}/.claude/skill-backups}"
-if [ "$SECO" -eq 0 ]; then mkdir -p -- "$BKROOT" && BKROOT="$(cd -P -- "$BKROOT" && pwd -P)" || { echo "erro: pasta de backup inválida" >&2; exit 64; }; fi
-case "$BKROOT/" in "$DEST"/*|*/skills/*) echo "erro: o backup não pode ficar dentro de skills/ nem do alvo: $BKROOT" >&2; exit 64;; esac
+# valida o backup ANTES de criar qualquer pasta: resolve o ancestral existente mais próximo e compara sem diferenciar maiúsculas (NTFS)
+_bk_abs() { local p="$1" resto=""; while [ ! -d "$p" ]; do resto="/$(basename -- "$p")$resto"; p="$(dirname -- "$p")"; done; printf '%s%s' "$(cd -P -- "$p" && pwd -P)" "$resto"; }
+BKROOT="$(_bk_abs "$BKROOT")" || { echo "erro: pasta de backup inválida" >&2; exit 64; }
+_low() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+case "$(_low "$BKROOT/")" in "$(_low "$DEST")"/*|*/skills/*) echo "erro: o backup não pode ficar dentro de skills/ nem do alvo: $BKROOT" >&2; exit 64;; esac
 
 # caminhos (relativos à skill) que pertencem ao alvo e nunca são sobrescritos nem removidos
 dados() { case "$1" in
@@ -81,6 +84,7 @@ if [ "$ALT" -eq 0 ]; then echo "nada a mudar"; exit 0; fi
 cat "$S/resumo"
 echo " $ALT arquivos alterados, $INS inserções(+), $REM remoções(-)"
 if [ "$SECO" -eq 1 ]; then echo "seco: nada gravado"; exit 0; fi
+mkdir -p -- "$BKROOT" || { echo "erro: não consegui criar a pasta de backup: $BKROOT" >&2; exit 64; }
 BK="$BKROOT/parceria-gemini-$(date +%Y%m%d-%H%M%S)"
 [ ! -e "$BK" ] || BK="$BK-$$"
 cp -r -- "$DEST" "$BK" || { echo "erro: backup falhou; nada foi alterado" >&2; exit 1; }

@@ -259,7 +259,7 @@ case "$AGY_KILL" in ''|*[!0-9]*) echo "AGY_KILL inválido: $AGY_KILL (use inteir
 AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 [ "$AGY_KILL" -ge 1 ] || { echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64; }
 # avisos determinísticos (só stderr; nunca alteram a chamada; --seco também mostra)
-if { [ "$NIVEL" = caro ] || [[ "$MODELO" == *-xhigh ]]; } && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXPL" -eq 0 ] && [ -z "$EDITAR" ]; then
+if [[ "$MODELO" == *-xhigh ]] && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXPL" -eq 0 ] && [ -z "$EDITAR" ]; then
   echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
 fi
 # versão da skill instalada vs. a deste repositório: só com AGY_AVISO_VERSAO=1 (barato: 2 greps)

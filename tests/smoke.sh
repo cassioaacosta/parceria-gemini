@@ -619,7 +619,8 @@ sy --destino "$ALVO" >"$T/sy3.out" 2>&1; RC=$?
 mkdir -p "$T/novo-alvo"; printf '# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
 sy --destino "$T/novo-alvo" >"$T/sy4.out" 2>&1; grep -q "aviso: nenhum Doc ID" "$T/sy4.out" && grep -q "SEU_DOC_ID" "$T/novo-alvo/SKILL.md"; t $? "v1.14: sem Doc ID no alvo mantém o placeholder e avisa"
 sy --foo >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: sync opção desconhecida sai 64 (rc=$RC)"
-mkdir -p "$T/skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/skills/bk" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: backup dentro de skills/ é recusado (rc=$RC)"
+mkdir -p "$T/skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/skills/bk" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ ! -e "$T/skills/bk" ]; t $? "v1.14: backup dentro de skills/ é recusado sem criar a pasta (rc=$RC)"
+mkdir -p "$T/Skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/Skills/bk2" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ ! -e "$T/Skills/bk2" ]; t $? "v1.14: backup em Skills/ (maiúscula) também é recusado (rc=$RC)"
 
 # v1.14 item 5: CI
 WF="$AQUI/../.github/workflows/smoke.yml"
@@ -633,5 +634,6 @@ done
 B=$(wc -c < "$SKILL/SKILL.md" | tr -d ' \r'); [ "$B" -lt 17838 ]; t $? "SKILL.md abaixo de 17838 bytes (tem $B)"
 for f in agy-detalhes web-ritual autoaprimoramento changelog; do grep -q "references/$f.md" "$SKILL/SKILL.md" && [ -f "$SKILL/references/$f.md" ]; t $? "SKILL.md aponta references/$f.md existente"; done
 
+V1=$(sed -n 's/^# Parceria Claude ⇄ Gemini — \(v[0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); V2=$(sed -n '/^## Changelog/{n;s/^- \(v[0-9.]*\) .*/\1/p;}' "$SKILL/SKILL.md"); [ -n "$V1" ] && [ "$V1" = "$V2" ]; t $? "título do SKILL.md ($V1) bate com a 1ª entrada do changelog ($V2)"
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]
