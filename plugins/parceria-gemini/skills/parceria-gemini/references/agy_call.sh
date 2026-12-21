@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
-# Uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web]
+# Uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR]
 # --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
 # --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 120 s (pesquisa web leva ~50 s), salvo --timeout explícito.
 # Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
 # Com --projeto, retoma sozinho a conversa do projeto (projetos/NOME.json); --novo abre thread limpa.
-# Sempre --mode plan e --output-format json; stderr separado. Só o agy oficial, sem modificar; nunca toca em credenciais.
+# Sempre --mode plan e --output-format json; stderr separado. Exceção: --editar DIR (worktree git linkado de branch auto/*) usa --mode accept-edits, --add-dir DIR e roda o agy com cwd=DIR; nunca usa --dangerously-skip-permissions. Só o agy oficial, sem modificar; nunca toca em credenciais.
 # (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso a chamada é em bash.)
 set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
@@ -19,7 +19,7 @@ PEDIDO="$1"; SAIDA="$2"; shift 2
 [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
 [ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
-NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0
+NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan
 while [ $# -gt 0 ]; do
   case "$1" in
     --model) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; MODELO="$2"; MODEL_EXPL=1; shift 2;;
@@ -45,10 +45,26 @@ while [ $# -gt 0 ]; do
       esac
       shift 2;;
     --web) WEB=1; shift;;
+    --editar) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; EDITAR="$2"; shift 2;;
     --projeto) [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; PROJETO="$2"; shift 2;;
     *) echo "opção desconhecida: $1" >&2; exit 64;;
   esac
 done
+# --editar: só em worktree git linkado cuja branch comece com auto/ (o agy edita arquivos só ali)
+if [ -n "$EDITAR" ]; then
+  [ -d "$EDITAR" ] || { echo "erro: --editar exige uma pasta existente: $EDITAR" >&2; exit 64; }
+  EDITAR="$(cd "$EDITAR" && pwd)"
+  RAMO="$(git -C "$EDITAR" rev-parse --abbrev-ref HEAD 2>/dev/null | tr -d '\r')"
+  GD="$(git -C "$EDITAR" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')"
+  GC="$(git -C "$EDITAR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
+  TOP="$(git -C "$EDITAR" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
+  case "$RAMO" in auto/?*) ;; *) echo "erro: --editar exige worktree de branch auto/* (branch atual: ${RAMO:-nenhuma}): $EDITAR" >&2; exit 64;; esac
+  [ -n "$GD" ] && [ "$GD" != "$GC" ] || { echo "erro: --editar exige um worktree git linkado (git worktree add), não o repositório principal: $EDITAR" >&2; exit 64; }
+  [ "$(cd "$TOP" && pwd)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: $TOP" >&2; exit 64; }
+  MODO=accept-edits
+  DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
+  EXTRA+=(--add-dir "$DIRE")
+fi
 # nível: só preenche o que o usuário não fixou com --model/--timeout (precedência independe da ordem)
 case "$NIVEL" in
   barato) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-low; [ $TEMPO_EXPL -eq 0 ] && TEMPO=90;;
@@ -111,7 +127,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 # teto real da linha de comando (Windows: 32767 caracteres UTF-16 no total). O pedido vai por arquivo no .tmp
 # (o Python empacotado só lê a pasta da skill); os demais argumentos são medidos como serão passados.
-ARGS=("$AGY" --model "$MODELO" --mode plan --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
+ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
 printf '%s' "$PROMPT" > "$TMP/$ID.prompt"
 TAM="$(python -c '
 import re, sys
@@ -129,7 +145,11 @@ elif [ "$TAM" -gt 30000 ]; then
   echo "AVISO: linha de comando com ~$TAM caracteres (teto 32767)." >&2
 fi
 INI=$(date +%s)
-MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+if [ -n "$EDITAR" ]; then
+  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+else
+  MSYS_NO_PATHCONV=1 timeout $((TEMPO + 30)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))
 python "$REF/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"

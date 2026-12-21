@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Suíte smoke do agy_call.sh com agy falso, isolada numa cópia temporária da skill. Uso: bash tests/smoke.sh
+set -u
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+AQUI="$(cd "$(dirname "$0")" && pwd)"
+SKILL="$AQUI/../plugins/parceria-gemini/skills/parceria-gemini"
+T="$(mktemp -d)"
+cleanup() {
+  [ -n "${REPO:-}" ] && git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1
+  rm -rf "$T"
+}
+trap cleanup EXIT
+cp -r "$SKILL" "$T/skill"; REF="$T/skill/references"
+rm -rf "$REF/.tmp" "$REF/projetos" "$REF/uso.jsonl" "$REF/__pycache__"
+cp "$AQUI/fake-agy.sh" "$T/fake-agy.sh"; chmod +x "$T/fake-agy.sh"
+export AGY_BIN="$T/fake-agy.sh"
+W="$REF/agy_call.sh"
+printf '[CLAUDE→GEMINI] teste\nTAREFA: x\n' > "$T/pedido.md"
+N=0; OK=0
+t() { N=$((N+1)); if [ "$1" = 0 ]; then OK=$((OK+1)); else echo "FALHOU: $2"; fi; }
+chk() { local d="$1"; shift; "$@" >/dev/null 2>&1; t $? "$d"; }
+usos() { [ -f "$REF/uso.jsonl" ] && wc -l < "$REF/uso.jsonl" | tr -d ' \r' || echo 0; }
+licoes() { local n; n=$(grep -c '\[auto\]' "$REF/licoes.md" 2>/dev/null); echo "${n:-0}"; }
+run() { FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" "$@" >"$T/out.txt" 2>"$T/err.txt"; RC=$?; }
+nova() { : > "$T/args.log"; }
+
+# sintaxe
+chk "bash -n agy_call.sh" bash -n "$W"
+chk "bash -n fake-agy.sh" bash -n "$AQUI/fake-agy.sh"
+for f in registrar.py projetos.py autoaprimorar.py; do chk "py_compile $f" python -c "import sys,py_compile;py_compile.compile(sys.argv[1],cfile=sys.argv[2],doraise=True)" "$REF/$f" "$T/x.pyc"; done
+chk "bash -n autoaprimorar.sh" bash -n "$REF/autoaprimorar.sh"
+
+# códigos de saída 64/65/66 e que não registram uso
+export FAKE_MODO=ok
+U0=$(usos)
+run --foo; [ $RC -eq 64 ]; t $? "opção desconhecida deve dar 64 (rc=$RC)"
+run --model claude-opus-4; [ $RC -eq 64 ]; t $? "modelo claude-* deve dar 64 (rc=$RC)"
+run --nivel inexistente; [ $RC -eq 64 ]; t $? "nível inválido deve dar 64 (rc=$RC)"
+run --timeout abc; [ $RC -eq 64 ]; t $? "timeout não numérico deve dar 64 (rc=$RC)"
+FAKE_LOG="$T/args.log" bash "$W" "$T/nao-existe.md" "$T/r.md" >/dev/null 2>&1; RC=$?; [ $RC -eq 66 ]; t $? "pedido inexistente deve dar 66 (rc=$RC)"
+python -c "print('[CLAUDE→GEMINI] ' + 'a'*40000)" > "$T/grande.md"
+bash "$W" "$T/grande.md" "$T/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 65 ]; t $? "pedido acima do teto deve dar 65 (rc=$RC)"
+[ "$(usos)" = "$U0" ]; t $? "saídas 64/65/66 não devem registrar uso"
+
+# caminho feliz: 1 linha válida por chamada, modo plan
+nova; U0=$(usos); run --nivel barato; [ $RC -eq 0 ]; t $? "chamada ok deve sair 0 (rc=$RC)"
+[ "$(usos)" = "$((U0+1))" ]; t $? "ok adiciona 1 linha em uso.jsonl"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert isinstance(d,dict)" ; t $? "última linha de uso.jsonl é JSON válido"
+grep -q "ok" "$T/resp.md"; t $? "resposta gravada em RESPOSTA"
+grep -qx "ARG:--mode" "$T/args.log" && grep -qx "ARG:plan" "$T/args.log"; t $? "--mode plan presente"
+! grep -q "dangerously" "$T/args.log"; t $? "nunca --dangerously-skip-permissions"
+
+# precedência --model sobre --nivel, nas duas ordens
+nova; run --nivel barato --model gemini-4-neon-high; grep -qx "ARG:gemini-4-neon-high" "$T/args.log"; t $? "--model vence --nivel (model depois)"
+nova; run --model gemini-4-neon-high --nivel barato; grep -qx "ARG:gemini-4-neon-high" "$T/args.log"; t $? "--model vence --nivel (nivel depois)"
+nova; run --nivel barato; grep -qx "ARG:gemini-4-neon-low" "$T/args.log" && grep -qx "ARG:90s" "$T/args.log"; t $? "nivel barato = neon-low/90s"
+nova; run --nivel barato --timeout 33; grep -qx "ARG:33s" "$T/args.log"; t $? "--timeout explícito vence --nivel"
+
+# --web
+nova; run --nivel barato --web; grep -qx "ARG:120s" "$T/args.log"; t $? "--web eleva para >=120s"
+nova; run --nivel caro --web; grep -qx "ARG:600s" "$T/args.log"; t $? "--web não reduz timeout maior"
+nova; run --nivel barato --web --timeout 50; grep -qx "ARG:50s" "$T/args.log"; t $? "--web com --timeout explícito respeita o explícito"
+
+# recusa
+FAKE_MODO=recusa; U0=$(usos); L0=$(licoes); run --nivel barato
+[ "$(usos)" = "$((U0+1))" ]; t $? "recusa registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | grep -q "recusou"; t $? "recusa registra problema em uso.jsonl"
+[ "$(licoes)" -gt "$L0" ]; t $? "recusa gera lição [auto]"
+
+# lixo
+FAKE_MODO=lixo; U0=$(usos); L0=$(licoes); run --nivel barato
+[ $RC -lt 124 ]; t $? "lixo não quebra o wrapper (rc=$RC)"
+[ "$(usos)" = "$((U0+1))" ]; t $? "lixo registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema')"; t $? "lixo registra problema"
+[ "$(licoes)" -gt "$L0" ]; t $? "lixo gera lição [auto]"
+
+# timeout (fake dorme 5 s; --timeout 1)
+FAKE_MODO=timeout; U0=$(usos); L0=$(licoes); run --timeout 1
+[ "$(usos)" = "$((U0+1))" ]; t $? "timeout registra 1 linha de uso"
+tail -n 1 "$REF/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema')"; t $? "timeout registra problema"
+[ "$(licoes)" -gt "$L0" ]; t $? "timeout gera lição [auto]"
+FAKE_MODO=ok
+
+# --editar
+nova; run --editar "$T/nao-existe"; [ $RC -eq 64 ]; t $? "--editar pasta inexistente deve dar 64 (rc=$RC)"
+mkdir -p "$T/pasta-comum"
+run --editar "$T/pasta-comum"; [ $RC -eq 64 ]; t $? "--editar fora de worktree deve dar 64 (rc=$RC)"
+REPO="$T/repo"; WT="$T/wt-auto"
+git init -q -b main "$REPO" && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+run --editar "$REPO"; [ $RC -eq 64 ]; t $? "--editar repositório principal (main) deve dar 64 (rc=$RC)"
+git -C "$REPO" worktree add -q -b outro/ramo "$T/wt-outro" >/dev/null 2>&1
+run --editar "$T/wt-outro"; [ $RC -eq 64 ]; t $? "--editar worktree de branch não auto/* deve dar 64 (rc=$RC)"
+git -C "$REPO" worktree remove --force "$T/wt-outro" >/dev/null 2>&1
+git -C "$REPO" worktree add -q -b auto/teste-smoke "$WT" >/dev/null 2>&1
+mkdir -p "$WT/sub"; run --editar "$WT/sub"; [ $RC -eq 64 ]; t $? "--editar em subpasta do worktree deve dar 64 (rc=$RC)"
+nova; U0=$(usos); run --editar "$WT" --nivel barato; [ $RC -eq 0 ]; t $? "--editar válido deve sair 0 (rc=$RC)"
+grep -qx "ARG:accept-edits" "$T/args.log"; t $? "--editar usa accept-edits"
+! grep -qx "ARG:plan" "$T/args.log"; t $? "--editar não usa plan"
+grep -qx "ARG:--add-dir" "$T/args.log"; t $? "--editar passa --add-dir"
+! grep -q "dangerously" "$T/args.log"; t $? "--editar sem --dangerously-skip-permissions"
+WTM="$(cd "$WT" && pwd)"; grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar roda com cwd = worktree"
+[ "$(usos)" = "$((U0+1))" ]; t $? "--editar registra 1 linha de uso"
+run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
+bash "$W" "$T/grande.md" "$T/r.md" --editar "$WT" >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--editar mantém teto da linha de comando (rc=$RC)"
+
+echo "OK $OK/$N"
+[ "$OK" -eq "$N" ]
