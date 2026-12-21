@@ -36,5 +36,5 @@ python "$REF/autoaprimorar.py" --force --embutir > "$T/aa.out" 2>/dev/null; PD="
 cat "$SKILL"/SKILL.md "$SKILL"/references/*.md "$AQUI"/../README.md > "$T/docs.md"; python "$REF/preflight.py" "$T/docs.md" >/dev/null; t $? "v1.15: a documentação da skill não dispara o preflight"
 grep -q "preflight.py" "$SKILL/SKILL.md" && grep -q -- "--permitir-segredo" "$SKILL/SKILL.md"; t $? "v1.15: SKILL.md documenta preflight e --permitir-segredo"
 # r1 agy: a cópia congelada leva o autoaprimorar.py e o registrar.py não importa o do worktree em edição
-grep -q 'cp .*"$REF/autoaprimorar.py" "$_D/"' "$REF/agy_call.sh" && ! grep -q "AGY_REF_ORIG" "$REF/registrar.py"; t $? "r1: autoaprimorar.py congelado no --editar e sem import via AGY_REF_ORIG"
+grep -q 'cp .*"$REF/autoaprimorar.py" .*"$_D/"' "$REF/agy_call.sh" && ! grep -q "AGY_REF_ORIG" "$REF/registrar.py"; t $? "r1: autoaprimorar.py congelado no --editar e sem import via AGY_REF_ORIG"
 grep -q 'RC -ne 67' "$REF/autoaprimorar.sh"; t $? "r1: bloqueio do preflight (67) não dispara o fallback --embutir"

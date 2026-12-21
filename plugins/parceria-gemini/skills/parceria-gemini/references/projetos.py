@@ -8,7 +8,7 @@
   python projetos.py inicio NOME [--linhas] -> uma chamada só p/ o agy_call.sh: JSON {"conv","rotacionada","capsula"} (--linhas: linha 1 conv, linha 2 1/vazio, resto cápsula)
   python projetos.py listar                 -> resumo de todos os projetos
 Arquivos: references/projetos/NOME.json (estado) e references/projetos/NOME.md (histórico de feedbacks e lições).
-Concorrência: travas do SO em references/.tmp/locks/ (msvcrt.locking / fcntl.flock; o kernel libera se o processo cair) e escrita
+Concorrência: travas do SO em $AGY_STATE_DIR/.tmp/locks/ (msvcrt.locking / fcntl.flock; o kernel libera se o processo cair) e escrita
 atômica (temporário + fsync + os.replace). Ficam aqui, e não num módulo novo, porque a cópia congelada do --editar só leva
 agy_call.sh, registrar.py e projetos.py.
 """
