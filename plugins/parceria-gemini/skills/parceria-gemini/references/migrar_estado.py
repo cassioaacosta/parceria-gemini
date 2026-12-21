@@ -9,6 +9,8 @@
 
 Garantias: nunca apaga nem altera a origem (só copia); antes de copiar faz backup da origem e do destino; nunca
 sobrescreve arquivo do destino (criação exclusiva O_EXCL; conflito vira cópia NOME.migrado-DATA[-N] única ao lado;
+projetos/ e propostas/ são mesclados arquivo a arquivo: só o arquivo em conflito vira NOME.migrado-DATA ao lado dele,
+e o resumo final lista os conflitos que pedem mesclagem manual;
 exceção: licoes.md no destino byte-idêntico ao template vazio é substituído atomicamente sob trava); idempotente
 (marcador .migrado.json inclui itens já idênticos). O Doc ID achado no SKILL.md antigo vai para config.json ("doc_id"),
 se ainda não houver e config.json for ausente ou objeto JSON válido.
@@ -179,9 +181,10 @@ def _copiar_dir_exclusivo(src, destino, nome, ts, tentar_direto):
         dst = destino / nome
         try:
             shutil.copytree(src, dst, ignore=ignore)
-            return "copiar", dst
+            return "copiar", []
         except FileExistsError:
-            pass
+            if dst.is_dir():  # criada durante a migração: mescla arquivo a arquivo
+                return "mesclar", _mesclar_dir(src, dst, ts)
     for n in range(10000):
         suf = f"{nome}.migrado-{ts}" if n == 0 else f"{nome}.migrado-{ts}-{n}"
         cand = destino / suf
@@ -193,6 +196,45 @@ def _copiar_dir_exclusivo(src, destino, nome, ts, tentar_direto):
         except FileExistsError:
             continue
     raise RuntimeError(f"não consegui criar nome único para {nome}.migrado-{ts}")
+
+
+def _arquivos(src):
+    return sorted(p for p in src.rglob("*") if p.is_file() and "__pycache__" not in p.relative_to(src).parts)
+
+
+def _plano_dir(src, dst):
+    """Para pasta já existente no destino: (novos, identicos, conflitos) por caminho relativo."""
+    novos, iguais, conf = [], [], []
+    for f in _arquivos(src):
+        rel = f.relative_to(src)
+        alvo = dst / rel
+        if not alvo.exists():
+            novos.append(rel)
+        elif alvo.is_file() and alvo.read_bytes() == f.read_bytes():
+            iguais.append(rel)
+        else:
+            conf.append(rel)
+    return novos, iguais, conf
+
+
+def _mesclar_dir(src, dst, ts):
+    """Copia arquivo a arquivo sem sobrescrever; devolve a lista de (arquivo_destino, cópia .migrado) em conflito."""
+    conflitos = []
+    for f in _arquivos(src):
+        rel = f.relative_to(src)
+        alvo = dst / rel
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        dados = f.read_bytes()
+        try:
+            _gravar_exclusivo(alvo, dados, f)
+            continue
+        except FileExistsError:
+            pass
+        if alvo.is_file() and alvo.read_bytes() == dados:
+            continue
+        cand = _copiar_arquivo_conflito(f, alvo.parent, alvo.name, ts, dados)
+        conflitos.append((alvo, cand))
+    return conflitos
 
 
 def _copiar_arquivo_seguro(src, destino, nome, ts, acao, tmpls):
@@ -344,6 +386,16 @@ def main(argv):
             plano.append((nome, "copiar", dst))
         elif src.is_file() and dst.is_file() and src.read_bytes() == dst.read_bytes():
             identicos.append(nome)
+        elif src.is_dir() and dst.is_dir():
+            novos, iguais, conf = _plano_dir(src, dst)
+            if not novos and not conf:
+                identicos.append(nome)
+            else:
+                plano.append((nome, "mesclar", dst))
+                for rel in novos:
+                    print(f"  arquivo novo: {src / rel} -> {dst / rel}")
+                for rel in conf:
+                    print(f"  conflito (mesclar à mão): {dst / rel} (versão antiga irá para {dst / rel}.migrado-{ts})")
         elif nome == "licoes.md" and src.is_file() and dst.is_file() and dst.read_bytes() in tmpls:
             plano.append((nome, "substituir", dst))
         else:
@@ -410,10 +462,15 @@ def main(argv):
             shutil.copytree(destino, bk / "destino", ignore=shutil.ignore_patterns(".tmp", "*.tmp"))
         destino.mkdir(parents=True, exist_ok=True)
         novos_feitos = [(n, str(origem_res / n)) for n in identicos_exec]
+        conflitos = []
         for nome, acao, _dst in plano_exec:
             src = origem / nome
-            if src.is_dir():
-                _copiar_dir_exclusivo(src, destino, nome, ts, tentar_direto=(acao == "copiar"))
+            if acao == "mesclar" and src.is_dir():
+                conflitos += _mesclar_dir(src, destino / nome, ts)
+            elif src.is_dir():
+                res, extra = _copiar_dir_exclusivo(src, destino, nome, ts, tentar_direto=(acao == "copiar"))
+                if res == "mesclar":
+                    conflitos += extra
             else:
                 _copiar_arquivo_seguro(src, destino, nome, ts, acao, tmpls)
             novos_feitos.append((nome, str(origem_res / nome)))
@@ -421,6 +478,10 @@ def main(argv):
             _gravar_config_doc(destino, cfg_f, doc)
         _salvar_feitos(marca, ts, origem_res, novos_feitos)
     print(f"migrado para {destino} (backup: {bk}); a origem não foi alterada.")
+    if conflitos:
+        print(f"RESUMO: {len(conflitos)} arquivo(s) em conflito pedem mesclagem manual (o do destino foi mantido):")
+        for alvo, cand in conflitos:
+            print(f"  {alvo}  <-  versão antiga em {cand}")
     return 0
 
 

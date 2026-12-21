@@ -56,6 +56,12 @@ def _append_linha(caminho, linha):
         projetos.append_linha(caminho, linha)
 
 
+def _append_licao(linha):
+    """Cria (se preciso) e acrescenta a licoes.md dentro da trava "licoes": o modelo e a 1ª lição não disputam."""
+    with projetos.trava("licoes"):
+        projetos.append_linha(projetos.licoes_path(), linha)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 3:
@@ -93,7 +99,7 @@ def main():
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
     elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
-    elif cod_i in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l:
+    elif falhou and (cod_i in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l):  # só se falhou
         problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
         problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160]}"
@@ -123,13 +129,13 @@ def main():
         if problema:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
-            _append_linha(projetos.licoes_path(), f"- {hoje} | {marca} | {problema} | [pendente]")
+            _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg)
         licao = extrair_licao(resposta)
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
-            _append_linha(projetos.licoes_path(), f"- {hoje} | gemini (agy) | {licao} | [pendente]")
+            _append_licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
             if projeto:
                 projetos.anotar(projeto, f"- {hoje} | lição do Gemini | {licao}")
     except Exception as e:

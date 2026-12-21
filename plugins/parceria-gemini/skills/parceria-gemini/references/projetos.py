@@ -42,15 +42,37 @@ def dir_estado():
 
 
 def licoes_path():
-    """licoes.md do estado (fila local de lições); na 1ª vez nasce do modelo references/licoes.md da skill."""
+    """licoes.md do estado (fila local de lições); na 1ª vez nasce do modelo references/licoes.md da skill.
+    Criação atômica: o modelo é escrito num temporário e publicado com os.link (falha se já existir), então nenhum
+    leitor ou escritor concorrente vê licoes.md vazio ou pela metade."""
     f = dir_estado() / "licoes.md"
-    if not f.exists():
-        modelo = REF / "licoes.md"
+    if f.exists():
+        return f
+    modelo = REF / "licoes.md"
+    try:
+        texto = modelo.read_text(encoding="utf-8") if modelo.exists() else "# Lições pendentes\n"
+    except OSError:
+        texto = "# Lições pendentes\n"
+    tmp = f.with_name(f".licoes.{os.getpid()}.{time.monotonic_ns()}.tmp")
+    try:
+        with open(tmp, "x", encoding="utf-8", newline="") as h:
+            h.write(texto)
+            h.flush()
+            os.fsync(h.fileno())
         try:
-            texto = modelo.read_text(encoding="utf-8") if modelo.exists() else "# Lições pendentes\n"
-            with open(f, "x", encoding="utf-8", newline="") as h:
-                h.write(texto)
+            os.link(tmp, f)
         except FileExistsError:
+            pass
+        except OSError:  # sistema de arquivos sem hard link: cai na criação exclusiva direta
+            try:
+                with open(f, "x", encoding="utf-8", newline="") as h:
+                    h.write(texto)
+            except FileExistsError:
+                pass
+    finally:
+        try:
+            os.unlink(tmp)
+        except OSError:
             pass
     return f
 
