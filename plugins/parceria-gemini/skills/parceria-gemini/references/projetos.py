@@ -6,6 +6,7 @@
   python projetos.py contexto NOME          -> cápsula compacta (estado + resumo + 5 últimos feedbacks, ~400 tokens): leia isto, não o .md inteiro
   python projetos.py resumir NOME "texto"   -> substitui o resumo do projeto (máx. 1200 caracteres; o Claude reescreve ao fim de cada uso)
   python projetos.py rotacionada NOME      -> imprime 1 se a thread do projeto chegou ao limite de trocas e será rotacionada (senão, vazio)
+  python projetos.py inicio NOME [--linhas] -> uma chamada só p/ o agy_call.sh: JSON {"conv","rotacionada","capsula"} (--linhas: linha 1 conv, linha 2 1/vazio, resto cápsula)
   python projetos.py listar                 -> resumo de todos os projetos
 Arquivos: references/projetos/NOME.json (estado) e references/projetos/NOME.md (histórico de feedbacks e lições).
 """
@@ -119,6 +120,15 @@ def main(a):
         print(f"feedback registrado em projetos/{slug(n)}.md e licoes.md")
     elif a[0] == "contexto":
         print(capsula(a[1]))
+    elif a[0] == "inicio":
+        d = carregar(a[1])
+        conv = d["conversation_id"] or "" if d["trocas"] < LIMITE else ""
+        rot = bool(d["conversation_id"] and d["trocas"] >= LIMITE)
+        cap = capsula(a[1])
+        if "--linhas" in a[2:]:
+            sys.stdout.write(f"{conv}\n{'1' if rot else ''}\n{cap}")
+        else:
+            print(json.dumps({"conv": conv, "rotacionada": rot, "capsula": cap}, ensure_ascii=False))
     elif a[0] == "resumir":
         txt = " ".join(a[2:]).strip().replace("===", "-")
         if len(txt) > MAXRES:
