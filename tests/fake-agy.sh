@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# agy falso para tests/smoke.sh. FAKE_MODO: ok | recusa | timeout | lixo | headless_negou | sucesso_citando_erro | timeout_agy | com_licao | sem_cabecalho.
+# agy falso para tests/smoke.sh. FAKE_MODO: ok | recusa | timeout | lixo | headless_negou | sucesso_citando_erro | timeout_agy | com_licao | sem_cabecalho | sobrescreve_wrapper (FAKE_WRAPPER=arquivo a sobrescrever com lixo).
 # FAKE_LOG (opcional): recebe argumentos e cwd. FAKE_SEQ (opcional): arquivo com 1 modo por linha (consome a 1ª linha a cada chamada).
 if [ -n "${FAKE_LOG:-}" ]; then
   { echo "CWD:$(pwd)"; printf 'ARG:%s\n' "$@"; echo "---"; } >> "$FAKE_LOG"
@@ -26,6 +26,9 @@ case "$MODO" in
     exit 1;;
   com_licao)
     printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok\n---\nCONFIANÇA: alta\nLIÇÃO: evitar flag X | teste [pendente]","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
+  sobrescreve_wrapper)
+    [ -n "${FAKE_WRAPPER:-}" ] && printf 'exit 99 # lixo\n<<<>>>\n' > "$FAKE_WRAPPER"
+    printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok\nCONFIANÇA: alta","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   sem_cabecalho)
     printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"resposta valida mas sem o cabecalho esperado","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   *) echo "FAKE_MODO desconhecido: $MODO" >&2; exit 2;;

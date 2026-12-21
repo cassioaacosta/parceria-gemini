@@ -4,7 +4,7 @@ Args: JSON ERR SAIDA MODELO TIMEOUT PROJETO SEGUNDOS EXIT CHARS_PEDIDO [NOVO] [S
 Grava: SAIDA (texto da resposta), references/uso.jsonl (1 linha por uso) e, se houver problema, uma lição [auto] em licoes.md.
 Exit 0 se a resposta veio com sucesso, 3 em recusa, 1 caso contrário.
 """
-import datetime, json, re, sys
+import datetime, json, os, re, sys
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -12,8 +12,8 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pathlib import Path
 import projetos
 
-REF = Path(__file__).resolve().parent
-RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b))", re.I)
+REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
+RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
 VAZIO_LICAO = {"", "-", "—", "nenhuma", "nenhum", "omitida", "omitido", "n/a", "na", "sem lição"}
 
 

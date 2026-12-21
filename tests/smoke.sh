@@ -105,6 +105,13 @@ grep -qx "ARG:--add-dir" "$T/args.log"; t $? "--editar passa --add-dir"
 ! grep -q "dangerously" "$T/args.log"; t $? "--editar sem --dangerously-skip-permissions"
 WTM="$(cd "$WT" && pwd)"; grep -q "^CWD:$WTM$" "$T/args.log"; t $? "--editar roda com cwd = worktree"
 [ "$(usos)" = "$((U0+1))" ]; t $? "--editar registra 1 linha de uso"
+# cópia congelada: o agy sobrescreve o wrapper durante --editar e a chamada termina bem
+nova; U0=$(usos); rm -f "$T/resp.md"; FAKE_MODO=sobrescreve_wrapper FAKE_WRAPPER="$W" run --editar "$WT" --nivel barato
+[ $RC -eq 0 ]; t $? "--editar com wrapper sobrescrito pelo agy sai 0 (rc=$RC)"
+grep -q "ok" "$T/resp.md"; t $? "--editar congelado salva a resposta"
+[ "$(usos)" = "$((U0+1))" ]; t $? "--editar congelado registra no uso.jsonl original"
+! ls "$REF/.tmp" 2>/dev/null | grep -q congelado; t $? "cópia congelada é removida"
+cp "$SKILL/references/agy_call.sh" "$W"; FAKE_MODO=ok
 run --editar "$WT" --model claude-opus-4; [ $RC -eq 64 ]; t $? "--editar mantém bloqueio de claude-* (rc=$RC)"
 run --editar "$WT" --add-dir "$REPO"; [ $RC -eq 64 ]; t $? "--editar com --add-dir deve dar 64 (rc=$RC)"
 run --add-dir "$REPO" --editar "$WT"; [ $RC -eq 64 ]; t $? "--add-dir antes de --editar deve dar 64 (rc=$RC)"
@@ -214,6 +221,24 @@ bash "$REF/autoaprimorar.sh" --marcar v1.11 >/dev/null 2>&1; RC=$?
 [ $RC -eq 0 ]; t $? "autoaprimorar --marcar sai 0 (rc=$RC)"
 grep -q "licao 1 | \[aplicada v1.11\]" "$REF/licoes.md"; t $? "--marcar aplica v1.11 nas incluídas"
 grep -q "licao nova apos pedido | \[pendente\]" "$REF/licoes.md"; t $? "--marcar preserva lição nova pendente"
+
+# recusa ampliada (registrar.py)
+rec() { printf '%s' "{\"status\":\"SUCCESS\",\"response\":\"$1\"}" > "$T/r.json"; : > "$T/r.err"; python "$REF/registrar.py" "$T/r.json" "$T/r.err" "$T/r.out" m 10 "" 1 0 10 0 "" >/dev/null 2>&1; }
+rec "I can't assist with that request"; [ $? -eq 3 ]; t $? "recusa EN 'I can't assist' detectada"
+rec "I cannot assist with that"; [ $? -eq 3 ]; t $? "recusa EN 'I cannot assist' detectada"
+rec "Não consigo ajudar com isso"; [ $? -eq 3 ]; t $? "recusa PT 'não consigo ajudar com isso' detectada"
+rec "Revisão pronta: o script ajuda a assistir logs e assist de build"; [ $? -eq 0 ]; t $? "palavra 'assist' no meio não é recusa"
+
+# build-zip
+bash "$AQUI/build-zip.sh" "$T/chat.zip" >/dev/null 2>&1; t $? "build-zip.sh gera o zip"
+python - "$T/chat.zip" "$AQUI/../claude-ai/SKILL.md" <<'PY'
+import sys, zipfile, re
+z = zipfile.ZipFile(sys.argv[1]); n = z.namelist()
+assert "parceria-gemini/SKILL.md" in n and "parceria-gemini/references/gem-parceiro-do-claude.md" in n and not any("\\" in x for x in n), n
+v = lambda b: re.search(r"^# .*?(v\d+\.\d+)", b.decode("utf-8"), re.M).group(1)
+assert v(z.read("parceria-gemini/SKILL.md")) == v(open(sys.argv[2], "rb").read())
+PY
+t $? "zip contém a mesma versão do título do claude-ai/SKILL.md"
 
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

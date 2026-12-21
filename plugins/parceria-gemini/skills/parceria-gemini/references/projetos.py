@@ -15,7 +15,7 @@ for _s in (sys.stdout, sys.stderr):
         _s.reconfigure(encoding="utf-8", errors="replace")
 from pathlib import Path
 
-REF = Path(__file__).resolve().parent
+REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
 DIR = REF / "projetos"
 LIMITE = 15  # trocas por thread antes de rotacionar: abre thread limpa com a cápsula (o Claude reescreve o RESUMO antes)
 

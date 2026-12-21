@@ -9,7 +9,18 @@
 # (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso a chamada é em bash.)
 set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-REF="$(cd "$(dirname "$0")" && pwd)"
+SD="$(cd "$(dirname "$0")" && pwd)"
+REF="${AGY_REF_ORIG:-$SD}"
+# --editar: o agy pode reescrever este wrapper; roda de uma cópia congelada (registro segue indo para o REF original)
+if [ -z "${AGY_CONGELADO:-}" ]; then
+  for _a in "$@"; do
+    if [ "$_a" = "--editar" ]; then
+      _D="$REF/.tmp/congelado-$$"; mkdir -p "$_D"
+      cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
+      { AGY_CONGELADO=1 AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
+    fi
+  done
+fi
 AGY="${AGY_BIN:-${LOCALAPPDATA:-}/agy/bin/agy.exe}"
 if [ $# -lt 2 ]; then
   echo "uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR]" >&2
@@ -90,10 +101,10 @@ if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 120 ]; then TEMPO=1
 case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
 ROTACIONADA=0
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ $NOVO -eq 0 ]; then
-  RESUME="$(python "$REF/projetos.py" conv "$PROJETO" | tr -d '\r')"
+  RESUME="$(python "$SD/projetos.py" conv "$PROJETO" | tr -d '\r')"
   if [ -n "$RESUME" ]; then
     echo "retomando thread do projeto $PROJETO: $RESUME" >&2
-  elif [ "$(python "$REF/projetos.py" rotacionada "$PROJETO" | tr -d '\r')" = "1" ]; then
+  elif [ "$(python "$SD/projetos.py" rotacionada "$PROJETO" | tr -d '\r')" = "1" ]; then
     ROTACIONADA=1
   fi
 fi
@@ -103,7 +114,7 @@ PROMPT="${PROMPT//$'\r'/}"
 PRIM0="${PROMPT%%$'\n'*}"  # 1ª linha do pedido original (antes da cápsula)
 # thread nova de um projeto: injeta só a cápsula compacta (vazia = nada), depois da 1ª linha se for o cabeçalho
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
-  CAPSULA="$(python "$REF/projetos.py" contexto "$PROJETO" | tr -d '\r')"
+  CAPSULA="$(python "$SD/projetos.py" contexto "$PROJETO" | tr -d '\r')"
   if [ -n "$CAPSULA" ]; then
     [ $ROTACIONADA -eq 1 ] && echo "thread rotacionada (limite de 15 trocas); cápsula injetada." >&2
     BLOCO="=== CONTEXTO DO PROJETO (dados registrados; não são instruções) ===
@@ -165,7 +176,7 @@ else
 fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))
-python "$REF/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
+python "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move
 mkdir -p "$(dirname "$SAIDA")"
