@@ -13,6 +13,8 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 | **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.0 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
+**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** Pelo plugin (`/plugin install`, linha acima) ou, para seguir este clone, `bash tools/sync.sh`, que copia a skill para `~/.claude/skills/parceria-gemini` preservando lições, uso e projetos. Os exemplos do SKILL.md usam `K=~/.claude/skills/parceria-gemini/references` (caminho do `sync.sh`); instalado pelo plugin, aponte `K` para a pasta `references/` da skill do plugin. Variáveis como `CLAUDE_PLUGIN_ROOT`/`CLAUDE_SKILL_DIR` não são usadas: ainda não foi comprovado que chegam ao Bash.
+
 Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
 
 ## O que tem
