@@ -2,14 +2,14 @@
 
 **Claude e Gemini trabalhando em dupla.** O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e faz a revisão crítica. A skill se aprimora sozinha a cada uso.
 
-No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google) (`agy -p`, sempre em `--mode plan`, só leitura). O Gemini web fica para apps Google, Deep Research, imagens e habilidades do Gemini.
+No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google) (`agy -p`, sempre em `--mode plan`, só leitura — exceção: `--editar DIR` em worktrees git linkados `auto/*`). O Gemini web fica para apps Google, Deep Research, imagens e habilidades do Gemini.
 
 ## Instalação
 
 | Onde | Como | Versão |
 |---|---|---|
 | **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.11 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.10 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.11 |
 | **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.0 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
@@ -18,10 +18,10 @@ Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git B
 ## O que tem
 
 - **Protocolo** `[CLAUDE→GEMINI]` / `[GEMINI→CLAUDE]` com PROJETO, PROFUNDIDADE, CONFIANÇA, FONTES e `LIÇÃO`.
-- **Wrapper `agy_call.sh`**: registra cada chamada, detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres).
+- **Wrapper `agy_call.sh`**: registra cada chamada (com telemetria `nivel`/`modo`/`editar`), detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres), suporta `--web` (timeout mínimo de 120 s), `--editar DIR` (modo `accept-edits` só na raiz de worktree `auto/*`, rodando de cópia congelada) e `AGY_MARGEM`/`AGY_KILL` (padrão 30 s / 15 s, mínimo 1 s) para o SIGKILL do timeout.
 - **Projetos unificados**: cada projeto liga a thread do agy às sessões do Claude Code, com feedbacks e uma cápsula de contexto curta (≤ 1.200 caracteres) para economizar tokens.
 - **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh); tarefa braçal nunca usa o modelo caro.
-- **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere e aplica. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
+- **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere e aplica. Use `autoaprimorar.sh --status` para ver pendências e estatísticas por `nivel`/`modo`. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
 
 ## Estrutura
 
