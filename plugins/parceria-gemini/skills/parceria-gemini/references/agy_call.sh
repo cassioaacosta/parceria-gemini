@@ -88,7 +88,8 @@ trap 'exit 143' TERM
 # PEDIDO "-": lê o pedido da entrada padrão para um temporário em $REF/.tmp (removido pelo trap); as demais checagens valem igual
 if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
-  cat > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
+  head -c 200001 > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
+  [ "$(wc -c < "$TMP/$ID.stdin")" -le 200000 ] || { echo "erro: pedido na entrada padrão passa de 200000 bytes (teto real é 32767 caracteres)" >&2; exit 65; }
   grep -q '[^[:space:]]' "$TMP/$ID.stdin" || { echo "erro: pedido vazio na entrada padrão" >&2; exit 64; }
   PEDIDO="$TMP/$ID.stdin"
 fi
