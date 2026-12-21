@@ -6,7 +6,11 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]  # macOS adiado: entra no primeiro uso real em macOS
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash

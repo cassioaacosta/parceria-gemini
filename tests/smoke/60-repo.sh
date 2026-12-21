@@ -12,14 +12,14 @@ sy --destino "$ALVO" --seco >"$T/sy1.out" 2>&1; RC=$?
 sy --destino "$ALVO" >"$T/sy2.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -q "sincronizado" "$T/sy2.out"; t $? "v1.14: sync grava (rc=$RC)"
 [ "$(cat "$ALVO/references/uso.jsonl")" = uso ] && [ "$(cat "$ALVO/references/licoes.md")" = "minhas licoes" ] && [ -f "$ALVO/references/.estado.json" ] && [ -f "$ALVO/references/projetos/p.json" ] && [ -f "$ALVO/references/propostas/q.md" ] && [ -f "$ALVO/references/__pycache__/c.pyc" ]; t $? "v1.14: sync preserva uso, licoes, estado, projetos, propostas e __pycache__"
-grep -q "docs.google.com/document/d/1AbC_dEf-123/" "$ALVO/SKILL.md" && ! grep -q "SEU_DOC_ID" "$ALVO/SKILL.md"; t $? "v1.14: sync troca SEU_DOC_ID pelo Doc ID do alvo"
+grep -q "migrar_estado.py" "$T/sy2.out" && ! grep -q "1AbC_dEf-123" "$ALVO/SKILL.md" && grep -q "SEU_DOC_ID" "$ALVO/SKILL.md"; t $? "v1.15: sync não injeta o Doc ID no SKILL.md (vive em config.json) e manda migrar"
 cmp -s "$REF/agy_call.sh" "$ALVO/references/agy_call.sh" || diff -q "$SKILL/references/agy_call.sh" "$ALVO/references/agy_call.sh" >/dev/null; t $? "v1.14: sync copia os arquivos da skill"
 [ ! -e "$ALVO/references/obsoleto.md" ]; t $? "v1.14: sync remove arquivo que saiu da origem"
 [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && [ -f "$BK"/parceria-gemini-*/references/obsoleto.md ] && [ -f "$BK"/parceria-gemini-*/SKILL.md ]; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"
 sy --destino "$ALVO" >"$T/sy3.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -qx "nada a mudar" "$T/sy3.out" && [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ]; t $? "v1.14: segunda execução é idempotente (nada a mudar, sem novo backup)"
 mkdir -p "$T/novo-alvo"; printf '# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
-sy --destino "$T/novo-alvo" >"$T/sy4.out" 2>&1; grep -q "aviso: nenhum Doc ID" "$T/sy4.out" && grep -q "SEU_DOC_ID" "$T/novo-alvo/SKILL.md"; t $? "v1.14: sem Doc ID no alvo mantém o placeholder e avisa"
+sy --destino "$T/novo-alvo" >"$T/sy4.out" 2>&1; ! grep -q "Doc ID" "$T/sy4.out" && grep -q "SEU_DOC_ID" "$T/novo-alvo/SKILL.md"; t $? "v1.15: sem Doc ID no alvo mantém o placeholder sem aviso"
 sy --foo >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: sync opção desconhecida sai 64 (rc=$RC)"
 mkdir -p "$T/skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/skills/bk" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ ! -e "$T/skills/bk" ]; t $? "v1.14: backup dentro de skills/ é recusado sem criar a pasta (rc=$RC)"
 mkdir -p "$T/Skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/Skills/bk2" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ ! -e "$T/Skills/bk2" ]; t $? "v1.14: backup em Skills/ (maiúscula) também é recusado (rc=$RC)"

@@ -10,6 +10,8 @@
 set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 LC_COLLATE=C  # intervalos [A-Za-z0-9] só ASCII (não exportado)
+# Python: AGY_PYTHON > python > python3 (Linux sem o alias python)
+PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null)}"
 SD="$(cd -P -- "$(dirname -- "$0")" && pwd -P)" || { echo "erro: não consegui resolver a pasta do wrapper" >&2; exit 64; }
 # varre os argumentos como o parser: opções com valor consomem o próximo (um valor como --help/--seco/--editar não conta)
 # uso: varrer "$@"; define V_HELP, V_SECO, V_EDITAR (V_SECO e V_EDITAR só a partir do 3º argumento, após PEDIDO e RESPOSTA)
@@ -190,7 +192,7 @@ case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não 
 ROTACIONADA=0; CAPSULA=""
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
-  INICIO="$(env ${PYREF[@]+"${PYREF[@]}"} python "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
+  INICIO="$(env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
   case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
   I_CONV="${INICIO%%$'\n'*}"; INICIO="${INICIO#*$'\n'}"
   I_ROT="${INICIO%%$'\n'*}"; CAPSULA="${INICIO#*$'\n'}"
@@ -263,7 +265,7 @@ case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOC
 [ -n "$AGYD" ] && PF+=(--agy-dir "$(to_m "$AGYD")")
 [ -n "${HOME:-}" ] && PF+=(--home "$(to_m "$HOME")")
 [ "$PERMITIR_SET" -eq 1 ] && PF+=(--permitir "$PERMITIR" --log "$AGY_STATE_DIR/seguranca.jsonl")
-PFOUT="$(python "$SD/preflight.py" "$TMP/$ID.prompt" "${PF[@]}" -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
+PFOUT="$("$PY" "$SD/preflight.py" "$TMP/$ID.prompt" "${PF[@]}" -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
 [ "$PFRC" -eq 67 ] && exit 67
 [ "$PFRC" -eq 0 ] || { echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64; }
 TAM="${PFOUT#TAM=}"
@@ -304,7 +306,7 @@ fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))
 env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
-  python "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
+  "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move
 mkdir -p "$(dirname "$SAIDA")"

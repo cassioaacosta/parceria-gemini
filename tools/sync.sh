@@ -4,7 +4,7 @@
 #   --destino DIR  skill alvo (padrão: ~/.claude/skills/parceria-gemini)
 #   --seco         mostra o que mudaria, sem gravar nada
 # Preserva no alvo: references/{uso.jsonl,licoes.md,.estado.json,projetos/,propostas/,__pycache__/,.tmp/}.
-# Troca SEU_DOC_ID pelo Doc ID já presente no SKILL.md do alvo (sem ID: mantém o placeholder e avisa).
+# O Doc ID não é mais injetado no SKILL.md (v1.15): vive em $AGY_STATE_DIR/config.json. Se o SKILL.md do alvo tiver um ID, avisa para rodar migrar_estado.py antes.
 # Backup do alvo em ~/.claude/skill-backups/parceria-gemini-<data> (nunca dentro de skills/) antes de sobrescrever.
 # Idempotente: sem diferenças imprime "nada a mudar" e sai 0 sem backup. Saídas: 0 ok, 64 uso, 66 origem/alvo ausente.
 set -u
@@ -48,15 +48,14 @@ ID=""
 if [ -f "$DEST/SKILL.md" ]; then
   ID="$(grep -o 'docs\.google\.com/document/d/[A-Za-z0-9_-]\{6,\}' "$DEST/SKILL.md" 2>/dev/null | head -1 | sed 's|.*/d/||')"
 fi
-if [ -z "$ID" ] || [ "$ID" = "SEU_DOC_ID" ]; then
-  ID=""; echo "aviso: nenhum Doc ID no SKILL.md do alvo; mantendo o placeholder SEU_DOC_ID" >&2
+if [ -n "$ID" ] && [ "$ID" != "SEU_DOC_ID" ]; then
+  echo "aviso: o SKILL.md do alvo tem um Doc ID; desde a v1.15 ele fica em config.json. Rode antes: python \"$SRC/references/migrar_estado.py\"" >&2
 fi
 # monta a versão nova (sem dados locais; licoes.md só entra se o alvo não tiver)
 ( cd "$SRC" && find . -type f ! -path '*/__pycache__/*' ! -path './references/.tmp/*' ! -path './references/projetos/*' ! -path './references/propostas/*' ! -name uso.jsonl ! -name .estado.json ! -name '*.pyc' | sed 's|^\./||' | LC_ALL=C sort ) > "$S/lista"
 while IFS= read -r rel; do
   [ "$rel" = "references/licoes.md" ] && [ -e "$DEST/$rel" ] && continue
   mkdir -p "$S/novo/$(dirname "$rel")"; cp -- "$SRC/$rel" "$S/novo/$rel"
-  if [ -n "$ID" ] && grep -q 'SEU_DOC_ID' "$S/novo/$rel" 2>/dev/null; then sed -i "s/SEU_DOC_ID/$ID/g" "$S/novo/$rel"; fi
 done < "$S/lista"
 # compara
 ALT=0; INS=0; REM=0; : > "$S/resumo"; : > "$S/trocar"; : > "$S/apagar"

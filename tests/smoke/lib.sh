@@ -24,4 +24,6 @@ licoes() { local n; n=$(grep -c '\[auto\]' "$ST/licoes.md" 2>/dev/null); echo "$
 run() { FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" "$@" >"$T/out.txt" 2>"$T/err.txt"; RC=$?; }
 nova() { : > "$T/args.log"; }
 # reset_estado: zera o estado mutável (uso.jsonl, licoes.md, projetos/, config.json, .tmp/) para um bloco independente
+# cpm: caminho no formato do Python (C:/... no Git Bash; igual no Linux)
+cpm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 reset_estado() { rm -rf -- "$ST"; mkdir -p -- "$ST"; }

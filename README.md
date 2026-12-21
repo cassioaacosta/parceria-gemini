@@ -10,7 +10,7 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 |---|---|---|
 | **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.14.1 |
 | **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.14.1 |
-| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.0 |
+| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.1 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
 **Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`). Os exemplos do SKILL.md usam `K=~/.claude/skills/parceria-gemini/references`; instalado pelo plugin, aponte `K` para a pasta `references/` da skill do plugin (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
@@ -20,6 +20,8 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 **Aviso: skill duplicada.** Plugin e `sync.sh` juntos (ou um plugin antigo da parceria ainda ligado) deixam duas skills `parceria-gemini` ativas, com versões diferentes. Confira em `/plugin` e `/skills` e mantenha uma só.
 
 Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
+
+Testes: `bash tests/smoke.sh` (agy falso; partes em `tests/smoke/*.sh`) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata; valida JSON, `usage` e `conversation_id`).
 
 ## O que tem
 

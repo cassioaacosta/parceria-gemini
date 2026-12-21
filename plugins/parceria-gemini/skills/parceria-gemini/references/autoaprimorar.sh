@@ -5,6 +5,7 @@
 # Padrão: staging (cópias de SKILL.md e da habilidade em propostas/revisao-atual/, lidas pelo Gemini via --add-dir).
 # Fallback sem perda: se o headless negar a leitura ou a resposta vier vazia, refaz o pedido embutido (--embutir), se couber no teto.
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null)}"
 REF="$(cd "$(dirname "$0")" && pwd)"
 to_u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
@@ -17,7 +18,7 @@ for arg in "$@"; do
     *) ARGS_PY+=("$arg");;
   esac
 done
-SAIDA_PY="$(python "$REF/autoaprimorar.py" ${ARGS_PY[@]+"${ARGS_PY[@]}"})"; RC=$?
+SAIDA_PY="$("$PY" "$REF/autoaprimorar.py" ${ARGS_PY[@]+"${ARGS_PY[@]}"})"; RC=$?
 [ -n "$SAIDA_PY" ] && printf '%s\n' "$SAIDA_PY"
 for arg in "$@"; do
   [ "$arg" = "--check" ] && exit $RC
@@ -42,7 +43,7 @@ if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $R
    && ! grep -qiE "problema=.*(tempo esgotado|timeout)" "$LOG" \
    && { grep -q "headless negou" "$LOG" || [ ! -s "$(to_u "$SAIDA")" ]; }; then
   echo "Staging falhou (permissão headless ou resposta vazia); refazendo com os arquivos embutidos." >&2
-  SAIDA_PY="$(python "$REF/autoaprimorar.py" --force --embutir)"; RC=$?
+  SAIDA_PY="$("$PY" "$REF/autoaprimorar.py" --force --embutir)"; RC=$?
   echo "$SAIDA_PY"
   [ $RC -eq 2 ] || { echo "Falhou ao gerar o pedido embutido."; exit 1; }
   PEDIDO="$(campo PEDIDO)"; SAIDA="$(campo SAIDA)"
