@@ -39,5 +39,32 @@ class GatilhoTimeout(CopiaSkill):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
 
 
+class Staging(CopiaSkill):
+    def test_staging_leva_6_arquivos(self):
+        r = self.py("autoaprimorar.py", "--force")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        rev = self.ref / "propostas" / "revisao-atual"
+        nomes = sorted(p.name for p in rev.iterdir())
+        self.assertEqual(nomes, sorted(["SKILL.md", "gem-parceiro-do-claude.md", "agy-detalhes.md", "web-ritual.md",
+                                        "autoaprimoramento.md", "empacotar.md"]))
+        pedido = re.search(r"^PEDIDO: (.+)$", r.stdout, re.M).group(1).strip()
+        txt = open(pedido, encoding="utf-8").read()
+        self.assertEqual(sum(1 for n in nomes if (rev / n).as_posix() in txt), 6)
+        self.assertIn("(4) PATCH DAS REFERENCES", txt)
+        self.assertIn("Leia os 6 arquivos", txt)
+
+    def test_embutir_so_skill_e_gem_abaixo_do_teto(self):
+        lic = [f"- 2026-12-01 | feedback (p{i}) | {'x' * 190} | [pendente]" for i in range(30)]
+        (self.ref / "licoes.md").write_text("# Lições\n\n" + "\n".join(lic) + "\n", encoding="utf-8")
+        r = self.py("autoaprimorar.py", "--force", "--embutir")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("references não serão revisados", r.stderr)
+        txt = open(re.search(r"^PEDIDO: (.+)$", r.stdout, re.M).group(1).strip(), encoding="utf-8").read()
+        self.assertIn("=== SKILL.md ===", txt)
+        self.assertNotIn("revisao-atual", txt)
+        self.assertNotIn("DIR:", r.stdout)
+        self.assertLess(len(txt.encode("utf-8")), 30000)
+
+
 if __name__ == "__main__":
     unittest.main()
