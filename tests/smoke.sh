@@ -216,6 +216,54 @@ run --seco --model claude-opus-4; [ $RC -eq 64 ]; t $? "--seco mantém bloqueio 
 run --seco --resume "-x"; [ $RC -eq 64 ]; t $? "--seco mantém validação de --resume (rc=$RC)"
 bash "$W" "$T/grande.md" "$T/r.md" --seco >/dev/null 2>&1; RC=$?; [ $RC -eq 65 ]; t $? "--seco mantém teto 65 (rc=$RC)"
 
+# Correções do juiz (c5-agy-C)
+# 1) GIT_DIR/GIT_WORK_TREE herdados não podem burlar --editar
+GDWT="$(git -C "$WT" rev-parse --absolute-git-dir | tr -d '\r')"
+nova; GIT_DIR="$GDWT" GIT_WORK_TREE="$T/pasta-comum" run --editar "$T/pasta-comum"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "GIT_DIR+GIT_WORK_TREE herdados não burlam --editar (rc=$RC)"
+nova; GIT_DIR="$GDWT" GIT_WORK_TREE="$REPO" run --editar "$REPO"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "GIT_DIR+GIT_WORK_TREE herdados não burlam --editar no repo principal (rc=$RC)"
+nova; GIT_DIR="$T/lixo-git" GIT_WORK_TREE="$T/pasta-comum" run --editar "$WT"; [ $RC -eq 0 ]; t $? "GIT_DIR lixo herdado não quebra --editar legítimo (rc=$RC)"
+# 2) cd -P -- : pasta chamada -L no cwd não vira $HOME
+mkdir -p "$T/cwd-dash/-L" "$T/cwd-dash/-x"
+nova; ( cd "$T/cwd-dash" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --editar -L >"$T/out.txt" 2>"$T/err.txt" ); RC=$?; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "--editar -L (pasta -L no cwd) dá 64 sem agy (rc=$RC)"
+nova; ( cd "$T/cwd-dash" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" --add-dir -x >"$T/out.txt" 2>"$T/err.txt" ); RC=$?; [ $RC -eq 0 ] && grep -q "^ARG:.*/-x$" "$T/args.log"; t $? "--add-dir -x resolve a pasta -x do cwd (rc=$RC)"
+# 3) cópia congelada: forjada fora do REF é ignorada, token apagado, nada de AGY_* no ambiente do agy
+mkdir -p "$REF/.tmp/congelado-forja"; cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/.tmp/congelado-forja/"; printf 'tok' > "$REF/.tmp/congelado-forja/.token"
+mkdir -p "$T/falso-ref2"; nova
+AGY_CONGELADO=1 AGY_TOKEN=tok AGY_REF_ORIG="$T/falso-ref2" bash "$REF/.tmp/congelado-forja/agy_call.sh" "$T/pedido.md" "$T/resp.md" --nivel barato >/dev/null 2>&1; RC=$?
+[ ! -e "$T/falso-ref2/.tmp" ] && [ ! -e "$T/falso-ref2/uso.jsonl" ]; t $? "cópia forjada com AGY_REF_ORIG fora do REF não toca a pasta alvo (rc=$RC)"
+[ ! -e "$REF/.tmp/congelado-forja/.token" ]; t $? ".token é apagado logo após a validação"
+rm -rf "$REF/.tmp/congelado-forja"
+nova; run --editar "$WT" --nivel barato; [ $RC -eq 0 ] && ! grep -q "^ENV:" "$T/args.log"; t $? "agy não recebe AGY_CONGELADO/AGY_REF_ORIG/AGY_TOKEN no ambiente (rc=$RC)"
+# 4) --seco valida AGY_MARGEM/AGY_KILL e não congela
+AGY_KILL=0 run --seco; [ $RC -eq 64 ]; t $? "AGY_KILL=0 --seco dá 64 (rc=$RC)"
+AGY_MARGEM=x run --seco; [ $RC -eq 64 ]; t $? "AGY_MARGEM inválido com --seco dá 64 (rc=$RC)"
+mv "$REF/projetos.py" "$REF/projetos.py.bak"
+run --seco --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar --seco não cria cópia congelada (rc=$RC)"
+run --editar "$WT"; [ $RC -eq 1 ]; t $? "--editar sem --seco ainda congela (controle, rc=$RC)"
+mv "$REF/projetos.py.bak" "$REF/projetos.py"
+# 5) --model sem injeção de opção
+nova; run --model --dangerously-skip-permissions; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "--model começando por - dá 64 (rc=$RC)"
+run --model "a b"; [ $RC -eq 64 ]; t $? "--model com espaço dá 64 (rc=$RC)"
+run --model 'x;y'; [ $RC -eq 64 ]; t $? "--model com ; dá 64 (rc=$RC)"
+nova; run --model gemini-4-neon-low; [ $RC -eq 0 ]; t $? "--model válido continua aceito (rc=$RC)"
+# 6) ASCII nos ids, validação antes de 'retomando', --help só como opção, cat --
+run --resume "ação"; [ $RC -eq 64 ]; t $? "--resume com acentos dá 64 (rc=$RC)"
+python - "$REF/projetos/p-edit.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "-evil"
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+run --projeto p-edit; [ $RC -eq 64 ] && ! grep -q "retomando" "$T/err.txt"; t $? "conversation_id inválido do projeto não imprime 'retomando' (rc=$RC)"
+python - "$REF/projetos/p-edit.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "fake-1"
+json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+nova; run --projeto -h; [ $RC -eq 0 ] && ! grep -q "Níveis" "$T/out.txt"; t $? "--projeto -h usa -h como nome, não mostra ajuda (rc=$RC)"
+run --model --help; [ $RC -eq 64 ] && ! grep -q "Níveis" "$T/out.txt"; t $? "--model --help não mostra ajuda (rc=$RC)"
+printf '[CLAUDE→GEMINI] arquivo -n\n' > "$T/cwd-dash/-n"
+nova; ( cd "$T/cwd-dash" && FAKE_LOG="$T/args.log" bash "$W" -n "$T/resp.md" >"$T/out.txt" 2>"$T/err.txt" </dev/null ); RC=$?; [ $RC -eq 0 ] && grep -q "arquivo -n" "$T/args.log"; t $? "pedido chamado -n é lido com cat -- (rc=$RC)"
+
 # uso: sem argumentos
 bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
 grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"

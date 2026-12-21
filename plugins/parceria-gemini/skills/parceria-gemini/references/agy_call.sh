@@ -9,10 +9,28 @@
 # (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso a chamada é em bash.)
 set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
-SD="$(cd "$(dirname "$0")" && pwd)"
+LC_COLLATE=C  # intervalos [A-Za-z0-9] só ASCII (não exportado)
+SD="$(cd -P -- "$(dirname -- "$0")" && pwd -P)" || { echo "erro: não consegui resolver a pasta do wrapper" >&2; exit 64; }
+# varre os argumentos como o parser: opções com valor consomem o próximo (um valor como --help/--seco/--editar não conta)
+# uso: varrer "$@"; define V_HELP, V_SECO, V_EDITAR (V_SECO e V_EDITAR só a partir do 3º argumento, após PEDIDO e RESPOSTA)
+varrer() {
+  V_HELP=0; V_SECO=0; V_EDITAR=0
+  local n=0 pos
+  while [ $# -gt 0 ]; do
+    n=$((n+1)); pos=$n
+    case "$1" in
+      --model|--timeout|--add-dir|--resume|--nivel|--editar|--projeto)
+        if [ "$pos" -gt 2 ] && [ "$1" = "--editar" ]; then V_EDITAR=1; fi
+        shift; [ $# -gt 0 ] && { n=$((n+1)); shift; }; continue;;
+      --help|-h) V_HELP=1;;
+      --seco) [ "$pos" -gt 2 ] && V_SECO=1;;
+    esac
+    shift
+  done
+}
+varrer "$@"
 USO_TXT="uso: bash agy_call.sh PEDIDO.md RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--seco] [--help]"
-for _a in "$@"; do
-  if [ "$_a" = "--help" ] || [ "$_a" = "-h" ]; then
+if [ "$V_HELP" -eq 1 ]; then
     cat <<EOF
 $USO_TXT
 
@@ -25,30 +43,33 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 127 agy ausente.
 EOF
     exit 0
-  fi
-done
-# cópia congelada: só vale se o re-exec do próprio wrapper a criou (token por execução gravado na pasta congelada); variáveis herdadas do ambiente são ignoradas
-if [ -n "${AGY_CONGELADO:-}" ] && [ -n "${AGY_TOKEN:-}" ] && [ -n "${AGY_REF_ORIG:-}" ] && [ -f "$SD/.token" ] && [ "$(tr -d '\r\n' < "$SD/.token")" = "$AGY_TOKEN" ]; then
-  :
-else
-  unset AGY_CONGELADO AGY_REF_ORIG AGY_TOKEN
 fi
-REF="${AGY_REF_ORIG:-$SD}"
+# cópia congelada: só vale se o re-exec do próprio wrapper a criou (token por execução gravado na pasta congelada); variáveis herdadas do ambiente são ignoradas
+CONG=0; REF="$SD"
+if [ -n "${AGY_CONGELADO:-}" ] && [ -n "${AGY_TOKEN:-}" ] && [ -n "${AGY_REF_ORIG:-}" ] && [ -f "$SD/.token" ] && [ "$(tr -d '\r\n' < "$SD/.token")" = "$AGY_TOKEN" ]; then
+  _RC0="$(cd -P -- "$AGY_REF_ORIG" 2>/dev/null && pwd -P)"
+  case "$SD" in
+    "$_RC0"/.tmp/congelado-*) if [ -n "$_RC0" ] && [[ "${SD#"$_RC0"/.tmp/}" != */* ]]; then CONG=1; REF="$_RC0"; fi;;
+  esac
+fi
+# token de uso único; nada disso fica no ambiente do agy (AGY_REF_ORIG só vai às chamadas do Python)
+rm -f "$SD/.token" 2>/dev/null
+unset AGY_CONGELADO AGY_REF_ORIG AGY_TOKEN
+if [ "$CONG" -eq 1 ]; then PYREF=("AGY_REF_ORIG=$REF"); else PYREF=(); fi
 # limpeza de restos com mais de 24 h (cópias congeladas e arquivos de execuções interrompidas)
 if [ -d "$REF/.tmp" ]; then
   find "$REF/.tmp" -maxdepth 1 -name 'congelado-*' -mmin +1440 -exec rm -rf {} + 2>/dev/null
   find "$REF/.tmp" -maxdepth 1 -type f -name '[0-9]*-[0-9]*.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
 fi
 # --editar: o agy pode reescrever este wrapper; roda de uma cópia congelada (registro segue indo para o REF original)
-if [ -z "${AGY_CONGELADO:-}" ]; then
-  for _a in "$@"; do
-    if [ "$_a" = "--editar" ]; then
+if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
+  {
+    {
       _D="$REF/.tmp/congelado-$$"; mkdir -p "$_D"
       cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
       _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
-      { AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
-    fi
-  done
+      env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
+  }
 fi
 AGY="${AGY_BIN:-${LOCALAPPDATA:-}/agy/bin/agy.exe}"
 if [ $# -lt 2 ]; then
@@ -65,6 +86,7 @@ while [ $# -gt 0 ]; do
     --model)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
+      case "$2" in -*|*[!A-Za-z0-9._:/-]*) echo "erro: nome de modelo inválido: $2 (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;; esac
       MODELO="$2"; MODEL_EXPL=1; shift 2;;
     --timeout)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
@@ -75,7 +97,7 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       DIR="$2"
       [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR" >&2; exit 66; }
-      DIR="$(cd "$DIR" && pwd)"
+      DIR="$(cd -P -- "$DIR" && pwd -P)" || { echo "erro: não consegui acessar --add-dir: $2" >&2; exit 64; }
       command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
       ADD_DIR_EXPL=1
       EXTRA+=(--add-dir "$DIR"); shift 2;;
@@ -111,14 +133,15 @@ done
 if [ -n "$EDITAR" ]; then
   [ "$ADD_DIR_EXPL" -eq 0 ] || { echo "erro: --editar não pode ser combinado com --add-dir (edição restrita ao worktree auto/*)" >&2; exit 64; }
   [ -d "$EDITAR" ] || { echo "erro: --editar exige uma pasta existente: $EDITAR" >&2; exit 64; }
-  EDITAR="$(cd -P "$EDITAR" && pwd -P)"
+  unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE  # git do ambiente não pode redirecionar as checagens
+  EDITAR="$(cd -P -- "$EDITAR" && pwd -P)" || { echo "erro: não consegui acessar a pasta de --editar: $EDITAR" >&2; exit 64; }
   RAMO="$(git -C "$EDITAR" rev-parse --abbrev-ref HEAD 2>/dev/null | tr -d '\r')"
   GD="$(git -C "$EDITAR" rev-parse --absolute-git-dir 2>/dev/null | tr -d '\r')"
   GC="$(git -C "$EDITAR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null | tr -d '\r')"
   TOP="$(git -C "$EDITAR" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
   case "$RAMO" in auto/?*) ;; *) echo "erro: --editar exige worktree de branch auto/* (branch atual: ${RAMO:-nenhuma}): $EDITAR" >&2; exit 64;; esac
   [ -n "$GD" ] && [ "$GD" != "$GC" ] || { echo "erro: --editar exige um worktree git linkado (git worktree add), não o repositório principal: $EDITAR" >&2; exit 64; }
-  [ -n "$TOP" ] && [ "$(cd -P "$TOP" && pwd -P)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: ${TOP:-desconhecida}" >&2; exit 64; }
+  [ -n "$TOP" ] && [ "$(cd -P -- "$TOP" 2>/dev/null && pwd -P)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: ${TOP:-desconhecida}" >&2; exit 64; }
   MODO=accept-edits
   DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
   EXTRA+=(--add-dir "$DIRE")
@@ -136,7 +159,7 @@ case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não 
 ROTACIONADA=0; CAPSULA=""
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
-  INICIO="$(python "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
+  INICIO="$(env ${PYREF[@]+"${PYREF[@]}"} python "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
   case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
   I_CONV="${INICIO%%$'\n'*}"; INICIO="${INICIO#*$'\n'}"
   I_ROT="${INICIO%%$'\n'*}"; CAPSULA="${INICIO#*$'\n'}"
@@ -144,6 +167,9 @@ if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
   if [ $NOVO -eq 0 ]; then
     RESUME="$I_CONV"
     if [ -n "$RESUME" ]; then
+      case "$RESUME" in
+        -*|*[!A-Za-z0-9-]*) echo "erro: conversation_id do projeto inválido (use só [A-Za-z0-9-], sem começar por -)" >&2; exit 64;;
+      esac
       echo "retomando thread do projeto $PROJETO: $RESUME" >&2
     elif [ "$I_ROT" = "1" ]; then
       ROTACIONADA=1
@@ -156,7 +182,7 @@ if [ -n "$RESUME" ]; then
   esac
   EXTRA+=(-r "$RESUME")
 fi
-PROMPT="$(cat "$PEDIDO")"
+PROMPT="$(cat -- "$PEDIDO")"
 PROMPT="${PROMPT//$'\r'/}"
 PRIM0="${PROMPT%%$'\n'*}"  # 1ª linha do pedido original (antes da cápsula)
 # thread nova de um projeto: injeta só a cápsula compacta (vazia = nada), depois da 1ª linha se for o cabeçalho
@@ -217,24 +243,24 @@ if [ "$TAM" -gt 32767 ]; then
 elif [ "$TAM" -gt 30000 ]; then
   echo "AVISO: linha de comando com ~$TAM caracteres (teto 32767)." >&2
 fi
-if [ "$SECO" -eq 1 ]; then
-  echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
-  exit 0
-fi
 AGY_MARGEM="${AGY_MARGEM:-30}"; AGY_KILL="${AGY_KILL:-15}"
 case "$AGY_MARGEM" in ''|*[!0-9]*) echo "AGY_MARGEM inválido: $AGY_MARGEM (use inteiro >= 0)" >&2; exit 64;; esac
 case "$AGY_KILL" in ''|*[!0-9]*) echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64;; esac
 AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 [ "$AGY_KILL" -ge 1 ] || { echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64; }
+if [ "$SECO" -eq 1 ]; then
+  echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
+  exit 0
+fi
 INI=$(date +%s)
 if [ -n "$EDITAR" ]; then
-  ( cd "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+  ( cd -P -- "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 else
   MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 fi
 COD=$?
 SEG=$(( $(date +%s) - INI ))
-AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
+env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
   python "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # o Python empacotado não enxerga pastas fora da skill: ele grava em .tmp e o bash move

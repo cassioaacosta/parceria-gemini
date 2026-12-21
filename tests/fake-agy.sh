@@ -2,7 +2,7 @@
 # agy falso para tests/smoke.sh. FAKE_MODO: ok | recusa | timeout | trava | lixo | headless_negou | sucesso_citando_erro | timeout_agy | com_licao | sem_cabecalho | sobrescreve_wrapper (FAKE_WRAPPER=arquivo a sobrescrever com lixo).
 # FAKE_LOG (opcional): recebe argumentos e cwd. FAKE_SEQ (opcional): arquivo com 1 modo por linha (consome a 1ª linha a cada chamada).
 if [ -n "${FAKE_LOG:-}" ]; then
-  { echo "CWD:$(pwd)"; printf 'ARG:%s\n' "$@"; echo "---"; } >> "$FAKE_LOG"
+  { echo "CWD:$(pwd)"; printf 'ARG:%s\n' "$@"; env | grep -E '^AGY_(CONGELADO|REF_ORIG|TOKEN)=' | sed 's/^/ENV:/'; echo "---"; } >> "$FAKE_LOG"
 fi
 MODO="${FAKE_MODO:-ok}"
 if [ -n "${FAKE_SEQ:-}" ] && [ -s "$FAKE_SEQ" ]; then
