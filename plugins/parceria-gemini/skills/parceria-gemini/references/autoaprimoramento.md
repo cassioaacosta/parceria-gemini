@@ -14,7 +14,7 @@ Arquivos em `references/`: `licoes.md` (lições), `uso.jsonl` (cada chamada ao 
    - edite esta SKILL.md, suba a versão no título, linha no changelog, "Regras aprendidas" com no máx. 12 itens;
    - PATCH DAS REFERENCES: aplique em `references/` com o mesmo cuidado (ANTES literal, lição que justifique);
    - PATCH DO GEM: atualize `references/gem-parceiro-do-claude.md` e a habilidade no Gemini (ver `references/web-ritual.md`);
-   - replique em `D:\skills-parceria-gemini\SKILL.chat.md`, copie os arquivos e regenere o .zip (`references/empacotar.md`); o reenvio ao claude.ai é feito pelo usuário;
+   - replique em `claude-ai/SKILL.md` do repositório e regenere o .zip com `bash tests/build-zip.sh` (`references/empacotar.md`); o reenvio ao claude.ai é feito pelo usuário;
    - grave as lições incorporadas no Doc compartilhado (navegador interno);
    - `bash .../autoaprimorar.sh --marcar vX.Y` para fechar o ciclo (marca só as lições incluídas no pedido; as que chegaram durante a revisão continuam pendentes);
    - conte ao usuário em 2–3 linhas o que mudou.
