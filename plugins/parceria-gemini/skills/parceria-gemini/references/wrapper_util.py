@@ -32,8 +32,8 @@ def err(msg):
 
 
 def subst(b):
-    """Como "$(...)" do bash seguido de ${x//$'\\r'/}: tira \\n finais e depois os \\r."""
-    return b.decode("utf-8", "surrogateescape").rstrip("\n").replace("\r", "")
+    """Como "$(...)" do bash seguido de ${x//$'\\r'/}: descarta NUL (o bash também), tira \\n finais e depois os \\r."""
+    return b.replace(b"\x00", b"").decode("utf-8", "surrogateescape").rstrip("\n").replace("\r", "")
 
 
 def resto(p):
@@ -44,24 +44,28 @@ def montar(argv):
     pedido, saida = argv[0], argv[1]
     a = argv[2:]
     pf_env = []
-    if "--" in a:
-        i = a.index("--")
-        a, pf_env = a[:i], a[i + 1:]
     pwd = ""; cap = None; rot = False; modo = ""; cego = False
     arqs = []; staged = False; base = ""
+    NVAL = {"--pwd": 1, "--injetar": 1, "--modo": 1, "--diff-base": 1, "-f": 2}
     i = 0
     while i < len(a):
         o = a[i]
-        if o == "--pwd": pwd = a[i + 1]; i += 2
-        elif o == "--injetar": cap = a[i + 1]; i += 2
-        elif o == "--rotacionada": rot = True; i += 1
-        elif o == "--modo": modo = a[i + 1]; i += 2
-        elif o == "--cego": cego = True; i += 1
-        elif o == "-f": arqs.append((a[i + 1], a[i + 2])); i += 3
-        elif o == "--staged": staged = True; i += 1
-        elif o == "--diff-base": base = a[i + 1]; i += 2
+        if o == "--":
+            pf_env = a[i + 1:]; break
+        n = NVAL.get(o, 0)
+        if i + n >= len(a):
+            err("erro: wrapper_util.py: falta valor para %s" % o); return 64
+        if o == "--pwd": pwd = a[i + 1]
+        elif o == "--injetar": cap = a[i + 1]
+        elif o == "--rotacionada": rot = True
+        elif o == "--modo": modo = a[i + 1]
+        elif o == "--cego": cego = True
+        elif o == "-f": arqs.append((a[i + 1], a[i + 2]))
+        elif o == "--staged": staged = True
+        elif o == "--diff-base": base = a[i + 1]
         else:
             err("erro: wrapper_util.py: opção desconhecida: %s" % o); return 64
+        i += 1 + n
     with open(pedido, "rb") as fh:
         prompt = subst(fh.read())
     chars = len(prompt)
@@ -109,8 +113,12 @@ def montar(argv):
             err("erro: não consegui ler %s" % rot_); return 66
         dados += "--- arquivo: %s ---\n%s\n" % (rot_, c)
     if staged or base:
-        if subprocess.call(["git", "rev-parse", "--is-inside-work-tree"],
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
+        try:
+            dentro = subprocess.call(["git", "rev-parse", "--is-inside-work-tree"],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+        except OSError:
+            err("erro: git não encontrado (necessário para --staged/--diff-base)"); return 64
+        if not dentro:
             err("erro: --staged/--diff-base exigem estar dentro de um repositório git (diretório atual: %s)" % pwd)
             return 64
         if staged:
@@ -133,6 +141,7 @@ def montar(argv):
     if prompt.startswith("-"):
         err("AVISO: pedido começando com - seria lido como opção pelo agy; prefixo neutro adicionado.")
         prompt = "Pedido: " + prompt
+    prompt = prompt.replace("\x00", "")  # o preflight varre exatamente o que o bash envia
     with open(saida, "wb") as fh:
         fh.write(prompt.encode("utf-8", "surrogateescape"))
     print("CHARS=%d DADOS=%d" % (chars, 1 if dados else 0))
@@ -140,6 +149,11 @@ def montar(argv):
 
 
 def main(argv):
+    for f in (sys.stdout, sys.stderr):
+        try:
+            f.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     if len(argv) >= 3 and argv[0] == "montar":
         return montar(argv[1:])
     err("uso: wrapper_util.py montar PEDIDO PROMPT_SAIDA [opções] -- [args do preflight]")

@@ -3,7 +3,7 @@ name: parceria-gemini
 description: Dupla Claude ⇄ Google Gemini (gemini.google.com ou repassado pelo usuário). Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web atual, Drive/Docs/Gmail, imagens, Deep Research e revisão crítica (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, edições ou código trivial, nem enviar segredos ou dados pessoais.
 ---
 
-# Parceria Claude ⇄ Gemini — v1.16.0
+# Parceria Claude ⇄ Gemini — v1.16.1
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
 O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills, 07/12/2026; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
@@ -103,6 +103,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
+- v1.16.1 (21/12/2026): alinhada à v1.16.1 do Claude Code (correções internas do wrapper; sem mudança no chat).
 - v1.16.0 (21/12/2026): alinhada à v1.16.0 do Claude Code (refatoração interna do wrapper; sem mudança de comportamento no chat).
 - v1.15.1 (21/12/2026): alinhada à v1.15.1 do Claude Code (correções de revisão no wrapper; sem mudança de comportamento no chat).
 - v1.15.0 (21/12/2026): alinhada à v1.15.0 do Claude Code (description curta com "Não use para"; estado, preflight e fila do Doc são do Claude Code; sem mudança de comportamento no chat).
