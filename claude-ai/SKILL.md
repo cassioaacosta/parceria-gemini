@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: Dupla Claude ⇄ Google Gemini (gemini.google.com ou repassado pelo usuário). Use para "perguntar ao Gemini", "segunda opinião", pesquisa web atual, Drive/Docs/Gmail, imagens, Deep Research e revisão crítica (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, edições ou código trivial, nem enviar segredos ou dados pessoais.
+description: Dupla Claude ⇄ Google Gemini (gemini.google.com ou repassado pelo usuário). Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web atual, Drive/Docs/Gmail, imagens, Deep Research e revisão crítica (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, edições ou código trivial, nem enviar segredos ou dados pessoais.
 ---
 
 # Parceria Claude ⇄ Gemini — v1.15.0

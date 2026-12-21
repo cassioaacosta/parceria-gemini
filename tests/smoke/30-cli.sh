@@ -4,6 +4,7 @@
 nova; U0=$(usos); bash "$W" --help >"$T/h.txt" 2>"$T/h.err"; RC=$?; [ $RC -eq 0 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ]; t $? "--help sai 0 sem agy e sem uso (rc=$RC)"
 grep -q "rapida" "$T/h.txt" && grep -q "completa" "$T/h.txt" && grep -q -- "--seco" "$T/h.txt" && grep -q -- "--editar DIR" "$T/h.txt"; t $? "--help lista sinônimos rapida/completa, --seco e --editar"
 bash "$W" "$T/pedido.md" "$T/resp.md" --help >/dev/null 2>&1; RC=$?; [ $RC -eq 0 ]; t $? "--help depois dos argumentos também sai 0 (rc=$RC)"
+(unset AGY_STATE_DIR; bash "$W" --help >/dev/null 2>&1); RC=$?; [ $RC -eq 0 ]; t $? "--help sem AGY_STATE_DIR definido sai 0 (set -u no heredoc) (rc=$RC)"
 nova; U0=$(usos); P0="$(cat "$ST/projetos/p-edit.json")"; rm -f "$T/resp.md"
 run --seco --nivel caro --resume abc-1 --web; [ $RC -eq 0 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ] && [ ! -e "$T/resp.md" ]; t $? "--seco sai 0 sem agy, sem uso e sem RESPOSTA (rc=$RC)"
 grep -q "modelo=gemini-4-neon-xhigh" "$T/out.txt" && grep -q "timeout=600s" "$T/out.txt" && grep -q "modo=plan" "$T/out.txt" && grep -q "resume=abc-1" "$T/out.txt" && grep -Eq "linha_de_comando=~[0-9]+" "$T/out.txt"; t $? "--seco mostra modelo, timeout, modo, resume e tamanho"

@@ -20,7 +20,7 @@ Arquivos na pasta de estado `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-
    - com Google Doc configurado: grave as lições incorporadas no Doc pelo navegador interno (regra 7) e depois rode `--sincronizado`; em modo local (sem `doc_id`), arquive-as com `--arquivar-local`;
    - `bash "$K/autoaprimorar.sh" --marcar vX.Y` para fechar o ciclo (marca só as lições incluídas no pedido; as que chegaram durante a revisão continuam pendentes);
    - conte ao usuário em 2–3 linhas o que mudou.
-4. **Manual, fila do Doc e modo local:** `#retro` = `bash "$K/autoaprimorar.sh" --retro` (ou `--force` por pedido do usuário; ambos usam nível `caro` / `neon-xhigh`). `--status` (`--curto`) lista pendências e estatísticas.
+4. **Manual, fila do Doc e modo local:** `#retro` = `bash "$K/autoaprimorar.sh" --retro` (ou `--force` por pedido do usuário; ambos usam nível `caro` / `neon-xhigh`, timeout de 600 s). O `.estado.json` só recebe a lista de lições incluídas depois que o agy devolve proposta não vazia (`autoaprimorar.py --confirmar`, chamado pelo `autoaprimorar.sh`); falha ou resposta vazia não consome as lições. `--status` (`--curto`) lista pendências e estatísticas.
    - **Com Doc (`doc_id` em `config.json`):** `bash "$K/autoaprimorar.sh" --fila` lista as lições consolidadas para gravar no Doc pelo navegador interno (regra 7) e `bash "$K/autoaprimorar.sh" --sincronizado` tira-as da fila e arquiva-as em `licoes-arquivo.md` após a gravação.
    - **Modo local (sem `doc_id`):** `--sincronizado` não se aplica; use `bash "$K/autoaprimorar.sh" --arquivar-local` para mover as lições já consolidadas (`[aplicada ...]`/`[descartada ...]`) de `licoes.md` para `licoes-arquivo.md`, evitando que a fila cresça sem limite sem perder histórico.
 

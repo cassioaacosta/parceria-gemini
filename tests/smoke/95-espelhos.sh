@@ -2,7 +2,9 @@
 # v1.15 espelhos/SO/contrato (Q3/Q4/Q7): paridade dos espelhos, plugin Antigravity v1.1, CI Win+Linux, real-agy.sh
 RAIZ="$AQUI/.."; AGP="$RAIZ/plugins/parceiro-do-claude-antigravity"
 cmp -s "$RAIZ/gemini-web/parceiro-do-claude.md" "$SKILL/references/gem-parceiro-do-claude.md"; t $? "v1.15: espelho gemini-web = references/gem-parceiro-do-claude.md"
-diff <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$AGP/skills/parceiro-do-claude/SKILL.md") <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$RAIZ/gemini-web/parceiro-do-claude.md") >/dev/null; t $? "v1.15: corpo do plugin Antigravity = habilidade web (de IDENTIDADE E PAPÉIS em diante)"
+diff <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$AGP/skills/parceiro-do-claude/SKILL.md" | grep '^## ') <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$RAIZ/gemini-web/parceiro-do-claude.md" | grep '^## ') >/dev/null; t $? "v1.15: plugin Antigravity tem as mesmas seções ## da habilidade web (de IDENTIDADE E PAPÉIS em diante)"
+for M in '[CLAUDE→GEMINI]' '[GEMINI→CLAUDE]' 'CONFIANÇA' 'FONTES' 'STATUS: BLOQUEADO' 'LIÇÃO:' '#retro' 'PATCH DAS REFERENCES'; do grep -qF -- "$M" "$AGP/skills/parceiro-do-claude/SKILL.md" || { echo "falta $M"; false; } || break; done; t $? "v1.15: plugin Antigravity mantém os marcadores do protocolo"
+! grep -qiE 'drive|canvas' "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity sem instruções exclusivas da web (Drive/Canvas)"
 VJ=$(sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' "$AGP/plugin.json"); VS=$(sed -n 's/^# Parceiro do Claude — Antigravity v\([0-9.]*\) .*/\1/p' "$AGP/skills/parceiro-do-claude/SKILL.md")
 [ "$VJ" = "1.1.0" ] && [ "$VS" = "1.1" ] && grep -q "parceiro-do-claude-antigravity\` | 1.1 |" "$RAIZ/README.md"; t $? "v1.15: plugin Antigravity v1.1 alinhado entre plugin.json, SKILL.md e README ($VJ/$VS)"
 grep -q "só\*\* dentro do worktree \`auto/\*\`" "$AGP/skills/parceiro-do-claude/SKILL.md" && grep -q "\`--mode plan\`\*\*: só leitura" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity só lê no plan e só edita em auto/* com --editar"

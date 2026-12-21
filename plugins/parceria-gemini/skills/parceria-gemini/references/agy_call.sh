@@ -47,7 +47,7 @@ PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sa
 --modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude".
 --editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível) confere depois da chamada os arquivos alterados/novos do worktree e dá exit 68 com a lista se algum ficar fora (nada é revertido).
 Cota esgotada (RESOURCE_EXHAUSTED/quota/429): tenta 1 vez com gemini-4-carbon-high e avisa no stderr (AGY_SEM_FALLBACK=1 desliga).
-Sem --editar, o agy roda com cwd numa pasta vazia do estado ($AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
+Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
 Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 67 segredo ou pasta proibida (preflight), 68 --allow violado, 127 agy ausente.
