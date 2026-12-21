@@ -4,11 +4,13 @@
 # Uso: bash tests/check-zip.sh [ZIP_COMMITADO]
 set -eu
 export PYTHONUTF8=1
+PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null || true)}"
+[ -n "$PY" ] || { echo "erro: python/python3 não encontrado (defina AGY_PYTHON)." >&2; exit 127; }
 AQUI="$(cd "$(dirname "$0")/.." && pwd)"
 ZIP="${1:-$AQUI/claude-ai/parceria-gemini-chat.zip}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 bash "$AQUI/tests/build-zip.sh" "$T/novo.zip" >/dev/null
-python - "$ZIP" "$T/novo.zip" <<'PY'
+"$PY" - "$ZIP" "$T/novo.zip" <<'PY'
 import sys, zipfile
 a, b = zipfile.ZipFile(sys.argv[1]), zipfile.ZipFile(sys.argv[2])
 esperado = ["parceria-gemini/SKILL.md", "parceria-gemini/references/gem-parceiro-do-claude.md"]

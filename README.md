@@ -13,7 +13,7 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 | **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.1 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
-**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`). Os exemplos do SKILL.md usam `K=~/.claude/skills/parceria-gemini/references`; instalado pelo plugin, aponte `K` para a pasta `references/` da skill do plugin (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
+**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`). Os exemplos do SKILL.md resolvem `K` pela pasta da própria skill (`${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` quando existir, ou `<pasta-da-skill>/references`; `~/.claude/skills/parceria-gemini/references` fica só como fallback do `sync.sh`; o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 
 **Estado fora da skill (v1.15).** Lições, uso, projetos, propostas e `config.json` ficam em `AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, em `%USERPROFILE%`, nunca em `%LOCALAPPDATA%`), então atualizar a skill não apaga dados. Quem vem de versão anterior roda uma vez `python <skill>/references/migrar_estado.py --seco` e depois sem `--seco`: copia `references/{uso.jsonl,licoes.md,.estado.json,projetos,propostas}` com backup em `~/.claude/skill-backups`, nunca apaga a origem, é idempotente e leva o Doc ID do SKILL.md antigo para `config.json` (`doc_id`; o ID nunca vai para o repositório).
 
@@ -21,7 +21,7 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
 
-Testes: `bash tests/smoke.sh` (agy falso; partes em `tests/smoke/*.sh`) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata; valida JSON, `usage` e `conversation_id`).
+Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `tests/smoke/*.sh`), `SMOKE_RAPIDO=1 bash tests/smoke.sh` ou `bash tests/smoke.sh --rapido` (modo rápido local, pula partes lentas) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu com `shellcheck` no Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata com `--add-dir`; valida JSON, `usage.total_tokens`, leitura via `--add-dir` e `conversation_id`).
 
 ## O que tem
 
@@ -43,7 +43,8 @@ gemini-web/                                habilidade do Gemini web
 
 ## Testes
 
-- `bash tests/smoke.sh`: suíte smoke completa com `agy` falso (`tests/fake-agy.sh`), isolada em pasta temporária e sem gastar cota.
+- `bash tests/smoke.sh`: suíte smoke completa (padrão no CI) com `agy` falso (`tests/fake-agy.sh`), isolada em pasta temporária e sem gastar cota.
+- `SMOKE_RAPIDO=1 bash tests/smoke.sh` (ou `bash tests/smoke.sh --rapido`): modo rápido local que pula partes lentas (`--editar`/worktree, `sync.sh`, `autoaprimorar.sh`).
 - `bash tests/build-zip.sh`: gera `claude-ai/parceria-gemini-chat.zip` a partir de `claude-ai/SKILL.md` e `gemini-web/parceiro-do-claude.md`.
 
 ## Segurança
