@@ -11,7 +11,7 @@ cleanup() {
 trap cleanup EXIT
 cp -r "$SKILL" "$T/skill"; REF="$T/skill/references"
 ST="$T/estado"; export AGY_STATE_DIR="$ST"  # estado separado do código (v1.15)
-rm -rf "$REF/.tmp" "$ST/projetos" "$ST/uso.jsonl" "$REF/__pycache__"
+rm -rf "$REF/.tmp" "$REF/uso.jsonl" "$REF/projetos" "$REF/propostas" "$REF/.estado.json" "$ST/projetos" "$ST/uso.jsonl" "$REF/__pycache__"
 cp "$AQUI/fake-agy.sh" "$T/fake-agy.sh"; chmod +x "$T/fake-agy.sh"
 export AGY_BIN="$T/fake-agy.sh"
 W="$REF/agy_call.sh"

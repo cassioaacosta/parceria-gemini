@@ -1,18 +1,25 @@
 # Parte da suíte smoke (carregada por tests/smoke.sh com 'source'; usa o ambiente de tests/smoke/lib.sh).
 # sync.sh, CI, regras do SKILL.md, caminhos pessoais e documentação
 # v1.14 item 4: tools/sync.sh (só pastas temporárias)
-SY="$AQUI/../tools/sync.sh"; ALVO="$T/alvo"; BK="$T/bk"; sy() { HOME="$T/h" SYNC_BACKUP_DIR="$BK" bash "$SY" "$@"; }
+SY="$AQUI/../tools/sync.sh"; ALVO="$T/alvo"; BK="$T/bk"; SYST="$T/sy-estado"; sy() { HOME="$T/h" AGY_STATE_DIR="$SYST" SYNC_BACKUP_DIR="$BK" bash "$SY" "$@"; }
 chk "v1.14: bash -n sync.sh" bash -n "$SY"
 mkdir -p "$ALVO/references/projetos" "$ALVO/references/propostas" "$ALVO/references/__pycache__"
 printf 'Doc https://docs.google.com/document/d/1AbC_dEf-123/edit\n# x v0.1\n' > "$ALVO/SKILL.md"
 printf 'uso\n' > "$ALVO/references/uso.jsonl"; printf 'minhas licoes\n' > "$ALVO/references/licoes.md"; printf '{"ultima":"x"}' > "$ALVO/references/.estado.json"
 printf 'p\n' > "$ALVO/references/projetos/p.json"; printf 'q\n' > "$ALVO/references/propostas/q.md"; printf 'c\n' > "$ALVO/references/__pycache__/c.pyc"; printf 'velho\n' > "$ALVO/references/obsoleto.md"
 sy --destino "$ALVO" --seco >"$T/sy1.out" 2>&1; RC=$?
-[ $RC -eq 0 ] && grep -q "arquivos alterados" "$T/sy1.out" && grep -q "seco: nada gravado" "$T/sy1.out" && grep -q "v0.1" "$ALVO/SKILL.md" && [ ! -e "$BK" ]; t $? "v1.14: sync --seco mostra mudanças sem gravar nem criar backup (rc=$RC)"
+[ $RC -eq 0 ] && grep -q "arquivos alterados" "$T/sy1.out" && grep -q "seco: nada gravado" "$T/sy1.out" && grep -q "sync abortará" "$T/sy1.out" && grep -q "v0.1" "$ALVO/SKILL.md" && [ ! -e "$BK" ]; t $? "v1.14: sync --seco mostra mudanças sem gravar nem criar backup (rc=$RC)"
+# v1.15: alvo com Doc ID e config.json sem doc_id -> aborta (exit 1), alvo intacto, sem ecoar o ID, manda migrar
+rm -rf "$SYST"; mkdir -p "$SYST"; printf '{}' > "$SYST/config.json"; ( cd "$ALVO" && find . -type f | sort | xargs md5sum ) > "$T/sy-antes.md5"
+sy --destino "$ALVO" >"$T/sy0.out" 2>&1; RC=$?
+[ $RC -eq 1 ] && ( cd "$ALVO" && find . -type f | sort | xargs md5sum ) | cmp -s - "$T/sy-antes.md5" && ! grep -q "1AbC_dEf-123" "$T/sy0.out" && grep -q "migrar_estado.py" "$T/sy0.out" && [ ! -e "$BK" ]; t $? "v1.15: sync sem doc_id no config.json aborta (exit 1), alvo intacto, sem ecoar o ID (rc=$RC)"
+rm -f "$SYST/config.json"; sy --destino "$ALVO" >"$T/sy0b.out" 2>&1; RC=$?; [ $RC -eq 1 ] && grep -q "v0.1" "$ALVO/SKILL.md"; t $? "v1.15: sync sem config.json também aborta (rc=$RC)"
+# caminho normal: config.json com doc_id falso (nunca um ID real)
+printf '{"doc_id": "FAKE_doc_id_teste"}' > "$SYST/config.json"
 sy --destino "$ALVO" >"$T/sy2.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -q "sincronizado" "$T/sy2.out"; t $? "v1.14: sync grava (rc=$RC)"
 [ "$(cat "$ALVO/references/uso.jsonl")" = uso ] && [ "$(cat "$ALVO/references/licoes.md")" = "minhas licoes" ] && [ -f "$ALVO/references/.estado.json" ] && [ -f "$ALVO/references/projetos/p.json" ] && [ -f "$ALVO/references/propostas/q.md" ] && [ -f "$ALVO/references/__pycache__/c.pyc" ]; t $? "v1.14: sync preserva uso, licoes, estado, projetos, propostas e __pycache__"
-grep -q "migrar_estado.py" "$T/sy2.out" && ! grep -q "1AbC_dEf-123" "$ALVO/SKILL.md" && grep -q "SEU_DOC_ID" "$ALVO/SKILL.md"; t $? "v1.15: sync não injeta o Doc ID no SKILL.md (vive em config.json) e manda migrar"
+! grep -q "1AbC_dEf-123" "$ALVO/SKILL.md" && ! grep -q "1AbC_dEf-123" "$T/sy2.out" && ! grep -q "FAKE_doc_id_teste" "$ALVO/SKILL.md" && grep -q "SEU_DOC_ID" "$ALVO/SKILL.md"; t $? "v1.15: sync não injeta o Doc ID no SKILL.md (vive em config.json) "
 cmp -s "$REF/agy_call.sh" "$ALVO/references/agy_call.sh" || diff -q "$SKILL/references/agy_call.sh" "$ALVO/references/agy_call.sh" >/dev/null; t $? "v1.14: sync copia os arquivos da skill"
 [ ! -e "$ALVO/references/obsoleto.md" ]; t $? "v1.14: sync remove arquivo que saiu da origem"
 [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && [ -f "$BK"/parceria-gemini-*/references/obsoleto.md ] && [ -f "$BK"/parceria-gemini-*/SKILL.md ]; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"

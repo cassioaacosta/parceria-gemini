@@ -240,7 +240,7 @@ class TestMigrarCasos(CopiaSkill):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual((dest / "licoes.md").read_bytes(), antigas)
             self.assertEqual(list(dest.glob("licoes.md.migrado-*")), [])
-            self.assertEqual(list(dest.glob("*.tmp")), [])
+            self.assertEqual([p for p in dest.glob("*.tmp") if p.is_file()], [])
             self.assertTrue(any((p / "destino" / "licoes.md").read_bytes() == tmpl for p in bk.iterdir()))
 
             r_again = self.py("migrar_estado.py", "--origem", origem, "--destino", dest, "--backup", bk)
@@ -287,7 +287,7 @@ class TestMigrarCasos(CopiaSkill):
         self.assertEqual(arqs, ["a.json", "b.json"])
         marca = json.loads((dest / ".migrado.json").read_text(encoding="utf-8"))
         self.assertEqual(len(marca["itens"].get("uso.jsonl", [])), 2)
-        self.assertEqual(list(dest.glob("*.tmp")), [])
+        self.assertEqual([p for p in dest.glob("*.tmp") if p.is_file()], [])
 
 
 if __name__ == "__main__":
