@@ -57,8 +57,8 @@ Use `--projeto <nome>`; ao retomar, leia só `projetos.py contexto <nome>`; ao f
 Estado (uso, lições, projetos, config) fica em `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`), fora da skill; migração: `python "$K/migrar_estado.py" --seco`.
 1. Registre 0–2 lições em `$AGY_STATE_DIR/licoes.md` (`- AAAA-MM-DD | canal | lição | [pendente]`).
 2. O wrapper avisa `autoaprimorar=sim` quando o gatilho dispara (ou `autoaprimorar.sh --check` dá exit 2): rode `autoaprimorar.sh` em background (nível padrao; caro só com `--force` ou `--retro` no #retro).
-4. Fila do Doc: `autoaprimorar.sh --fila` lista as consolidadas; grave-as no Doc pelo navegador interno e rode `--sincronizado`.
 3. Proposta gerada: verifique cada ANTES/DEPOIS, mostre ao usuário e **só aplique com a aprovação dele** (regra 8). Detalhes: `references/autoaprimoramento.md`; empacotar: `references/empacotar.md`.
+4. Fila do Doc: `autoaprimorar.sh --fila` lista as consolidadas; grave-as no Doc pelo navegador interno e rode `--sincronizado`.
 
 ## Regras aprendidas (máx. 12)
 1. Web: Neon Alto primeiro; se recusar, Auto. agy: neon-high/-xhigh (sem `--effort`); se recusar ou faltar cota, `gemini-4-carbon-high`.

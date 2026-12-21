@@ -4,9 +4,9 @@
 #   --destino DIR  skill alvo (padrão: ~/.claude/skills/parceria-gemini)
 #   --seco         mostra o que mudaria, sem gravar nada
 # Preserva no alvo: references/{uso.jsonl,licoes.md,.estado.json,projetos/,propostas/,__pycache__/,.tmp/}.
-# O Doc ID não é mais injetado no SKILL.md (v1.15): vive em $AGY_STATE_DIR/config.json. Se o SKILL.md do alvo tiver um ID, avisa para rodar migrar_estado.py antes.
+# O Doc ID não é mais injetado no SKILL.md (v1.15): vive em $AGY_STATE_DIR/config.json. Se o SKILL.md do alvo tiver um ID sem doc_id lá, aborta antes de sobrescrever.
 # Backup do alvo em ~/.claude/skill-backups/parceria-gemini-<data> (nunca dentro de skills/) antes de sobrescrever.
-# Idempotente: sem diferenças imprime "nada a mudar" e sai 0 sem backup. Saídas: 0 ok, 64 uso, 66 origem/alvo ausente.
+# Idempotente: sem diferenças imprime "nada a mudar" e sai 0 sem backup. Saídas: 0 ok, 1 bloqueio/erro, 64 uso, 66 origem ausente.
 set -u
 LC_COLLATE=C
 AQUI="$(cd -P -- "$(dirname -- "$0")" && pwd -P)"
@@ -43,13 +43,33 @@ dados() { case "$1" in
 S="$(mktemp -d)"; trap 'rm -rf "$S"' EXIT
 mkdir -p "$S/novo"
 [ "$VAZIO" -eq 0 ] || { mkdir -p "$S/vazio"; DEST="$S/vazio"; }
+# verifica se $AGY_STATE_DIR/config.json tem um doc_id válido (sem ecoar o valor)
+_tem_doc_id() {
+  local cfg="$1" py cfg_p
+  [ -f "$cfg" ] || return 1
+  py="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null || true)}"
+  if [ -n "$py" ]; then
+    if command -v cygpath >/dev/null 2>&1; then cfg_p="$(cygpath -m "$cfg")"; else cfg_p="$cfg"; fi
+    "$py" - "$cfg_p" <<'PY' >/dev/null 2>&1
+import json, re, sys
+from pathlib import Path
+try:
+    d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    v = str(d.get("doc_id") or "").strip() if isinstance(d, dict) else ""
+    sys.exit(0 if re.fullmatch(r"[A-Za-z0-9_-]{6,}", v) and v != "SEU_DOC_ID" else 1)
+except Exception:
+    sys.exit(1)
+PY
+    return $?
+  fi
+  grep -Eq '"doc_id"[[:space:]]*:[[:space:]]*"[A-Za-z0-9_-]{6,}"' "$cfg" && ! grep -Eq '"doc_id"[[:space:]]*:[[:space:]]*"SEU_DOC_ID"' "$cfg"
+}
+
+ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"
 # Doc ID do alvo
 ID=""
 if [ -f "$DEST/SKILL.md" ]; then
   ID="$(grep -o 'docs\.google\.com/document/d/[A-Za-z0-9_-]\{6,\}' "$DEST/SKILL.md" 2>/dev/null | head -1 | sed 's|.*/d/||')"
-fi
-if [ -n "$ID" ] && [ "$ID" != "SEU_DOC_ID" ]; then
-  echo "aviso: o SKILL.md do alvo tem um Doc ID; desde a v1.15 ele fica em config.json. Rode antes: python \"$SRC/references/migrar_estado.py\"" >&2
 fi
 # monta a versão nova (sem dados locais; licoes.md só entra se o alvo não tiver)
 ( cd "$SRC" && find . -type f ! -path '*/__pycache__/*' ! -path './references/.tmp/*' ! -path './references/projetos/*' ! -path './references/propostas/*' ! -name uso.jsonl ! -name .estado.json ! -name '*.pyc' | sed 's|^\./||' | LC_ALL=C sort ) > "$S/lista"
@@ -80,9 +100,23 @@ while IFS= read -r rel; do
   n=$(wc -l < "$DEST/$rel" | tr -d ' \r'); ALT=$((ALT+1)); REM=$((REM+n)); echo " $rel | -$n (removido)" >> "$S/resumo"
 done < "$S/apagar"
 if [ "$ALT" -eq 0 ]; then echo "nada a mudar"; exit 0; fi
+DOC_BLOQ=0
+if [ -n "$ID" ] && [ "$ID" != "SEU_DOC_ID" ] && grep -qxF -- "SKILL.md" "$S/trocar" && ! _tem_doc_id "$ST/config.json"; then
+  DOC_BLOQ=1
+fi
+if [ "$DOC_BLOQ" -eq 1 ] && [ "$SECO" -eq 0 ]; then
+  echo "erro: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; abortado antes de sobrescrever (nada foi alterado). Rode antes: python \"$SRC/references/migrar_estado.py\" --origem \"$DEST/references\"" >&2
+  exit 1
+fi
 cat "$S/resumo"
 echo " $ALT arquivos alterados, $INS inserções(+), $REM remoções(-)"
-if [ "$SECO" -eq 1 ]; then echo "seco: nada gravado"; exit 0; fi
+if [ "$SECO" -eq 1 ]; then
+  if [ "$DOC_BLOQ" -eq 1 ]; then
+    echo "aviso: o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id; sem --seco o sync abortará. Rode antes: python \"$SRC/references/migrar_estado.py\" --origem \"$DEST/references\"" >&2
+  fi
+  echo "seco: nada gravado"
+  exit 0
+fi
 mkdir -p -- "$BKROOT" || { echo "erro: não consegui criar a pasta de backup: $BKROOT" >&2; exit 64; }
 BK="$BKROOT/parceria-gemini-$(date +%Y%m%d-%H%M%S)"
 [ ! -e "$BK" ] || BK="$BK-$$"
