@@ -13,7 +13,7 @@ Pedido: por padrão (staging) copia SKILL.md e a habilidade para propostas/revis
 com --embutir cola os dois arquivos no pedido (cópia compactada sem perda: LF, sem espaços finais nem linhas vazias repetidas).
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
 """
-import datetime, json, re, shutil, sys
+import datetime, json, os, re, shutil, sys
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -76,7 +76,38 @@ def usos_desde(marco):
 
 
 def estado():
-    return json.loads(ESTADO.read_text(encoding="utf-8")) if ESTADO.exists() else {"ultima": ""}
+    """Lê .estado.json; se estiver corrompido, renomeia para .estado.corrompido-TS.json, avisa e segue com o padrão."""
+    if not ESTADO.exists():
+        return {"ultima": ""}
+    try:
+        d = json.loads(ESTADO.read_text(encoding="utf-8"))
+        if not isinstance(d, dict) or not isinstance(d.get("ultima", ""), str):
+            raise ValueError("não é objeto JSON válido")
+        d.setdefault("ultima", "")
+        return d
+    except Exception as e:
+        ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        dest = ESTADO.with_name(f".estado.corrompido-{ts}.json")
+        try:
+            os.replace(ESTADO, dest)
+        except OSError:
+            pass
+        print(f"AVISO: .estado.json corrompido ({e}); renomeado para {dest.name}; seguindo com o padrão.", file=sys.stderr)
+        return {"ultima": ""}
+
+
+def novo_pedido(pasta):
+    """Cria pedido-AAAAMMDD-HHMMSS.md com O_EXCL; se já existir (2 no mesmo segundo), usa sufixo -2, -3..."""
+    base = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    for i in range(1, 1000):
+        stamp = base if i == 1 else f"{base}-{i}"
+        pf = pasta / f"pedido-{stamp}.md"
+        try:
+            os.close(os.open(pf, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            return stamp, pf
+        except FileExistsError:
+            continue
+    raise RuntimeError("não consegui criar um nome único de pedido")
 
 
 def _inteiro(v):
@@ -275,9 +306,8 @@ PRONTO QUANDO: cada ANTES existir literalmente no texto atual e cada mudança ci
 {resumo(usos)}
 
 {arquivos}"""
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M")
-    pf = pasta / f"pedido-{stamp}.md"
-    pf.write_text(prompt, encoding="utf-8")
+    stamp, pf = novo_pedido(pasta)
+    projetos.escrever_atomico(pf, prompt)
     est_novo = dict(est)
     est_novo["incluidas"] = pend
     est_novo["pedido_em"] = datetime.datetime.now().isoformat(timespec="seconds")
