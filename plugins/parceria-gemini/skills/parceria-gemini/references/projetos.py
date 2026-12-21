@@ -4,7 +4,7 @@
   python projetos.py registrar NOME NOVO [SESSAO_CLAUDE]   -> chamado pelo agy_call.sh: lê a última linha de uso.jsonl e atualiza projetos/NOME.json
   python projetos.py feedback NOME "texto"  -> registra feedback do usuário/Claude no projeto e como lição pendente
   python projetos.py contexto NOME          -> cápsula compacta (estado + resumo + 5 últimos feedbacks, ~400 tokens): leia isto, não o .md inteiro
-  python projetos.py resumir NOME "texto"   -> substitui o resumo do projeto (máx. 1200 caracteres; o Claude reescreve ao fim de cada uso)
+  python projetos.py resumir NOME "texto"|- -> substitui o resumo do projeto (máx. 1200 caracteres; "-" lê do stdin)
   python projetos.py rotacionada NOME      -> imprime 1 se a thread do projeto chegou ao limite de trocas e será rotacionada (senão, vazio)
   python projetos.py inicio NOME [--linhas] -> uma chamada só p/ o agy_call.sh: JSON {"conv","rotacionada","capsula"} (--linhas: linha 1 conv, linha 2 1/vazio, resto cápsula)
   python projetos.py listar                 -> resumo de todos os projetos
@@ -108,12 +108,27 @@ def anotar(n, linha):
 MAXRES = 1200
 
 
+def _chave_fb(linha):
+    m = re.match(r"^- (?:\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})\s*\|\s*(.*)$", linha)
+    return (m.group(1) if m else linha).strip().lower()
+
+
 def capsula(n):
     d = carregar(n)
     r = DIR / f"{slug(n)}.resumo.md"
     m = DIR / f"{slug(n)}.md"
-    fb = [_neut_fim(l) for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
-          if l.startswith("- ") and "| sessão Claude Code " not in l][-5:]
+    todos_fb = [_neut_fim(l) for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
+                if l.startswith("- ") and "| sessão Claude Code " not in l]
+    vistos, fb = set(), []
+    for l in reversed(todos_fb):
+        ch = _chave_fb(l)
+        if ch in vistos:
+            continue
+        vistos.add(ch)
+        fb.append(l)
+        if len(fb) == 5:
+            break
+    fb.reverse()
     resumo = _neut_fim(r.read_text(encoding="utf-8", errors="replace").strip()) if r.exists() else ""
     if not resumo and not fb:
         return ""  # nada a injetar: cápsula vazia não é enviada ao agy
@@ -193,7 +208,8 @@ def main(a):
         else:
             print(json.dumps({"conv": conv, "rotacionada": rot, "capsula": cap}, ensure_ascii=False))
     elif cmd == "resumir":
-        txt = " ".join(a[2:]).strip().replace("===", "-")
+        bruto = sys.stdin.read() if a[2:] == ["-"] else " ".join(a[2:])
+        txt = bruto.strip().replace("===", "-")
         if len(txt) > MAXRES:
             print(f"resumo com {len(txt)} caracteres; corte para {MAXRES}.", file=sys.stderr); return 1
         DIR.mkdir(exist_ok=True)
