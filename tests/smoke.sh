@@ -164,7 +164,7 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "-evil"
 json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
 PY
-nova; U0=$(usos); run --projeto p-edit; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && [ "$(usos)" = "$U0" ]; t $? "conversation_id do projeto inválido: 64, sem agy e sem uso (rc=$RC)"
+nova; run --projeto p-edit; [ $RC -eq 0 ] && ! grep -q -- "-evil" "$T/args.log" && ! grep -qx "ARG:-r" "$T/args.log"; t $? "conversation_id do projeto inválido é descartado: thread nova, nunca chega ao agy (rc=$RC)"
 printf -- '-opcao-falsa\nresto\n' > "$T/pedido-dash.md"
 nova; FAKE_LOG="$T/args.log" bash "$W" "$T/pedido-dash.md" "$T/resp.md" >"$T/out.txt" 2>"$T/err.txt"; RC=$?
 [ $RC -eq 0 ]; t $? "pedido com 1ª linha '-' sai 0 (rc=$RC)"
@@ -253,7 +253,7 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "-evil"
 json.dump(d, open(sys.argv[1], "w", encoding="utf-8"))
 PY
-run --projeto p-edit; [ $RC -eq 64 ] && ! grep -q "retomando" "$T/err.txt"; t $? "conversation_id inválido do projeto não imprime 'retomando' (rc=$RC)"
+nova; run --projeto p-edit; ! grep -q "retomando" "$T/err.txt" && ! grep -q -- "-evil" "$T/args.log"; t $? "conversation_id inválido do projeto não imprime 'retomando' nem chega ao agy (rc=$RC)"
 python - "$REF/projetos/p-edit.json" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8")); d["conversation_id"] = "fake-1"
