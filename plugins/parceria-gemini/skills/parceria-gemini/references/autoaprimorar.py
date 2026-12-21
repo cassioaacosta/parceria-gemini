@@ -4,7 +4,7 @@
   python autoaprimorar.py                 -> checa o gatilho; se disparar, gera pedido para o Gemini (agy)
   python autoaprimorar.py --force         -> gera o pedido mesmo abaixo do gatilho
   python autoaprimorar.py --embutir       -> (com ou sem --force) embute SKILL.md e a habilidade no pedido em vez do staging (fallback)
-  python autoaprimorar.py --status        -> só mostra lições pendentes e estatísticas de uso
+  python autoaprimorar.py --status [--curto] -> mostra lições pendentes e estatísticas (--curto: 1 linha por nivel/modo)
   python autoaprimorar.py --marcar v1.9   -> marca como [aplicada v1.9] só as lições incluídas no último pedido e zera o contador
   python autoaprimorar.py --descartar v1.9 -> marca como [descartada v1.9] só as lições incluídas no último pedido e zera o contador
 
@@ -138,8 +138,34 @@ def resumo(usos):
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")
 
 
+USO_CLI = "uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y] [--embutir]"
+
+
 def main():
     args = sys.argv[1:]
+    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto"}
+    flags_valor = {"--marcar", "--descartar"}
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in flags_simples:
+            i += 1
+        elif a in flags_valor:
+            if i + 1 >= len(args) or args[i + 1].startswith("-"):
+                print(f"erro: informe a versão após {a} (ex.: {a} v1.9).", file=sys.stderr)
+                print(USO_CLI, file=sys.stderr)
+                return 64
+            i += 2
+        else:
+            print(f"opção desconhecida: {a}", file=sys.stderr)
+            print(USO_CLI, file=sys.stderr)
+            return 64
+
+    if "--status" in args and "--curto" in args:
+        for g in resumo_grupos():
+            print(g.strip())
+        return 0
+
     est = estado()
     pend = pendentes()
     usos = usos_desde(est["ultima"])

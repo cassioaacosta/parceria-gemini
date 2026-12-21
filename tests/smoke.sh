@@ -497,5 +497,64 @@ assert v_pj == v_skill == v_chat == v_rd_cc == v_rd_chat, (v_pj, v_skill, v_chat
 PY
 t $? "versões alinhadas entre plugin.json, SKILL.md, claude-ai/SKILL.md e README.md"
 
+# A4: projetos.py (deduplicação de feedbacks na cápsula mantendo 5 últimos distintos; resumir NOME - via stdin)
+cat > "$REF/projetos/p-dedup.md" <<'EOF'
+# Projeto p-dedup
+
+- 2026-12-14 | feedback | item 0
+- 2026-12-15 | feedback | item 1
+- 2026-12-16 | feedback | item 2
+- 2026-12-17 | feedback | item 3
+- 2026-12-18 | feedback | item 4
+- 2026-12-19 | feedback | item 5
+- 2026-12-20 | feedback | item 4
+- 2026-12-21 | feedback | item 5
+EOF
+python "$REF/projetos.py" contexto p-dedup > "$T/pdedup.out" 2>/dev/null
+python - "$T/pdedup.out" <<'PY'
+import sys
+linhas = [l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.startswith("- ")]
+assert len(linhas) == 5, linhas
+assert linhas == [
+    "- 2026-12-15 | feedback | item 1",
+    "- 2026-12-16 | feedback | item 2",
+    "- 2026-12-17 | feedback | item 3",
+    "- 2026-12-20 | feedback | item 4",
+    "- 2026-12-21 | feedback | item 5",
+], linhas
+PY
+t $? "cápsula deduplica feedbacks repetidos após a data e mantém os 5 últimos distintos"
+
+printf 'Resumo via stdin\nSegunda linha === fim\n' | python "$REF/projetos.py" resumir p-stdin - >/dev/null 2>&1; RC=$?
+[ $RC -eq 0 ]; t $? "projetos.py resumir NOME - lê do stdin e sai 0 (rc=$RC)"
+grep -q "Resumo via stdin" "$REF/projetos/p-stdin.resumo.md" && grep -q "Segunda linha - fim" "$REF/projetos/p-stdin.resumo.md"; t $? "resumir via stdin grava conteúdo sanitizado"
+python -c "print('a'*1201)" | python "$REF/projetos.py" resumir p-stdin - >/dev/null 2>&1; RC=$?
+[ $RC -eq 1 ]; t $? "projetos.py resumir NOME - rejeita >1200 chars com exit 1 (rc=$RC)"
+
+# A5: autoaprimorar.py e autoaprimorar.sh (flag desconhecida -> 64 + uso; --status --curto; --check mantém 0/2)
+python "$REF/autoaprimorar.py" --flag-desconhecida >/dev/null 2>"$T/a5.err"; RC=$?
+[ $RC -eq 64 ] && grep -q "uso:" "$T/a5.err"; t $? "autoaprimorar.py flag desconhecida sai 64 com uso (rc=$RC)"
+bash "$REF/autoaprimorar.sh" --flag-desconhecida >/dev/null 2>"$T/a5sh.err"; RC=$?
+[ $RC -eq 64 ] && grep -q "uso:" "$T/a5sh.err"; t $? "autoaprimorar.sh flag desconhecida sai 64 com uso (rc=$RC)"
+
+printf '%s\n' '{"nivel":"barato","modo":"plan","usage":{"total_tokens":10}}' '{"nivel":"barato","modo":"plan","tokens":5}' '{"nivel":"padrao","modo":"accept-edits","usage":{"total_tokens":20}}' > "$REF/uso.jsonl"
+bash "$REF/autoaprimorar.sh" --status --curto >"$T/a5curto.out" 2>"$T/a5curto.err"; RC=$?
+[ $RC -eq 0 ]; t $? "autoaprimorar.sh --status --curto sai 0 (rc=$RC)"
+python - "$T/a5curto.out" <<'PY'
+import sys
+linhas = [l for l in open(sys.argv[1], encoding="utf-8").read().splitlines() if l.strip()]
+assert linhas == [
+    "nivel=barato modo=plan: 2 usos, 15 tokens",
+    "nivel=padrao modo=accept-edits: 1 usos, 20 tokens",
+], linhas
+PY
+t $? "--status --curto imprime exatamente 1 linha por nivel/modo"
+
+rm -f "$REF/uso.jsonl" "$REF/.estado.json"
+printf '# Lições\n\n## Lições\n' > "$REF/licoes.md"
+bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 0 ]; t $? "A5: --check abaixo do gatilho mantém exit 0 (rc=$RC)"
+for i in 1 2 3 4 5; do printf -- '- 2026-12-21 | canal | licao %d | [pendente]\n' "$i" >> "$REF/licoes.md"; done
+bash "$REF/autoaprimorar.sh" --check >/dev/null 2>&1; RC=$?; [ $RC -eq 2 ]; t $? "A5: --check atingido mantém exit 2 (rc=$RC)"
+
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

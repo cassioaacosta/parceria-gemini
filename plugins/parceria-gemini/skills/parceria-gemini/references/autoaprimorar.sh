@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fecha o ciclo de cada uso: checa o gatilho (--check, rápido) e, se disparar, pede ao Gemini (agy, neon-xhigh) a proposta da próxima versão.
-# Uso: bash autoaprimorar.sh [--check|--force|--status|--marcar vX.Y|--descartar vX.Y] [--embutir]
+# Uso: bash autoaprimorar.sh [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y] [--embutir]
 # Padrão: staging (cópias de SKILL.md e da habilidade em propostas/revisao-atual/, lidas pelo Gemini via --add-dir).
 # Fallback sem perda: se o headless negar a leitura ou a resposta vier vazia, refaz o pedido embutido (--embutir), se couber no teto.
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
@@ -8,7 +8,7 @@ REF="$(cd "$(dirname "$0")" && pwd)"
 to_u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 SAIDA_PY="$(python "$REF/autoaprimorar.py" "$@")"; RC=$?
-echo "$SAIDA_PY"
+[ -n "$SAIDA_PY" ] && printf '%s\n' "$SAIDA_PY"
 for arg in "$@"; do
   [ "$arg" = "--check" ] && exit $RC
 done
