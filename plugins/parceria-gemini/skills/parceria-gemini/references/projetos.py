@@ -66,9 +66,9 @@ def capsula(n):
     d = carregar(n)
     r = DIR / f"{slug(n)}.resumo.md"
     m = DIR / f"{slug(n)}.md"
-    fb = [l for l in (m.read_text(encoding="utf-8").splitlines() if m.exists() else [])
+    fb = [l for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
           if l.startswith("- ") and "| sessão Claude Code " not in l][-5:]
-    resumo = r.read_text(encoding="utf-8").strip() if r.exists() else ""
+    resumo = r.read_text(encoding="utf-8", errors="replace").strip() if r.exists() else ""
     if not resumo and not fb:
         return ""  # nada a injetar: cápsula vazia não é enviada ao agy
     return "\n".join([f"[PROJETO {d['nome']}] usos {d['usos']}, troca {d['trocas']}/{LIMITE}, thread agy {d['conversation_id'] or '-'}",
@@ -122,7 +122,7 @@ def main(a):
         print(capsula(a[1]))
     elif a[0] == "inicio":
         d = carregar(a[1])
-        conv = d["conversation_id"] or "" if d["trocas"] < LIMITE else ""
+        conv = (d["conversation_id"] or "").strip() if d["trocas"] < LIMITE else ""
         rot = bool(d["conversation_id"] and d["trocas"] >= LIMITE)
         cap = capsula(a[1])
         if "--linhas" in a[2:]:

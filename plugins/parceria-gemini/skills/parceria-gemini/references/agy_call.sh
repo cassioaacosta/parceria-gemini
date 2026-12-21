@@ -103,6 +103,7 @@ ROTACIONADA=0; CAPSULA=""
 if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
   INICIO="$(python "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
+  case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
   I_CONV="${INICIO%%$'\n'*}"; INICIO="${INICIO#*$'\n'}"
   I_ROT="${INICIO%%$'\n'*}"; CAPSULA="${INICIO#*$'\n'}"
   CAPSULA="${CAPSULA%$'\n'}"
