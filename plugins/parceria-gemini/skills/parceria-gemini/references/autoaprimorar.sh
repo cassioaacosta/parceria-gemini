@@ -39,7 +39,7 @@ ADD=(); [ -n "$DIR" ] && ADD=(--add-dir "$(to_m "$DIR")")
 chamar "$PEDIDO" "$SAIDA" "${ADD[@]}"; RC=$?
 if [ $RC -eq 0 ] && [ -s "$(to_u "$SAIDA")" ]; then echo "PROPOSTA: $SAIDA"; exit 2; fi
 if [ $RC -eq 130 ] || [ $RC -eq 143 ]; then exit $RC; fi
-if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $RC -ne 65 ] \
+if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $RC -ne 65 ] && [ $RC -ne 67 ] \
    && ! grep -qiE "problema=.*(tempo esgotado|timeout)" "$LOG" \
    && { grep -q "headless negou" "$LOG" || [ ! -s "$(to_u "$SAIDA")" ]; }; then
   echo "Staging falhou (permissão headless ou resposta vazia); refazendo com os arquivos embutidos." >&2

@@ -80,7 +80,7 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
   {
     {
       _D="$REF/.tmp/congelado-$$"; mkdir -p "$_D"
-      cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/preflight.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
+      cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/preflight.py" "$REF/autoaprimorar.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
       _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
       env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
   }
@@ -264,7 +264,8 @@ PF=(); for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
 case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOCALAPPDATA/agy}";; esac
 [ -n "$AGYD" ] && PF+=(--agy-dir "$(to_m "$AGYD")")
 [ -n "${HOME:-}" ] && PF+=(--home "$(to_m "$HOME")")
-[ "$PERMITIR_SET" -eq 1 ] && PF+=(--permitir "$PERMITIR" --log "$AGY_STATE_DIR/seguranca.jsonl")
+[ "$PERMITIR_SET" -eq 1 ] && PF+=(--permitir "$PERMITIR")
+[ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
 PFOUT="$("$PY" "$SD/preflight.py" "$TMP/$ID.prompt" "${PF[@]}" -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
 [ "$PFRC" -eq 67 ] && exit 67
 [ "$PFRC" -eq 0 ] || { echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64; }

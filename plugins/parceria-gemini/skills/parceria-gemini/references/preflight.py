@@ -15,7 +15,7 @@ for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
 
-_B = r"(?<![A-Za-z0-9_/+=-])"
+_B = r"(?<![A-Za-z0-9_])"  # "=", "/", "@" e "?" na frente não escondem a chave (VAR=chave, ?key=, https://token@host)
 PADROES = [
     ("chave privada", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED |PGP )?PRIVATE KEY(?: BLOCK)?-----")),
     ("chave AWS", re.compile(_B + r"(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Za-z])")),
@@ -27,7 +27,11 @@ PADROES = [
     ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_live_[0-9A-Za-z]{20,}")),
     ("JWT", re.compile(_B + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
     ("atribuição de segredo (estilo .env)", re.compile(
-        r"(?im)^[ \t]*(?:export[ \t]+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_TOKEN|AUTH_TOKEN)[A-Z0-9_]*[ \t]*=[ \t]*['\"]?[^\s'\"$<{]{8,}")),
+        # nomes em MAIÚSCULAS (estilo .env); valor sem aspas que é expressão de código (os.environ, self., ...) não conta
+        r"(?m)^[ \t]*(?:export[ \t]+)?(?![A-Z0-9_]*(?:_HASH|_FILE|_PATH|_HEADER|_NAME)\b)[A-Z0-9_]*"
+        r"(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_TOKEN|AUTH_TOKEN)[A-Z0-9_]*[ \t]*=[ \t]*"
+        r"(?:['\"][^\s'\"$<{]{8,}|(?!(?:os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.)"
+        r")(?=(?P<v>[^\s'\"$<{(]{8,}))(?P=v)(?![(\w.\[]))")),  # valor inteiro (sem recuo) não seguido de ( . [
 ]
 EXC_NOME = (".example", ".sample", ".template")
 PULAR = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache"}
@@ -74,16 +78,21 @@ def pasta_proibida(d, home, agy_dir):
 
 
 def varrer_nomes(d):
-    achados, n = [], 0
+    """(arquivos sensíveis por nome, subpastas de credenciais). As subpastas bloqueiam sempre, sem --permitir-segredo."""
+    achados, cred, n = [], [], 0
     for raiz, dirs, arqs in os.walk(d):
         dirs[:] = [x for x in dirs if x not in PULAR]
+        for x in dirs:
+            if x.lower() in CREDENCIAIS:
+                cred.append(os.path.relpath(os.path.join(raiz, x), d))
+        dirs[:] = [x for x in dirs if x.lower() not in CREDENCIAIS]
         for a in arqs:
             n += 1
             if nome_sensivel(a):
                 achados.append(os.path.relpath(os.path.join(raiz, a), d))
             if n >= MAX_ENTRADAS:
-                return achados
-    return achados
+                return achados, cred
+    return achados, cred
 
 
 def tamanho(s, args):
@@ -94,12 +103,8 @@ def tamanho(s, args):
 
 
 def main(argv):
-    if "--" in argv:
-        i = argv.index("--")
-        argv, agy_args = argv[:i], argv[i + 1:]
-    else:
-        agy_args = []
-    if not argv:
+    agy_args = []
+    if not argv or argv[0] == "--":
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 64
     prompt, dirs, home, agy_dir, permitir, log = argv[0], [], "", "", None, ""
@@ -119,6 +124,9 @@ def main(argv):
             else:
                 log = v
             i += 2
+        elif a == "--":  # tratado aqui: um motivo "--" em --permitir não corta as opções
+            agy_args = argv[i + 1:]
+            break
         else:
             print(f"preflight: opção inválida: {a}", file=sys.stderr)
             return 64
@@ -126,10 +134,13 @@ def main(argv):
         print("erro: --permitir-segredo exige um motivo", file=sys.stderr)
         return 64
     try:
-        s = open(prompt, encoding="utf-8", errors="replace", newline="").read()
+        with open(prompt, encoding="utf-8", errors="replace", newline="") as h:
+            s = h.read()
     except OSError as e:
         print(f"erro: preflight não leu o pedido: {e}", file=sys.stderr)
         return 64
+    if dirs and not home:
+        home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(Path.home())
     for d in dirs:
         motivo = pasta_proibida(d, home, agy_dir)
         if motivo:
@@ -138,7 +149,12 @@ def main(argv):
     achados = [nome for nome, rx in PADROES if rx.search(s)]
     arquivos = []
     for d in dirs:
-        arquivos += [f"{d}: {x}" for x in varrer_nomes(d)]
+        nomes, cred = varrer_nomes(d)
+        if cred:
+            print(f"erro: --add-dir/--editar bloqueado (pasta de credenciais dentro de {d}: {cred[0]}). "
+                  "Sem exceção por --permitir-segredo; use a pasta mínima do trabalho.", file=sys.stderr)
+            return 67
+        arquivos += [f"{d}: {x}" for x in nomes]
     if achados or arquivos:
         tipos = sorted(set(achados)) + (["arquivo sensível por nome"] if arquivos else [])
         if permitir is None:

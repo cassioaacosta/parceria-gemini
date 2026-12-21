@@ -9,6 +9,7 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 W="$AQUI/../plugins/parceria-gemini/skills/parceria-gemini/references/agy_call.sh"
 LIVE=0; [ "${1:-}" = "--live" ] && LIVE=1
+PY=python; command -v python >/dev/null 2>&1 || PY=python3
 AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-/nada}/agy/bin/agy.exe"
 [ -x "$AGY" ] || { echo "agy não encontrado (PATH ou %LOCALAPPDATA%\\agy\\bin); nada testado." >&2; exit 127; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
@@ -26,7 +27,7 @@ grep -q "modelo=gemini-4-neon-low" "$T/seco.txt" && grep -q "modo=plan" "$T/seco
 if [ "$LIVE" -eq 1 ]; then
   bash "$W" "$T/p.md" "$T/r.md" --nivel barato > "$T/live.txt" 2>&1; t $? "chamada barata real sai 0"
   grep -q "\[GEMINI→CLAUDE\]" "$T/r.md"; t $? "resposta tem o cabeçalho [GEMINI→CLAUDE]"
-  tail -n 1 "$AGY_STATE_DIR/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d['status']=='SUCCESS', d;assert d.get('conversation_id'), d;assert isinstance(d.get('usage'), dict) and d['usage'], d"; t $? "uso.jsonl: JSON com status SUCCESS, conversation_id e usage"
+  tail -n 1 "$AGY_STATE_DIR/uso.jsonl" | "$PY" -c "import sys,json;d=json.loads(sys.stdin.read());assert d['status']=='SUCCESS', d;assert d.get('conversation_id'), d;assert isinstance(d.get('usage'), dict) and d['usage'], d"; t $? "uso.jsonl: JSON com status SUCCESS, conversation_id e usage"
 fi
 echo "OK $OK/$N"
 [ "$OK" -eq "$N" ]

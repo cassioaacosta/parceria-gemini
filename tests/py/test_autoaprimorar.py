@@ -68,3 +68,11 @@ class Staging(CopiaSkill):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestImportSemEfeito(CopiaSkill):
+    def test_import_e_check_nao_criam_licoes(self):
+        r = self.py("autoaprimorar.py", "--status")
+        self.assertFalse((self.st / "licoes.md").exists(), r.stderr)
+        r = self.py("autoaprimorar.py", "--check")
+        self.assertFalse((self.st / "licoes.md").exists(), r.stderr)

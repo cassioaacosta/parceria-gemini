@@ -198,9 +198,19 @@ def carregar(n):
     if not f.exists():
         return _padrao(n)
     try:
-        d = json.loads(f.read_text(encoding="utf-8"))
+        for _i in range(20):  # Windows: leitura concorrente com os.replace dá PermissionError passageiro
+            try:
+                txt = f.read_text(encoding="utf-8")
+                break
+            except PermissionError:
+                if _i == 19:
+                    raise
+                time.sleep(0.05 * (_i + 1))
+        d = json.loads(txt)
         if not isinstance(d, dict):
             raise ValueError("não é objeto JSON")
+    except PermissionError:
+        raise  # arquivo travado não é arquivo corrompido: nunca renomeia
     except Exception as e:
         ts = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         dest = DIR / f"{slug(n)}.corrompido-{ts}.json"

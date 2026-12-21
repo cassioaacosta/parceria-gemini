@@ -137,7 +137,6 @@ def main():
     print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
     if projetos.slug(projeto or "x") != "autoaprimoramento":
         try:  # o fechamento passa a vir do próprio wrapper: o Claude não precisa rodar --check à mão
-            sys.path.insert(0, str(Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)))
             import autoaprimorar
             if autoaprimorar.gatilho_atingido():
                 print("autoaprimorar=sim (rode autoaprimorar.sh em background)")

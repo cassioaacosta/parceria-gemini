@@ -31,7 +31,7 @@ STAGING = [("SKILL.md", SKILL), ("INSTRUÇÕES DA HABILIDADE DO GEMINI", GEM),
            ("references/agy-detalhes.md", REF / "agy-detalhes.md"), ("references/web-ritual.md", REF / "web-ritual.md"),
            ("references/autoaprimoramento.md", REF / "autoaprimoramento.md"), ("references/empacotar.md", REF / "empacotar.md")]
 ST = projetos.dir_estado()  # estado (AGY_STATE_DIR): lições, uso, propostas; o código fica em REF
-LICOES = projetos.licoes_path()
+LICOES = ST / "licoes.md"  # não cria no import: comandos de leitura não podem gerar o modelo vazio antes da migração
 USO = ST / "uso.jsonl"
 ESTADO = ST / ".estado.json"
 DATA = re.compile(r"^- (\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}) \|")
