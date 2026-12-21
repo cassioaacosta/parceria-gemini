@@ -23,5 +23,21 @@ class Estado(CopiaSkill):
         self.assertEqual(len(list((self.ref / "propostas").glob("pedido-*.md"))), 2)
 
 
+class GatilhoTimeout(CopiaSkill):
+    def _licoes(self, problema):
+        linhas = [f"- 2026-12-0{i} | agy [auto] | {problema} | [pendente]" for i in range(1, 4)]
+        (self.ref / "licoes.md").write_text("# Lições\n\n" + "\n".join(linhas) + "\n", encoding="utf-8")
+
+    def test_tres_timeouts_nao_disparam(self):
+        self._licoes("tempo esgotado (90s) com gemini-4-neon-low: aumentar --timeout ou dividir a tarefa.")
+        r = self.py("autoaprimorar.py", "--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_tres_erros_de_outro_tipo_disparam(self):
+        self._licoes("falha (status=ERRO, exit=1): x")
+        r = self.py("autoaprimorar.py", "--check")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

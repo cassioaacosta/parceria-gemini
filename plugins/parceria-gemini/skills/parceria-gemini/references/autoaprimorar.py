@@ -8,7 +8,7 @@
   python autoaprimorar.py --marcar v1.9   -> marca como [aplicada v1.9] só as lições incluídas no último pedido e zera o contador
   python autoaprimorar.py --descartar v1.9 -> marca como [descartada v1.9] só as lições incluídas no último pedido e zera o contador
 
-Gatilho: 5+ lições pendentes OU 10+ usos do agy desde a última consolidação OU 3+ problemas [auto] (usos e problemas [auto] de teste-*, sondagem e autoaprimoramento não contam nos respectivos gatilhos).
+Gatilho: 5+ lições pendentes OU 10+ usos do agy desde a última consolidação OU 3+ problemas [auto] (timeouts "tempo esgotado" ficam registrados mas não contam; usos e problemas [auto] de teste-*, sondagem e autoaprimoramento não contam nos respectivos gatilhos).
 Pedido: por padrão (staging) copia SKILL.md e a habilidade para propostas/revisao-atual/ e manda o Gemini lê-las com --add-dir (DIR:);
 com --embutir cola os dois arquivos no pedido (cópia compactada sem perda: LF, sem espaços finais nem linhas vazias repetidas).
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
@@ -263,7 +263,8 @@ def main():
             print("  " + p)
         return 0
 
-    gatilho = len(pend) >= 5 or len(usos) >= 10 or len(auto) >= 3
+    auto_gatilho = [p for p in auto if "tempo esgotado" not in p.lower()]  # timeout é custo/rede, não defeito da skill
+    gatilho = len(pend) >= 5 or len(usos) >= 10 or len(auto_gatilho) >= 3
     if not gatilho and "--force" not in args:
         print("Abaixo do gatilho (5 lições, 10 usos ou 3 problemas automáticos). Nada a fazer.")
         return 0
