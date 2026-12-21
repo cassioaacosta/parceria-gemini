@@ -1,7 +1,7 @@
 """Pós-processa uma chamada do agy feita por agy_call.sh: extrai a resposta, registra o uso e detecta problemas.
 
 Args: JSON ERR SAIDA MODELO TIMEOUT PROJETO SEGUNDOS EXIT CHARS_PEDIDO [NOVO] [SESSAO_CLAUDE]
-Grava: SAIDA (texto da resposta), references/uso.jsonl (1 linha por uso) e, se houver problema, uma lição [auto] em licoes.md.
+Grava: SAIDA (texto da resposta), $AGY_STATE_DIR/uso.jsonl (1 linha por uso) e, se houver problema, uma lição [auto] em licoes.md.
 Exit 0 se a resposta veio com sucesso, 3 em recusa, 1 caso contrário.
 """
 import datetime, json, os, re, sys
@@ -12,7 +12,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pathlib import Path
 import projetos
 
-REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
+REF = projetos.dir_estado()  # estado (AGY_STATE_DIR), separado do código
 RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
 VAZIO_LICAO = {"", "-", "—", "nenhuma", "nenhum", "omitida", "omitido", "n/a", "na", "sem lição"}
 
@@ -123,13 +123,13 @@ def main():
         if problema:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
-            _append_linha(REF / "licoes.md", f"- {hoje} | {marca} | {problema} | [pendente]")
+            _append_linha(projetos.licoes_path(), f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg)
         licao = extrair_licao(resposta)
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
-            _append_linha(REF / "licoes.md", f"- {hoje} | gemini (agy) | {licao} | [pendente]")
+            _append_linha(projetos.licoes_path(), f"- {hoje} | gemini (agy) | {licao} | [pendente]")
             if projeto:
                 projetos.anotar(projeto, f"- {hoje} | lição do Gemini | {licao}")
     except Exception as e:

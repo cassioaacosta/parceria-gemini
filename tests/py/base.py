@@ -12,7 +12,9 @@ class CopiaSkill(unittest.TestCase):
         self.skill = Path(self._tmp) / "skill"
         shutil.copytree(SKILL, self.skill, ignore=shutil.ignore_patterns(".tmp", "projetos", "uso.jsonl", "__pycache__", "propostas", ".estado*.json"))
         self.ref = self.skill / "references"
-        self.env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+        self.st = Path(self._tmp) / "estado"  # AGY_STATE_DIR: estado separado do código (v1.15)
+        self.st.mkdir()
+        self.env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8", AGY_STATE_DIR=str(self.st))
         self.env.pop("AGY_REF_ORIG", None)
 
     def tearDown(self):

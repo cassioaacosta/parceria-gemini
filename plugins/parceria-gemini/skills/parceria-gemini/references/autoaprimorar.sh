@@ -19,7 +19,7 @@ chamar() {  # chamar PEDIDO SAIDA [--add-dir DIR]; grava a saída do wrapper em 
     --projeto autoaprimoramento --novo "${@:3}" 2>&1 | tee "$LOG"
   return "${PIPESTATUS[0]}"
 }
-mkdir -p "$REF/.tmp"; LOG="$REF/.tmp/autoaprimorar-$$.log"
+ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"; mkdir -p "$ST/.tmp"; LOG="$ST/.tmp/autoaprimorar-$$.log"
 trap 'rm -f "$LOG"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM

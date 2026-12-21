@@ -5,12 +5,12 @@ from base import CopiaSkill
 
 class Estado(CopiaSkill):
     def test_estado_corrompido_renomeado_e_segue(self):
-        (self.ref / ".estado.json").write_text("{quebrado", encoding="utf-8")
+        (self.st / ".estado.json").write_text("{quebrado", encoding="utf-8")
         r = self.py("autoaprimorar.py", "--check")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("corrompido", r.stderr)
-        self.assertEqual(len(list(self.ref.glob(".estado.corrompido-*.json"))), 1)
-        self.assertFalse((self.ref / ".estado.json").exists())
+        self.assertEqual(len(list(self.st.glob(".estado.corrompido-*.json"))), 1)
+        self.assertFalse((self.st / ".estado.json").exists())
 
     def test_dois_pedidos_no_mesmo_segundo(self):
         r1 = self.py("autoaprimorar.py", "--force", "--embutir")
@@ -20,13 +20,13 @@ class Estado(CopiaSkill):
         p2 = re.search(r"^PEDIDO: (.+)$", r2.stdout, re.M).group(1)
         self.assertNotEqual(p1, p2)
         self.assertRegex(p1, r"pedido-\d{8}-\d{6}(-\d+)?\.md$")
-        self.assertEqual(len(list((self.ref / "propostas").glob("pedido-*.md"))), 2)
+        self.assertEqual(len(list((self.st / "propostas").glob("pedido-*.md"))), 2)
 
 
 class GatilhoTimeout(CopiaSkill):
     def _licoes(self, problema):
         linhas = [f"- 2026-12-0{i} | agy [auto] | {problema} | [pendente]" for i in range(1, 4)]
-        (self.ref / "licoes.md").write_text("# Lições\n\n" + "\n".join(linhas) + "\n", encoding="utf-8")
+        (self.st / "licoes.md").write_text("# Lições\n\n" + "\n".join(linhas) + "\n", encoding="utf-8")
 
     def test_tres_timeouts_nao_disparam(self):
         self._licoes("tempo esgotado (90s) com gemini-4-neon-low: aumentar --timeout ou dividir a tarefa.")
@@ -43,7 +43,7 @@ class Staging(CopiaSkill):
     def test_staging_leva_6_arquivos(self):
         r = self.py("autoaprimorar.py", "--force")
         self.assertEqual(r.returncode, 2, r.stderr)
-        rev = self.ref / "propostas" / "revisao-atual"
+        rev = self.st / "propostas" / "revisao-atual"
         nomes = sorted(p.name for p in rev.iterdir())
         self.assertEqual(nomes, sorted(["SKILL.md", "gem-parceiro-do-claude.md", "agy-detalhes.md", "web-ritual.md",
                                         "autoaprimoramento.md", "empacotar.md"]))
@@ -55,7 +55,7 @@ class Staging(CopiaSkill):
 
     def test_embutir_so_skill_e_gem_abaixo_do_teto(self):
         lic = [f"- 2026-12-01 | feedback (p{i}) | {'x' * 190} | [pendente]" for i in range(30)]
-        (self.ref / "licoes.md").write_text("# Lições\n\n" + "\n".join(lic) + "\n", encoding="utf-8")
+        (self.st / "licoes.md").write_text("# Lições\n\n" + "\n".join(lic) + "\n", encoding="utf-8")
         r = self.py("autoaprimorar.py", "--force", "--embutir")
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("references não serão revisados", r.stderr)

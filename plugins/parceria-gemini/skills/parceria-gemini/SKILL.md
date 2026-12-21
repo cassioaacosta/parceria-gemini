@@ -49,11 +49,12 @@ Curto (1–2 linhas por campo); nunca "conversa entre IAs"; prompt nunca começa
 - Atribua: "O Gemini sugeriu X; verifiquei e…".
 
 ## Memória compartilhada (Google Doc)
-Doc "Log de Aprendizados — Gemini & Claude": https://docs.google.com/document/d/SEU_DOC_ID/edit (id `SEU_DOC_ID`). Ler pelo conector do Drive no início de sessão longa e antes de cada #retro; escrever só pelo navegador interno (regra 7), formato Data | Ferramenta | Regra.
+Doc "Log de Aprendizados — Gemini & Claude": https://docs.google.com/document/d/SEU_DOC_ID/edit, onde `SEU_DOC_ID` = `doc_id` de `$AGY_STATE_DIR/config.json` (nunca no repo). Sem `doc_id`: modo local (só a fila `licoes.md`). Ler pelo conector do Drive no início de sessão longa e antes de cada #retro; escrever só pelo navegador interno (regra 7), formato Data | Ferramenta | Regra.
 
 ## Projetos e fechamento (obrigatório a cada uso)
 Use `--projeto <nome>`; ao retomar, leia só `projetos.py contexto <nome>`; ao fim, `projetos.py resumir <nome> "…"`. Feedback: `projetos.py feedback <nome> "texto"`.
-1. Registre 0–2 lições em `references/licoes.md` (`- AAAA-MM-DD | canal | lição | [pendente]`).
+Estado (uso, lições, projetos, config) fica em `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`), fora da skill; migração: `python "$K/migrar_estado.py" --seco`.
+1. Registre 0–2 lições em `$AGY_STATE_DIR/licoes.md` (`- AAAA-MM-DD | canal | lição | [pendente]`).
 2. `bash "$K/autoaprimorar.sh" --check`; exit 2 → rode `autoaprimorar.sh` em background.
 3. Proposta gerada: verifique cada ANTES/DEPOIS, mostre ao usuário e **só aplique com a aprovação dele** (regra 8). Detalhes: `references/autoaprimoramento.md`; empacotar: `references/empacotar.md`.
 

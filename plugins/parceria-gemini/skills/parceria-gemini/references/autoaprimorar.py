@@ -28,9 +28,10 @@ GEM = REF / "gem-parceiro-do-claude.md"
 STAGING = [("SKILL.md", SKILL), ("INSTRUÇÕES DA HABILIDADE DO GEMINI", GEM),
            ("references/agy-detalhes.md", REF / "agy-detalhes.md"), ("references/web-ritual.md", REF / "web-ritual.md"),
            ("references/autoaprimoramento.md", REF / "autoaprimoramento.md"), ("references/empacotar.md", REF / "empacotar.md")]
-LICOES = REF / "licoes.md"
-USO = REF / "uso.jsonl"
-ESTADO = REF / ".estado.json"
+ST = projetos.dir_estado()  # estado (AGY_STATE_DIR): lições, uso, propostas; o código fica em REF
+LICOES = projetos.licoes_path()
+USO = ST / "uso.jsonl"
+ESTADO = ST / ".estado.json"
 DATA = re.compile(r"^- (\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}) \|")
 
 
@@ -277,7 +278,7 @@ def main():
         print("Gatilho atingido; rode autoaprimorar.sh em background para gerar a proposta.")
         return 2
 
-    pasta = REF / "propostas"
+    pasta = ST / "propostas"
     pasta.mkdir(exist_ok=True)
     embutir = "--embutir" in args
     rev_dir = pasta / "revisao-atual"

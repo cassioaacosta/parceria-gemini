@@ -57,10 +57,19 @@ fi
 rm -f "$SD/.token" 2>/dev/null
 unset AGY_CONGELADO AGY_REF_ORIG AGY_TOKEN
 if [ "$CONG" -eq 1 ]; then PYREF=("AGY_REF_ORIG=$REF"); else PYREF=(); fi
+# estado mutável (uso.jsonl, licoes.md, projetos/, config.json, .tmp/) fora da pasta da skill: AGY_STATE_DIR ou ~/.claude/state/parceria-gemini
+# (em %USERPROFILE%, nunca em %LOCALAPPDATA%, que o Python MSIX não enxerga). Exportado para o Python e para a cópia congelada.
+ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"
+mkdir -p -- "$ST" && ST="$(cd -P -- "$ST" && pwd -P)" || { echo "erro: não consegui criar a pasta de estado: $ST" >&2; exit 64; }
+if command -v cygpath >/dev/null 2>&1; then AGY_STATE_DIR="$(cygpath -m "$ST")"; else AGY_STATE_DIR="$ST"; fi
+export AGY_STATE_DIR
 # limpeza de restos com mais de 24 h (cópias congeladas e arquivos de execuções interrompidas)
 if [ -d "$REF/.tmp" ]; then
   find "$REF/.tmp" -maxdepth 1 -name 'congelado-*' -mmin +1440 -exec rm -rf {} + 2>/dev/null
   find "$REF/.tmp" -maxdepth 1 -type f -name '[0-9]*-[0-9]*.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
+fi
+if [ -d "$ST/.tmp" ]; then
+  find "$ST/.tmp" -maxdepth 1 -type f -name '[0-9]*-[0-9]*.*' -mmin +1440 -exec rm -f {} + 2>/dev/null
 fi
 # --editar: o agy pode reescrever este wrapper; roda de uma cópia congelada (registro segue indo para o REF original)
 if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
@@ -72,14 +81,15 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
       env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
   }
 fi
-AGY="${AGY_BIN:-${LOCALAPPDATA:-}/agy/bin/agy.exe}"
+# agy: AGY_BIN > PATH > %LOCALAPPDATA%\agy\bin (instalação padrão no Windows)
+AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-}/agy/bin/agy.exe"
 if [ $# -lt 2 ]; then
   echo "$USO_TXT" >&2
   exit 64
 fi
 PEDIDO="$1"; SAIDA="$2"; shift 2
 [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
-TMP="$REF/.tmp"; mkdir -p "$TMP"
+TMP="$ST/.tmp"; mkdir -p "$TMP"
 ID="$(date +%s)-$$"
 limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.prompt" "$TMP/$ID.stdin"; }
 trap limpar_tmp EXIT

@@ -18,16 +18,55 @@ for _s in (sys.stdout, sys.stderr):
         _s.reconfigure(encoding="utf-8", errors="replace")
 from pathlib import Path
 
-REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)
-DIR = REF / "projetos"
+REF = Path(os.environ.get("AGY_REF_ORIG") or Path(__file__).resolve().parent)  # código da skill (nunca estado)
+
+
+def _estado_padrao():
+    """AGY_STATE_DIR ou ~/.claude/state/parceria-gemini (em %USERPROFILE%, nunca em %LOCALAPPDATA%: o Python MSIX não o enxerga)."""
+    v = os.environ.get("AGY_STATE_DIR", "").strip()
+    return Path(v) if v else Path.home() / ".claude" / "state" / "parceria-gemini"
+
+
+ESTADO_DIR = _estado_padrao()
+DIR = ESTADO_DIR / "projetos"
 LIMITE = 15  # trocas por thread antes de rotacionar: abre thread limpa com a cápsula (o Claude reescreve o RESUMO antes)
 CONV_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
 ESPERA_TRAVA = 120  # segundos; depois disso a operação falha em vez de travar para sempre
 
 
 def dir_estado():
-    """Pasta de estado mutável (uso.jsonl, licoes.md, projetos/, .tmp/locks/): o REF original, mesmo na cópia congelada."""
-    return REF
+    """Pasta de estado mutável (uso.jsonl, licoes.md, projetos/, config.json, .tmp/locks/): AGY_STATE_DIR, separada do código,
+    para que atualizar a skill (plugin ou sync.sh) nunca apague dados. A cópia congelada herda AGY_STATE_DIR do wrapper."""
+    ESTADO_DIR.mkdir(parents=True, exist_ok=True)
+    return ESTADO_DIR
+
+
+def licoes_path():
+    """licoes.md do estado (fila local de lições); na 1ª vez nasce do modelo references/licoes.md da skill."""
+    f = dir_estado() / "licoes.md"
+    if not f.exists():
+        modelo = REF / "licoes.md"
+        try:
+            texto = modelo.read_text(encoding="utf-8") if modelo.exists() else "# Lições pendentes\n"
+            with open(f, "x", encoding="utf-8", newline="") as h:
+                h.write(texto)
+        except FileExistsError:
+            pass
+    return f
+
+
+def config():
+    """config.json do estado ({"doc_id": ...}); ausente ou inválido = {} (modo local, sem Doc)."""
+    try:
+        d = json.loads((dir_estado() / "config.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def doc_id():
+    v = str(config().get("doc_id") or "").strip()
+    return v if re.fullmatch(r"[A-Za-z0-9_-]{6,}", v) and v != "SEU_DOC_ID" else ""
 
 
 @contextlib.contextmanager
@@ -114,7 +153,7 @@ def append_linha(caminho, linha):
 def licao(linha):
     """Acrescenta uma linha a licoes.md sob a trava única de licoes.md (registrar.py, feedback e autoaprimorar --marcar)."""
     with trava("licoes"):
-        append_linha(dir_estado() / "licoes.md", linha)
+        append_linha(licoes_path(), linha)
 
 
 def slug(n):
@@ -188,7 +227,7 @@ def salvar(n, d):
 
 
 def anotar(n, linha):
-    DIR.mkdir(exist_ok=True)
+    DIR.mkdir(parents=True, exist_ok=True)
     f = DIR / f"{slug(n)}.md"
     with trava(f"md-{slug(n)}"):
         if not f.exists():
