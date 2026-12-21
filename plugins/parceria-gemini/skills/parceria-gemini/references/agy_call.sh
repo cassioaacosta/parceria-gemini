@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
-# Uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR]
+# Uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR] [--permitir-segredo MOTIVO]
 # --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
 # --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 120 s (pesquisa web leva ~50 s), salvo --timeout explícito.
 # Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
@@ -19,7 +19,7 @@ varrer() {
   while [ $# -gt 0 ]; do
     n=$((n+1)); pos=$n
     case "$1" in
-      --model|--timeout|--add-dir|--resume|--nivel|--editar|--projeto)
+      --model|--timeout|--add-dir|--resume|--nivel|--editar|--projeto|--permitir-segredo)
         if [ "$pos" -gt 2 ] && [ "$1" = "--editar" ]; then V_EDITAR=1; fi
         shift; [ $# -gt 0 ] && { n=$((n+1)); shift; }; continue;;
       --help|-h) V_HELP=1;;
@@ -29,7 +29,7 @@ varrer() {
   done
 }
 varrer "$@"
-USO_TXT="uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--seco] [--help]"
+USO_TXT="uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--permitir-segredo MOTIVO] [--seco] [--help]"
 if [ "$V_HELP" -eq 1 ]; then
     cat <<EOF
 $USO_TXT
@@ -40,8 +40,10 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
 PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sair); vazio dá exit 64; todas as demais checagens valem.
+--permitir-segredo MOTIVO: libera um possível segredo no pedido ou arquivo .env*/.pem/.key na pasta enviada (nunca HOME, raiz, .ssh/.aws/.gnupg/.gemini nem a pasta do agy); o motivo vai para seguranca.jsonl no estado.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
-Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 127 agy ausente.
+Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
+Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 67 segredo ou pasta proibida (preflight), 127 agy ausente.
 EOF
     exit 0
 fi
@@ -76,7 +78,7 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
   {
     {
       _D="$REF/.tmp/congelado-$$"; mkdir -p "$_D"
-      cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
+      cp "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/preflight.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
       _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
       env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; _RC=$?; rm -rf "$_D"; exit $_RC; }
   }
@@ -105,7 +107,7 @@ if [ "$PEDIDO" = "-" ]; then
 fi
 [ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
-SECO=0; EDITAR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
+SECO=0; EDITAR_SET=0; PF_DIRS=(); PERMITIR=""; PERMITIR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --model)
@@ -124,7 +126,7 @@ while [ $# -gt 0 ]; do
       [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR" >&2; exit 66; }
       DIR="$(cd -P -- "$DIR" && pwd -P)" || { echo "erro: não consegui acessar --add-dir: $2" >&2; exit 64; }
       command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
-      ADD_DIR_EXPL=1
+      ADD_DIR_EXPL=1; PF_DIRS+=("$DIR")
       EXTRA+=(--add-dir "$DIR"); shift 2;;
     --resume)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
@@ -147,6 +149,10 @@ while [ $# -gt 0 ]; do
       [ "$EDITAR_SET" -eq 0 ] || { echo "erro: --editar repetido" >&2; exit 64; }
       EDITAR_SET=1; EDITAR="$2"; shift 2;;
     --seco) SECO=1; shift;;
+    --permitir-segredo)
+      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      [ -n "${2//[[:space:]]/}" ] || { echo "erro: --permitir-segredo exige um motivo" >&2; exit 64; }
+      PERMITIR="$2"; PERMITIR_SET=1; shift 2;;
     --projeto)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
@@ -169,7 +175,7 @@ if [ -n "$EDITAR" ]; then
   [ -n "$TOP" ] && [ "$(cd -P -- "$TOP" 2>/dev/null && pwd -P)" = "$EDITAR" ] || { echo "erro: --editar deve apontar para a raiz do worktree: ${TOP:-desconhecida}" >&2; exit 64; }
   MODO=accept-edits
   DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
-  EXTRA+=(--add-dir "$DIRE")
+  EXTRA+=(--add-dir "$DIRE"); PF_DIRS+=("$DIRE")
 fi
 # nível: só preenche o que o usuário não fixou com --model/--timeout (precedência independe da ordem)
 case "$NIVEL" in
@@ -248,14 +254,19 @@ esac
 # (o Python empacotado só lê a pasta da skill); os demais argumentos são medidos como serão passados.
 ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
 printf '%s' "$PROMPT" > "$TMP/$ID.prompt"
-TAM="$(python -c '
-import re, sys
-s = open(sys.argv[1], encoding="utf-8", errors="replace", newline="").read()
-n = len(s.encode("utf-16-le")) // 2 + s.count(chr(34)) + sum(len(m) for m in re.findall(chr(92)*2 + "+(?=" + chr(34) + "|$)", s)) + 3
-for a in sys.argv[2:]:
-    n += len(a.encode("utf-16-le")) // 2 + 1 + (2 if (" " in a or not a) else 0) + a.count(chr(34))
-print(n + 256)
-' "$TMP/$ID.prompt" "${ARGS[@]}" | tr -d '\r')"
+# preflight.py (só stdlib): segredos no pedido (exit 67, sem ecoar o valor), .env*/.pem/.key por nome e pastas proibidas
+# (HOME, raiz, .ssh/.aws/.gnupg/.gemini, pasta do agy) no --add-dir/--editar, e o tamanho real da linha de comando.
+# Roda também no --seco e na cópia congelada. --permitir-segredo MOTIVO libera só conteúdo/nome e grava em seguranca.jsonl.
+to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+PF=(); for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
+case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOCALAPPDATA/agy}";; esac
+[ -n "$AGYD" ] && PF+=(--agy-dir "$(to_m "$AGYD")")
+[ -n "${HOME:-}" ] && PF+=(--home "$(to_m "$HOME")")
+[ "$PERMITIR_SET" -eq 1 ] && PF+=(--permitir "$PERMITIR" --log "$AGY_STATE_DIR/seguranca.jsonl")
+PFOUT="$(python "$SD/preflight.py" "$TMP/$ID.prompt" "${PF[@]}" -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
+[ "$PFRC" -eq 67 ] && exit 67
+[ "$PFRC" -eq 0 ] || { echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64; }
+TAM="${PFOUT#TAM=}"
 case "$TAM" in ''|*[!0-9]*) echo "erro: não consegui medir o tamanho do pedido." >&2; exit 65;; esac
 if [ "$TAM" -gt 32767 ]; then
   echo "erro: linha de comando com ~$TAM caracteres (teto do Windows 32767, já com escapes e margem de 256); use --add-dir com os arquivos em vez de colar." >&2
