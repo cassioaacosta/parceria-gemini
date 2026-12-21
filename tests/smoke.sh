@@ -427,7 +427,7 @@ python - "$T/chat.zip" "$AQUI/../claude-ai/SKILL.md" <<'PY'
 import sys, zipfile, re
 z = zipfile.ZipFile(sys.argv[1]); n = z.namelist()
 assert "parceria-gemini/SKILL.md" in n and "parceria-gemini/references/gem-parceiro-do-claude.md" in n and not any("\\" in x for x in n), n
-v = lambda b: re.search(r"^# .*?(v\d+\.\d+)", b.decode("utf-8"), re.M).group(1)
+v = lambda b: re.search(r"^# .*?(v\d+\.\d+(?:\.\d+)?)", b.decode("utf-8"), re.M).group(1)
 assert v(z.read("parceria-gemini/SKILL.md")) == v(open(sys.argv[2], "rb").read())
 PY
 t $? "zip contém a mesma versão do título do claude-ai/SKILL.md"
@@ -498,13 +498,15 @@ import sys, json, re
 from pathlib import Path
 raiz = Path(sys.argv[1])
 pj = json.loads((raiz / "plugins/parceria-gemini/.claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
-v_pj = ".".join(pj.split(".")[:2])
-v_skill = re.search(r"^# .*?v(\d+\.\d+)", (raiz / "plugins/parceria-gemini/skills/parceria-gemini/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
-v_chat = re.search(r"^# .*?v(\d+\.\d+)", (raiz / "claude-ai/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
+norm = lambda x: re.sub(r"^(\d+\.\d+)\.0$", r"\1", x)  # x.y.0 == x.y; x.y.z (z>0) exige z em todos
+v_pj = pj
+v_skill = re.search(r"^# .*?v(\d+\.\d+(?:\.\d+)?)", (raiz / "plugins/parceria-gemini/skills/parceria-gemini/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
+v_chat = re.search(r"^# .*?v(\d+\.\d+(?:\.\d+)?)", (raiz / "claude-ai/SKILL.md").read_text(encoding="utf-8"), re.M).group(1)
 rd = (raiz / "README.md").read_text(encoding="utf-8")
-v_rd_cc = re.search(r"\|\s*\*\*Claude Code\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+)\s*\|", rd).group(1)
-v_rd_chat = re.search(r"\|\s*\*\*claude\.ai \(chat\)\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+)\s*\|", rd).group(1)
-assert v_pj == v_skill == v_chat == v_rd_cc == v_rd_chat, (v_pj, v_skill, v_chat, v_rd_cc, v_rd_chat)
+v_rd_cc = re.search(r"\|\s*\*\*Claude Code\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+(?:\.\d+)?)\s*\|", rd).group(1)
+v_rd_chat = re.search(r"\|\s*\*\*claude\.ai \(chat\)\*\*[^|]*\|[^|]*\|\s*(\d+\.\d+(?:\.\d+)?)\s*\|", rd).group(1)
+vs = (v_pj, v_skill, v_chat, v_rd_cc, v_rd_chat)
+assert len({norm(x) for x in vs}) == 1, vs
 PY
 t $? "versões alinhadas entre plugin.json, SKILL.md, claude-ai/SKILL.md e README.md"
 
@@ -597,6 +599,8 @@ HOME="$T/h" run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: v
 HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; [ $RC -eq 0 ] && grep -q "skill instalada.*v0.1" "$T/err.txt"; t $? "v1.14: AGY_AVISO_VERSAO=1 avisa versão diferente (rc=$RC)"
 cp "$REF/../SKILL.md" "$T/h/.claude/skills/parceria-gemini/SKILL.md"
 HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: versões iguais não avisam"
+sed -i '0,/^# /s/^\(# .* v[0-9]*\.[0-9]*\).*$/\1.99/' "$T/h/.claude/skills/parceria-gemini/SKILL.md"
+HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; grep -q "skill instalada.*v[0-9]*\.[0-9]*\.99" "$T/err.txt"; t $? "v1.14.1: aviso de versão distingue x.y.z (patch)"
 
 # v1.14 item 4: tools/sync.sh (só pastas temporárias)
 SY="$AQUI/../tools/sync.sh"; ALVO="$T/alvo"; BK="$T/bk"; sy() { HOME="$T/h" SYNC_BACKUP_DIR="$BK" bash "$SY" "$@"; }

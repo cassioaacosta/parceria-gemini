@@ -264,8 +264,8 @@ if [[ "$MODELO" == *-xhigh ]] && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXP
 fi
 # versão da skill instalada vs. a deste repositório: só com AGY_AVISO_VERSAO=1 (barato: 2 greps)
 if [ "${AGY_AVISO_VERSAO:-0}" = 1 ]; then
-  _VA="$(grep -m1 '^# ' "$REF/../SKILL.md" 2>/dev/null | grep -o 'v[0-9][0-9]*\.[0-9][0-9]*' | head -1)"
-  _VI="$(grep -m1 '^# ' "${HOME:-/nonexistent}/.claude/skills/parceria-gemini/SKILL.md" 2>/dev/null | grep -o 'v[0-9][0-9]*\.[0-9][0-9]*' | head -1)"
+  _VA="$(grep -m1 '^# ' "$REF/../SKILL.md" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
+  _VI="$(grep -m1 '^# ' "${HOME:-/nonexistent}/.claude/skills/parceria-gemini/SKILL.md" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
   if [ -n "$_VA" ] && [ -n "$_VI" ] && [ "$_VA" != "$_VI" ]; then
     echo "aviso: skill instalada em ~/.claude/skills/parceria-gemini é $_VI e esta cópia é $_VA; rode tools/sync.sh" >&2
   fi
