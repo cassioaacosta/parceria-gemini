@@ -22,7 +22,7 @@ class PreflightPadroesNovos(unittest.TestCase):
     def test_conteudo_positivo(self):
         for s in ["postgres://admin:" + "S3nh4Forte9" + "@db.interno:5432/app",
                   "Authorization: Bearer " + "abcDEF123456ghiJKL7890xyz",
-                  '{"client_secret": "' + "q8Zr2LmXv0pTt" + '"}', "api_key: '" + "k3yV4lor99xx" + "'",
+                  '{"client_secret": "' + "q8Zr2LmXv0pTt" + '"}', "api_key: '%s'" % ("k3yV4lor" + "99xx"),
                   '"password": "' + "Tr0ub4dor&3x" + '"']:
             self.assertTrue(acha(s), s[:12])
 

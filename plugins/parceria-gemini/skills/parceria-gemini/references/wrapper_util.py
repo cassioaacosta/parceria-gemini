@@ -214,7 +214,7 @@ def _varrer_wt(raiz, ignorar):
                         continue
                     if e.name.lower() == ".git":  # repositório aninhado: até um .git vazio conta
                         achados[rel] = ["pasta", 0, 0, ""]
-                    if not (rel_dir.lower().endswith(".git") and e.name.lower() == "objects"):  # commits aparecem em refs/ e logs/
+                    if not (rel_dir.lower().endswith("/.git") and e.name.lower() == "objects"):  # commits aparecem em refs/ e logs/
                         pilha.append(rel)
                 elif rel_dir.lower().endswith("/.git") and e.name.lower() == "index":  # um simples git status regrava o índice
                     continue

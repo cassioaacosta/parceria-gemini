@@ -22,6 +22,8 @@ BLOQUEIA_COMO_ANTES = [(n, r) for n, r in (
     ("DB_PASSWORD", " = correcthorse"), ("DB_PASSWORD", " = MinhaSenhaForte"), ("DB_PASSWORD", "=password"), ("DB_PASSWORD", '="abcdefgh${X}ijkl"'),
     ("DB_PASSWORD", '="correct-horse-battery"'), ("DB_PASSWORD", '="minha_senha_forte"'), ("DB_PASSWORD", '="aaaaaaaa"'), ("SECRET", '="11111111"'),
     ("DB_PASSWORD", "=Abcdefgh$1"), ("DB_PASSWORD", '="...correcthorse"'), ("DB_PASSWORD", "=[Forte]Senha"), ("password", ': "P@ssword"'), ("DB_PASSWORD", '="senhaforte" # produção'), ("DB_PASSWORD", '="semfechar'),
+    ("DB_PASSWORD", '="My^S3nh4Forte9$"'), ("password", ' = "Tr0ub4^dor$"'), ("DB_PASSWORD", '="^Ab3cD4eF5$"'), ("DB_PASSWORD", '="P4ss%s99"'), ("password", ' = "S3nh4$(Forte"'),
+    ("password", ' = "Ab3$WORD!"'), ("password", ' = "P4ss<word>!"'), ("DB_PASSWORD", '=".S3nh4Forte9."'), ("password", ' = "+S3nh4Forte9+"'), ("API_KEY", "=M[Drws09nqwe"),
 )]
 # Passava nas duas versões e devia bloquear.
 BLOQUEIA_AGORA = [(n, r) for n, r in (
@@ -49,6 +51,16 @@ LIBERA_COM_MOTIVO = [(n, r, m) for n, r, m in (
 
 
 class ListaFixa(unittest.TestCase):
+    def test_senhas_aleatorias(self):
+        """As isenções (modelo, regex, caminho, sobra de aspas) não podem abrir passagem para senha comum: letras, dígitos e símbolos."""
+        import random, string
+        sorte, passou = random.Random(1162), []
+        for _ in range(3000):
+            meio = "".join(sorte.choice(string.ascii_letters + string.digits + "!@#$%^&*()-_=+[]{};:,.<>?/|~") for _ in range(sorte.randint(8, 18)))
+            v = sorte.choice(string.ascii_letters) + meio + sorte.choice(string.digits) + sorte.choice(string.ascii_lowercase) + str(sorte.randint(10, 99))
+            passou += [n + s + '"' + v + '"' for n, s in (("DB_PASSWORD", "="), ("password", " = "), ('"db_password"', ": ")) if not acha(n + s + '"' + v + '"')]
+        self.assertEqual(passou, [])
+
     def test_bloqueia(self):
         for nome, resto in BLOQUEIA_COMO_ANTES + BLOQUEIA_AGORA:
             for p in ("", "+", "    "):

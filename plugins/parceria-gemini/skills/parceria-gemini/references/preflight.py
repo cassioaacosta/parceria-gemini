@@ -85,9 +85,9 @@ _SO_FORTE = re.compile(r"_(?:DIR|ROUTE|ENDPOINT|URL|URI|LENGTH|MIN|MAX|TTL|EXPIR
                        r"|REF|VERSION|INPUT|SELECTOR|CONFIRMATION|STRENGTH|VALIDATOR|VALIDATION|MANAGER|PROVIDER|SOURCE|SCOPE|CLASS|ID|COUNT)$")
 _EXPR = re.compile(r"os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.")
 # Partes preenchidas em tempo de execução: ${X}, {{ x }}, {x}, $(cmd), %(x)s, %s, $VAR, %VAR%, <sua chave>
-_MODELO = re.compile(r"\$?\{\{.*?\}\}|\$\{[^{}]*\}|\$\([^()]*\)?|\{\w*\}|%\(\w+\)s|%s|\$[A-Z_]{3,}(?![a-z0-9])|%[A-Z_]{3,}%|<[^<>]*>")
+_MODELO = re.compile(r"\$?\{\{.*?\}\}|\$\{[^{}]*\}|\$\([^()]+\)|^\$\([^()]*$|\{\w*\}|%\(\w+\)s|(?<![A-Za-z0-9])%s|(?<![A-Za-z0-9])\$[A-Z_]{3,}(?![a-z0-9])|%[A-Z_]{3,}%|(?<![A-Za-z0-9])<[^<>]*>")
 _VARIAVEL = re.compile(r"\$(?:\d|\w+(?:(?:->|::|\.)\w+|\[[^\]]*\])*)|\[[\w=, -]*\]")
-_REGEX = re.compile(r"\(\?[:=!<iP]|\\[wdsbWDSB][+*{\]?]|\^.*\$$")
+_REGEX = re.compile(r"\(\?[:=!<iP]|\\[wdsbWDSB][+*{\]?]|^\^(?=.*(?:\\[wdsbWDSB]|\[[^\]]+\][*+{?$]|\.[*+]|\)\{\d)).*\$$")
 _MASCARA = re.compile(r"[*xX.•·#=+_/-]+|\.\.\.\w{0,6}")
 _EXEMPLO = re.compile(r"(?:^|-)(?:examples?|(?:api)?examplekey|exemplo|placeholder|change-?me(?:-\d{1,3})?|dummy|redacted|x{4,}|replace-?me|unused"
                       r"|not-(?:needed|used|set|required|real|a))(?:-|$)")
@@ -180,7 +180,7 @@ def _inofensivo(v):
     """O valor inteiro é exemplo, modelo, máscara, expressão regular, caminho/URL ou referência a cofre."""
     r = _MODELO.sub(lambda m: m.group() if _misturado(m.group()) else "", v)
     if r != v:
-        return len(r) < 8 or _inofensivo(r) or _rotulo(r)
+        return not _misturado(r) and (len(r) < 8 or _inofensivo(r) or _rotulo(r))
     if _MASCARA.fullmatch(v) or _REFER.match(v) or _REGEX.search(v) or _exemplo(v):
         return True
     if re.match(r"(?i)https?://", v):
@@ -218,7 +218,7 @@ def _valor(s, op, maiusc, ini):
         if not corpo and maiusc:  # .env com aspas sem fechar
             corpo = re.compile(r"[^\n]*").match(s, a)
         v = corpo.group().rstrip("\r") if corpo else ""
-        if len(v) < 8 or (v[0] in " +,;)&|.\"'" and v[-1] in " +,;(&|.=\"'"):  # sobra de "a='" + b + "'"
+        if len(v) < 8 or (v[0] in " +,;)&|.\"'" and v[-1] in " +,;(&|.=\"'" and not (_forte(v) or _misturado(v))):  # sobra de "a='" + b + "'"
             return None
         if q == "`":  # `código` citado em texto
             return v if _forte(v) and not _inofensivo(v) else None
@@ -229,8 +229,8 @@ def _valor(s, op, maiusc, ini):
     if maiusc and sinal.endswith("=") and _INI_LINHA.match(s, s.rfind("\n", 0, ini) + 1, ini):  # estilo .env
         mv = _SEM_ASPAS_ENV.match(s, pos)
         v = mv.group().rstrip(";,") if mv else ""
-        chamada = re.match(r"[A-Za-z_][\w.]*[(\[]", v)
-        if len(v) < 8 or _EXPR.match(v) or v[0] in "({" or re.fullmatch(r"\[[\w., -]*\]?", v) or _inofensivo(v) or (chamada and not _misturado(chamada.group())):
+        chamada = re.match(r"([A-Za-z_][\w.]*[(\[])[\w.,=()\[\]]*$", v)
+        if len(v) < 8 or _EXPR.match(v) or v[0] in "({" or (re.fullmatch(r"\[[\w., -]*\]?", v) and not _misturado(v)) or _inofensivo(v) or (chamada and not _misturado(v)):
             return None
         if op["esp"] and not _forte(v):  # espaços em volta do "=": código, e outro identificador (default_password, cfg.api_key) não é valor
             if _rotulo(v) or re.fullmatch(r"[a-z]+[A-Za-z]*(?:[_.][A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]+)+|(?:[A-Za-z_]\w*\.)+\w+|[A-Z0-9]+(?:_[A-Z0-9]+)+", v):
