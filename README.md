@@ -8,12 +8,12 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 | Onde | Como | Versão |
 |---|---|---|
-| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.16.2 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.16.2 |
-| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.1 |
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.17.0 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.17.0 |
+| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.2 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
-**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` no plugin, com fallback real em `~/.claude/skills/parceria-gemini/references` para instalação via `sync.sh` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
+**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_SKILL_DIR}/references`, que o Claude Code troca pela pasta da skill no plugin e na instalação via `sync.sh`, com fallback em `~/.claude/skills/parceria-gemini/references` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 
 **Estado fora da skill (v1.15).** Lições, uso, projetos, propostas e `config.json` ficam em `AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, em `%USERPROFILE%`, nunca em `%LOCALAPPDATA%`), então atualizar a skill não apaga dados. Quem vem de versão anterior roda uma vez `python <skill>/references/migrar_estado.py --seco` e depois sem `--seco`: copia `references/{uso.jsonl,licoes.md,.estado.json,projetos,propostas}` com backup em `~/.claude/skill-backups`, nunca apaga a origem, é idempotente e leva o Doc ID do SKILL.md antigo para `config.json` (`doc_id`; o ID nunca vai para o repositório).
 

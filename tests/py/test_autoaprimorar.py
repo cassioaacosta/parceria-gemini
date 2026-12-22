@@ -40,18 +40,18 @@ class GatilhoTimeout(CopiaSkill):
 
 
 class Staging(CopiaSkill):
-    def test_staging_leva_6_arquivos(self):
+    def test_staging_leva_7_arquivos(self):
         r = self.py("autoaprimorar.py", "--force")
         self.assertEqual(r.returncode, 2, r.stderr)
         rev = self.st / "propostas" / "revisao-atual"
         nomes = sorted(p.name for p in rev.iterdir())
         self.assertEqual(nomes, sorted(["SKILL.md", "gem-parceiro-do-claude.md", "agy-detalhes.md", "web-ritual.md",
-                                        "autoaprimoramento.md", "empacotar.md"]))
+                                        "autoaprimoramento.md", "delegacao.md", "empacotar.md"]))
         pedido = re.search(r"^PEDIDO: (.+)$", r.stdout, re.M).group(1).strip()
         txt = open(pedido, encoding="utf-8").read()
-        self.assertEqual(sum(1 for n in nomes if (rev / n).as_posix() in txt), 6)
+        self.assertEqual(sum(1 for n in nomes if (rev / n).as_posix() in txt), 7)
         self.assertIn("(4) PATCH DAS REFERENCES", txt)
-        self.assertIn("Leia os 6 arquivos", txt)
+        self.assertIn("Leia os 7 arquivos", txt)
 
     def test_embutir_so_skill_e_gem_abaixo_do_teto(self):
         lic = [f"- 2026-12-01 | feedback (p{i}) | {'x' * 190} | [pendente]" for i in range(30)]
