@@ -1,17 +1,18 @@
 """Checagens antes de chamar o agy (só stdlib): segredos no pedido, arquivos sensíveis e pastas proibidas no --add-dir/--editar/-f,
 e o tamanho real da linha de comando (caracteres UTF-16, teto do Windows).
 
-  python preflight.py PROMPT [--dir D]... [--file F]... [--home H] [--agy-dir D] [--permitir MOTIVO] [--log ARQ] -- ARGS_DO_AGY...
+  python preflight.py PROMPT [--dir D]... [--file F]... [--nomes-diff ARQ] [--home H] [--agy-dir D] [--permitir MOTIVO] [--log ARQ] -- ARGS_DO_AGY...
   python preflight.py --checar-arquivos --file F... [--home H] [--agy-dir D] [--permitir MOTIVO]
-  python preflight.py --conferir-allow -- GLOB...   (lê caminhos do stdin; exit 0 ok, 68 fora)
-  python preflight.py --eh-cota ERR JSON            (exit 0 se cota/rate-limit/429 em stderr ou campo error; 1 senão)
+  python preflight.py --eh-cota ERR JSON [EXIT]     (exit 0 se cota esgotada/429 em stderr ou campo error; 1 senão, e sempre 1 após timeout)
 
+--nomes-diff ARQ: raiz do repositório e caminhos do diff (relativos a ela), separados por NUL; os arquivos podem não existir mais.
 stdout: TAM=<n> (tamanho estimado da linha de comando, com escapes e margem de 256).
-Exit: 0 ok; 67 bloqueado (segredo, arquivo sensível, pasta/link proibido ou varredura acima do limite; o motivo vai para o stderr, nunca o valor); 65 -f acima do teto; 66 arquivo ausente; 64 uso/binário; 68 --allow violado.
---permitir MOTIVO libera só achados de conteúdo/nome de arquivo (nunca pastas proibidas) e grava tipo e motivo em --log.
+Exit: 0 ok; 67 bloqueado (segredo, arquivo sensível, pasta/link proibido ou varredura acima do limite; o motivo vai para o stderr, nunca o valor); 65 -f acima do teto; 66 arquivo ausente; 64 uso/binário.
+--permitir MOTIVO libera só achados de conteúdo, nome de arquivo e .gemini/.docker de projeto (nunca pastas proibidas); lista os arquivos
+liberados no stderr e grava tipos, arquivos e motivo em --log.
 Regex ancoradas por formato de chave real: citar ".env" ou "token" em texto não dispara; um arquivo chamado .env no --add-dir/-f sim.
 """
-import datetime, json, os, re, sys
+import datetime, json, os, re, sys, unicodedata
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -27,26 +28,183 @@ PADROES = [
     ("token do GitHub", re.compile(_B + r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
     ("chave de IA", re.compile(_B + r"(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,})")),
     ("token do Slack", re.compile(_B + r"xox[abposr]-[A-Za-z0-9-]{10,}")),
+    ("token do GitLab", re.compile(_B + r"glpat-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
+    ("token do npm", re.compile(_B + r"npm_(?![xX]{6})[A-Za-z0-9]{36}(?![A-Za-z0-9])")),
+    ("segredo de cliente OAuth do Google", re.compile(_B + r"GOCSPX-(?![xX]{6})[A-Za-z0-9_-]{20,}")),
+    ("token de acesso do Google", re.compile(_B + r"ya29\.(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_live_[0-9A-Za-z]{20,}")),
     ("JWT", re.compile(_B + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
-    ("atribuição de segredo (estilo .env)", re.compile(
-        # nomes em MAIÚSCULAS (estilo .env); valor sem aspas que é expressão de código (os.environ, self., ...) não conta
-        r"(?m)^[ \t]*(?:export[ \t]+)?(?![A-Z0-9_]*(?:_HASH|_FILE|_PATH|_HEADER|_NAME)\b)[A-Z0-9_]*"
-        r"(?:PASSWORD|PASSWD|SECRET|API_KEY|ACCESS_TOKEN|AUTH_TOKEN)[A-Z0-9_]*[ \t]*=[ \t]*"
-        r"(?:['\"][^\s'\"$<{]{8,}|(?!(?:os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.)"
-        r")(?=(?P<v>[^\s'\"$<{(]{8,}))(?P=v)(?![(\w.\[]))")),  # valor inteiro (sem recuo) não seguido de ( . [
 ]
 # Valores de exemplo que não contam: <...>, $VAR, ${...}, ***, "your...", "example", "changeme"...
 _PH = r"(?![<$*{%\[]|\.\.\.|(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|seu_|sua_))"
+# Pares de desenvolvimento conhecidos: só estes, e só em localhost/127.0.0.1 exatos, não contam como credencial.
+PARES_PADRAO = {("postgres", "postgres"), ("root", "root"), ("admin", "admin"), ("user", "user"), ("test", "test"),
+                ("guest", "guest"), ("mysql", "mysql"), ("mongo", "mongo"), ("redis", "redis"), ("minioadmin", "minioadmin")}
+
+
+class _Filtrado:
+    """Regex com um filtro em Python; mesmo contrato de re.Pattern.search usado em PADROES."""
+    def __init__(self, rx, aceita):
+        self.rx, self.aceita = rx, aceita
+
+    def search(self, s):
+        return next((m for m in self.rx.finditer(s) if self.aceita(s, m)), None)
+
+
+def _uri_real(_s, m):
+    return not (m["h"].lower() in ("localhost", "127.0.0.1") and (m["u"].lower(), m["p"]) in PARES_PADRAO)
+
+
+# --- atribuições (NOME=valor, nome: valor, "nome": "valor", $env:NOME = "valor", nome := "valor") ---
+# A regex só acha o nome; quem decide é _atribuicao, porque o mesmo texto pode ser segredo ou código comum.
+_NOME_RX = re.compile(r"(?i)(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key)[\w-]*")
+_FECHA = r"\\?[\"'`]?\]?\*{0,2}[ \t]*"  # fecha "nome", \"nome\", ["nome"] ou **nome**
+_OPS = (re.compile(_FECHA + r"(?:=>|:=|=(?![=>~])|:(?!:)(?:\*\*)?)(?P<esp>\s{0,80})"),
+        re.compile(_FECHA + r":[ \t]*[A-Za-z_][\w.\[\]|?, ]{0,40}?=(?![=>~])(?P<esp>\s{0,80})"))  # com tipo: password: str = "..."
+_ABRE_ASPAS = re.compile(r"[rRbBuUfF]{0,2}\\?([\"'`])")
+_SEM_ASPAS_ENV = re.compile(r"[^\s'\"$<{(]+")
+_SEM_ASPAS = re.compile(r"[^\s\"'`;,&|<>(){}\[\]\\]+")
+_INI_LINHA = re.compile(r"[+-]?[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+|\$env:)?$", re.I)  # +/- de diff, item de lista YAML
+_MAIUSC_SENS = re.compile(r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)(?:PASS|SENHA)$")
+_MAIUSC_NAO = re.compile(r"_(?:HASH|FILE|PATH|DIR|HEADER|NAME|ROUTE|ENDPOINT|LENGTH|MIN|MAX|TTL|EXPIRES(?:_IN|_AT)?|EXPIRY|EXPIRATION|LABEL"
+                         r"|PLACEHOLDER|HINT|TITLE|MESSAGE|MSG|ERROR|SUBJECT|TEMPLATE|REGEX|PATTERN|POLICY|FIELD|PARAM|ENABLED|REQUIRED|TYPE"
+                         r"|ALGORITHM|ALGO|PREFIX|ARN|REF|VERSION)$")
+_MINUSC_SENS = re.compile(r"(?:password|passwd|(?:^|_)pass|(?:^|_)senha|secret|api_?key|access_?key|access_?token|auth_?token)$")
+_EXPR = re.compile(r"os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.")
+_EXEMPLO_INI = re.compile(r"[<$*{%\[^]|\.\.\.|(?i:seu[_-]|sua[_-])")
+_EXEMPLO = re.compile(r"(?i)your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|replace[_-]?me|\$\{|\{\{|\{\w*\}|%[(s]|\(\?|\\[wdsb]")
+_REFER = re.compile(r"(?i)(?:arn|vault|op|ref\+\w+|secretsmanager|ssm|keyvault|projects)[:/]")
+_CAMINHO = re.compile(r"(?i)https?://|\.{0,2}/|~/|[a-z]:[\\/]")
+_URL_COM_TOKEN = re.compile(r"(?i)[?&#][\w-]*(?:token|key|sig|secret|code|pass)[\w-]*=[^&\s]{8,}")
+_TECNICO = re.compile(r"(?i)(?:(?:hmac)?sha|md|base|utf|u?int|float|bytes?|hash|aes|rsa|[hrep]s|curve|x|p|oauth|argon|pbkdf|http|ipv|v)\d+"
+                      r"|ed25519|secp\d+[kr]\d|i18n|l10n|a11y|k8s|e2e|b2b|2fa")
+# Palavras de rótulo/tradução: um valor feito só delas ({"password": "Password"}, 'auth.fields.password') não é segredo.
+ROTULOS = set("""password passwords passwd pass senha senhas secret secrets segredo key keys chave token tokens access auth api client user username
+usuario name nome field fields label labels form input text id my new old current nova novo atual confirm confirmation confirmed repeat reset forgot
+change challenge login signin signup register email required obrigatorio obrigatoria opcional optional invalid incorrect wrong missing min max length string
+number hashed hash encrypted nullable null none undefined true false default test testing sample fake mock demo dev local db database app admin
+service credential credentials cred creds settings config env error errors message validation type value hint placeholder title header button
+common page modal messages translation contrasena contraseña clave passwort kennwort wachtwoord losenord adgangskode passord salasana parola
+haslo heslo jelszo sifre motdepasse parolachiave the a and of or to in is""".split())
+
+
+def _segmentos(nome):
+    """api_key, api-key e apiKey viram ["api", "key"]."""
+    return [x.lower() for x in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[^\W\d_A-Z]+|\d+", nome)]
+
+
+def _sem_acento(t):
+    return "".join(c for c in unicodedata.normalize("NFKD", t) if not unicodedata.combining(c))
+
+
+def _misturado(v):
+    """Letras e dígitos embaralhados como em senha ou chave. Nomes de código (user1_token, sha256_hash, Uint8Array) não contam."""
+    for seg in re.split(r"[\W_]+", v):
+        r = seg
+        for m in reversed(list(_TECNICO.finditer(seg))):
+            i = m.start()
+            if (i == 0 or (seg[i - 1].islower() and seg[i].isupper())) and not seg[m.end():m.end() + 1].isdigit():
+                r = r[:i] + r[m.end():]
+        if re.search(r"[^\W\d_]", r) and (re.search(r"\d[a-z]|\d{2}", r) or len(re.findall(r"\d", r)) >= 3):
+            return True
+    return False
+
+
+def _forte(v):
+    """Evidência no próprio valor, exigida quando nome e sintaxe não bastam (valor sem aspas em código, YAML ou texto)."""
+    v = re.sub(r"[!?]\.", ".", v)  # this.campo!.value
+    if len(v) < 8 or re.fullmatch(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", v):
+        return False
+    if v.isdigit() or _misturado(v):
+        return True
+    return bool(re.search(r"[A-Za-z0-9][!@#$%^&][A-Za-z0-9]", v) and re.search(r"\d|[a-z].*[A-Z]|[A-Z].*[a-z]", v) and "#" not in v)
+
+
+def _inofensivo(v):
+    """Exemplo, modelo, caminho/URL ou referência a cofre: nunca é o segredo em si."""
+    if _EXEMPLO_INI.match(v) or _EXEMPLO.search(v) or len(set(v)) == 1 or _REFER.match(v):
+        return True
+    if _CAMINHO.match(v):
+        return not _URL_COM_TOKEN.search(v) and (v.lower().startswith("http") or not _misturado(v))
+    return False
+
+
+def _rotulo(v):
+    if v.isalpha() and not v.isascii():  # tradução em outra língua
+        return True
+    segs = _segmentos(_sem_acento(v)) or [""]
+    return all(x in ROTULOS or (x.isdigit() and len(x) < 4) for x in segs)
+
+
+def _atribuicao(s, m):
+    ini = m.start()
+    while ini > 0 and m.start() - ini < 64 and (s[ini - 1].isalnum() or s[ini - 1] in "_-"):
+        ini -= 1
+    nome = s[ini:m.end()]
+    ini += len(nome) - len(nome.lstrip("-"))  # --password=... e linha "-" de diff
+    nome = nome.strip("-")
+    maiusc = nome == nome.upper()
+    if maiusc:
+        n = nome.replace("-", "_")
+        if not _MAIUSC_SENS.search(n) or _MAIUSC_NAO.search(n):
+            return False
+    elif not _MINUSC_SENS.search("_".join(_segmentos(nome))):
+        return False
+    return any(_valor(s, op, nome, maiusc, ini) for op in (rx.match(s, m.end()) for rx in _OPS) if op)
+
+
+def _valor(s, op, nome, maiusc, ini):
+    pos = op.end()
+    sinal = op.group()[:len(op.group()) - len(op["esp"])].rstrip("*")
+    na_linha = _INI_LINHA.match(s, s.rfind("\n", 0, ini) + 1, ini)
+    aspas = _ABRE_ASPAS.match(s, pos)
+    if aspas:
+        q, a = aspas[1], aspas.end()
+        fim_linha = s.find("\n", a)
+        fim = s.find(q, a, fim_linha if fim_linha >= 0 else len(s))
+        if fim < 0 and not maiusc:
+            return False
+        v = s[a:fim if fim >= 0 else (fim_linha if fim_linha >= 0 else len(s))].rstrip("\\\r")
+        if len(v) < 8 or _inofensivo(v):
+            return False
+        if re.search(r"\s", v):  # frase: mensagem ou rótulo, a não ser que uma palavra tenha cara de senha
+            return maiusc and any(_forte(x) for x in v.split())
+        # `código` em texto e NOME="x" no meio da linha (dicionário, argumento) pedem evidência no valor; o resto, só não ser rótulo
+        solto = maiusc and not na_linha and nome.lower() not in ("password", "secret", "client_secret", "api_key", "apikey", "access_token")
+        return _forte(v) if q == "`" or solto else not _rotulo(v)
+    if "\n" in op["esp"]:
+        return False
+    if maiusc and sinal.endswith("=") and na_linha:  # estilo .env
+        mv = _SEM_ASPAS_ENV.match(s, pos)
+        v = mv.group().rstrip(";,") if mv else ""
+        if len(v) < 8 or s[mv.end():mv.end() + 1] == "(" or _EXPR.match(v):
+            return False
+        if _inofensivo(v) and not (v[0] in "*%[^" and _misturado(v)):
+            return False
+        # com espaços em volta do "=" é código: outro identificador (default_password, cfg.api_key) não é valor
+        return _forte(v) or not (op["esp"] and re.fullmatch(r"[A-Za-z_][\w.]*", v) and len(_segmentos(v)) > 1)
+    mv = _SEM_ASPAS.match(s, pos)
+    if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
+        return False
+    v = mv.group().rstrip(".:*!?")
+    return not _inofensivo(v) and _forte(v)
+
+
 PADROES += [
-    ("credencial em URI (usuário:senha@host)", re.compile(
-        r"(?i)\b[a-z][a-z0-9+.-]{1,20}://[^\s:/@'\"<>]{1,64}:" + _PH +
-        r"(?!(?:pass|password|senha|secret|pwd)@)[^\s/@'\"<>]{3,}@[A-Za-z0-9.-]+")),
+    ("atribuição de segredo (.env, código, JSON ou YAML)", _Filtrado(_NOME_RX, _atribuicao)),
+    ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
+        r"(?i)\b[a-z][a-z0-9+.-]{1,20}://(?P<u>[^\s:/@'\"<>]{0,64}):" + _PH +
+        r"(?!(?:pass|password|senha|secret|pwd)@)(?P<p>[^\s/@'\"<>]{3,})@(?P<h>[A-Za-z0-9.-]+)"), _uri_real)),
     ("cabeçalho Authorization: Bearer", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?Bearer\s+" + _PH + r"[A-Za-z0-9._~+/=-]{20,}")),
-    ("segredo em JSON/YAML", re.compile(
-        r"(?i)[\"']?\b(?:client_secret|api_key|apikey|access_token|password|secret)[\"']?\s*[:=]\s*[\"']" + _PH +
-        r"(?![^\"'\n]*(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx))[^\"'\s]{8,}[\"']")),
 ]
+
+
+def achar(texto):
+    """[(tipo, posição)] dos padrões presentes no texto."""
+    texto = texto.replace("\ufeff", "\n")  # BOM no início do arquivo não esconde a 1ª linha
+    return [(tipo, m.start()) for tipo, rx in PADROES for m in [rx.search(texto)] if m]
+
+
 EXC_NOME = (".example", ".sample", ".template")
 PULAR = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache"}
 # Pastas de build: nomes são checados, mas não contam para o limite nem têm o conteúdo lido.
@@ -55,12 +213,18 @@ MAX_ENTRADAS = 20000
 MAX_ARQ_CONTEUDO = 256 * 1024
 MAX_BYTES_CONTEUDO = 20 * 1024 * 1024
 MAX_ARQ_F = 100 * 1024  # teto pré-leitura de -f (32767 UTF-16 <= 98301 bytes UTF-8)
-CREDENCIAIS = {".ssh", ".aws", ".gnupg", ".gemini", ".kube", ".docker"}
+CREDENCIAIS = {".ssh", ".aws", ".gnupg", ".kube"}  # bloqueio duro em qualquer lugar
+FERRAMENTAS = {".gemini", ".docker"}  # duro só como filhos diretos de HOME; num projeto, liberável
 NOMES_EXATOS = {".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", ".npmrc", ".netrc", "_netrc",
                 ".pypirc", ".git-credentials", ".envrc", "secrets.yaml", "secrets.yml"}
 EXTENSOES = (".pem", ".key", ".p12", ".pfx", ".ppk")
+# Só esgotamento declarado (ou HTTP 429); "quota project", "rate limit info" e parecidos não trocam o modelo.
+_NAO_FALSO = r"(?![\"']?\s*[:=]\s*[\"']?(?:false|no\b|0))"
 COTA_RE = re.compile(
-    r"RESOURCE_EXHAUSTED|quota|rate[\s._-]?limit|"
+    r"RESOURCE_EXHAUSTED|"
+    r"quota[\s_-]*(?:limit[\s_-]*)?(?:(?:has|have|was|is|been|already)\s+){0,3}(?:exceeded|exhausted|reached|depleted)" + _NAO_FALSO + "|"
+    r"(?:exceeded|exhausted|reached|hit|out of|insufficient)[\s_-]+(?:\w+\s+){0,4}quota(?![\s_-]*(?:project|info|user))" + _NAO_FALSO + "|"
+    r"rate[\s._-]?limit[\s._-]*(?:(?:has|was|is|been)\s+){0,2}(?:exceeded|hit|reached)" + _NAO_FALSO + r"|(?<!not )rate[\s-]limited|"
     r"(?:http(?:/[0-9.]+)?|status(?:[_\s-]?code)?|error[_\s-]?code|code)[\s:=(\"']{1,6}429(?![0-9])|"
     r"error[\s:=(\"']{1,4}429(?![0-9])|(?<![0-9])429\s+too\s+many",
     re.I,
@@ -88,6 +252,16 @@ def dentro(a, b):
     return a == b or a.startswith(b.rstrip("\\/") + os.sep)
 
 
+def _partes(p):
+    return {x.lower() for x in Path(p).parts}
+
+
+def pastas_de_home(home):
+    """Caminhos reais das pastas de credenciais e de ferramentas do usuário (inclui o perfil do Windows, se HOME apontar para outro lugar)."""
+    casas = {home, os.environ.get("USERPROFILE", ""), os.path.expanduser("~")} if home else set()
+    return {norm(os.path.join(c, n)) for c in casas if c for n in CREDENCIAIS | FERRAMENTAS}
+
+
 def pasta_proibida(d, home, agy_dir):
     nd = norm(d)
     if os.path.dirname(nd) == nd:
@@ -96,9 +270,9 @@ def pasta_proibida(d, home, agy_dir):
         nh = norm(home)
         if dentro(nh, nd):
             return "pasta pessoal (HOME) ou acima dela"
-    partes = {p.lower() for p in Path(nd).parts}
-    if partes & CREDENCIAIS:
-        return "pasta de credenciais (.ssh/.aws/.gnupg/.gemini/.kube/.docker)"
+    # sem HOME conhecido não dá para distinguir o .gemini do usuário do de um projeto: bloqueia
+    if _partes(nd) & (CREDENCIAIS if home else CREDENCIAIS | FERRAMENTAS) or any(dentro(nd, x) for x in pastas_de_home(home)):
+        return "pasta de credenciais (.ssh/.aws/.gnupg/.kube, ou .gemini/.docker de HOME)"
     if agy_dir:
         na = norm(agy_dir)
         if dentro(nd, na) or dentro(na, nd):
@@ -121,15 +295,35 @@ def _eh_link(caminho, pai_real=None):
         return True
 
 
+def _pode_ser_link(e):
+    """Teste barato (sem realpath) para arquivos depois do limite: link simbólico ou outro ponto de nova análise do Windows."""
+    try:
+        return e.is_symlink() or bool(getattr(e.stat(follow_symlinks=False), "st_file_attributes", 0) & 0x400)
+    except OSError:
+        return True
+
+
+def _decodificar(dados):
+    """Texto dos bytes, ou None se for binário. UTF-16 só com BOM."""
+    if dados[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return dados.decode("utf-16", errors="replace")
+    return None if b"\0" in dados[:8192] else dados.decode("utf-8", errors="replace")
+
+
 def varrer(d, home="", agy_dir="", conteudo=True):
     """Percorre d seguindo links com realpath, sem laços. Devolve dict:
-    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape) e limite (texto se estourou)."""
-    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None}
+    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape), limite (texto se estourou) e
+    grandes (textos acima do teto, não lidos). Estourar um limite só desliga a leitura de conteúdo: nomes, links e
+    pastas proibidas são conferidos até o fim, porque o limite é liberável e a pasta proibida não."""
+    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None, "grandes": []}
     try:
         raiz0 = os.path.realpath(d)
     except OSError:
         raiz0 = os.path.abspath(d)
     vistos = {norm(raiz0)}
+    de_home = pastas_de_home(home)
+    if _partes(norm(raiz0)) & FERRAMENTAS:
+        r["nomes"].append(". (dentro de .gemini/.docker)")
     pilha = [(raiz0, False)]
     n, total = 0, 0
     while pilha:
@@ -142,27 +336,30 @@ def varrer(d, home="", agy_dir="", conteudo=True):
         for e in entradas:
             cam = e.path
             rel = os.path.relpath(cam, raiz0)
-            link = _eh_link(cam, pai_real)
             try:
                 eh_dir = e.is_dir(follow_symlinks=True)
             except OSError:
                 eh_dir = False
-            alvo = norm(cam)
+            link = (n <= MAX_ENTRADAS or eh_dir or _pode_ser_link(e)) and _eh_link(cam, pai_real)
+            alvo = norm(cam) if link or eh_dir else ""
             if link:
                 motivo = pasta_proibida(alvo if eh_dir else os.path.dirname(alvo), home, agy_dir)
-                partes = {p.lower() for p in Path(alvo).parts}
-                if motivo or partes & CREDENCIAIS:
+                if motivo or _partes(alvo) & CREDENCIAIS:
                     r["duro"] = f"link {rel} aponta para pasta proibida ({motivo or 'pasta de credenciais'})"
                     return r
-                if nome_sensivel(os.path.basename(alvo)):
+                if nome_sensivel(os.path.basename(alvo)) or _partes(alvo) & FERRAMENTAS:
                     r["nomes"].append(rel + " (alvo do link)")
             if eh_dir:
                 nome = e.name
                 if nome in PULAR:
+                    if nome == ".git" and conteudo:  # o resto de .git é pulado, mas a URL do remoto pode levar senha
+                        r["conteudo"] += [(os.path.join(rel, "config"), t) for t in _achados_em(os.path.join(cam, "config"))]
                     continue
-                if nome.lower() in CREDENCIAIS:
+                if nome.lower() in (CREDENCIAIS if home else CREDENCIAIS | FERRAMENTAS) or alvo in de_home:
                     r["duro"] = f"pasta de credenciais dentro de {d}: {rel}"
                     return r
+                if nome.lower() in FERRAMENTAS:
+                    r["nomes"].append(rel + " (pasta de ferramenta)")
                 if alvo in vistos:
                     continue
                 vistos.add(alvo)
@@ -172,24 +369,23 @@ def varrer(d, home="", agy_dir="", conteudo=True):
                 n += 1
             if nome_sensivel(e.name):
                 r["nomes"].append(rel)
-            if n > MAX_ENTRADAS:
-                r["limite"] = f"mais de {MAX_ENTRADAS} arquivos em {d}"
-                return r
+            if n > MAX_ENTRADAS and conteudo:
+                r["limite"] = r["limite"] or f"mais de {MAX_ENTRADAS} arquivos em {d}"
+                conteudo = False
             if not conteudo or em_build:
                 continue
             try:
                 tam = os.path.getsize(cam)
-            except OSError:
-                continue
-            if tam == 0 or tam > MAX_ARQ_CONTEUDO:
-                continue
-            try:
+                if tam == 0:
+                    continue
                 with open(cam, "rb") as h:
-                    n_cab = min(8192, MAX_ARQ_CONTEUDO)
-                    cab = h.read(n_cab)
-                    if not cab or b"\0" in cab:
+                    dados = h.read(8192)
+                    if _decodificar(dados) is None:
                         continue
-                    dados = cab + (h.read(MAX_ARQ_CONTEUDO - len(cab)) if len(cab) == n_cab and MAX_ARQ_CONTEUDO > n_cab else b"")
+                    if tam > MAX_ARQ_CONTEUDO:
+                        r["grandes"].append(rel)
+                        continue
+                    dados += h.read(MAX_ARQ_CONTEUDO - len(dados)) if len(dados) == 8192 else b""
             except OSError:
                 continue
             total += len(dados)
@@ -197,11 +393,16 @@ def varrer(d, home="", agy_dir="", conteudo=True):
                 r["limite"] = f"mais de {MAX_BYTES_CONTEUDO} bytes de texto a varrer em {d}"
                 conteudo = False
                 continue
-            texto = dados.decode("utf-8", errors="replace")
-            for tipo, rx in PADROES:
-                if rx.search(texto):
-                    r["conteudo"].append((rel, tipo))
+            r["conteudo"] += [(rel, t) for t, _ in achar(_decodificar(dados))]
     return r
+
+
+def _achados_em(caminho):
+    try:
+        with open(caminho, "rb") as h:
+            return [t for t, _ in achar(_decodificar(h.read(MAX_ARQ_CONTEUDO)) or "")]
+    except OSError:
+        return []
 
 
 def varrer_nomes(d):
@@ -217,21 +418,23 @@ def checar_arquivo(f, home="", agy_dir=""):
     eh_dir = os.path.isdir(alvo)
     pasta_alvo = alvo if eh_dir else os.path.dirname(alvo)
     motivo = pasta_proibida(pasta_alvo, home, agy_dir)
-    partes_alvo = {p.lower() for p in Path(alvo).parts}
     orig_abs = os.path.normcase(os.path.normpath(os.path.abspath(f)))
-    partes_orig = {p.lower() for p in Path(os.path.dirname(orig_abs)).parts}
-    if motivo or (partes_alvo & CREDENCIAIS) or (partes_orig & CREDENCIAIS):
-        r["duro"] = f"-f bloqueado ({motivo or 'pasta de credenciais'}): {f}"
+    partes = _partes(alvo) | _partes(os.path.dirname(orig_abs))
+    if motivo or partes & CREDENCIAIS:
+        r["duro"] = f"{motivo or 'pasta de credenciais'}: {f}"
         return r
     if eh_dir:
         r["erro"] = f"-f exige arquivo, não pasta: {f}"
-        return r
     orig_base = os.path.basename(os.path.normpath(f))
     alvo_base = os.path.basename(alvo)
     if nome_sensivel(orig_base):
         r["nome"] = f
     elif nome_sensivel(alvo_base):
         r["nome"] = f"{f} (alvo do link)"
+    elif partes & FERRAMENTAS:
+        r["nome"] = f"{f} (dentro de .gemini/.docker)"
+    if eh_dir:
+        return r
     if not os.path.exists(f):
         r["ausente"] = True
         return r
@@ -240,6 +443,23 @@ def checar_arquivo(f, home="", agy_dir=""):
     except OSError as e:
         r["erro"] = f"não consegui ler tamanho de {f}: {e}"
     return r
+
+
+def checar_nomes_diff(arq, home="", agy_dir=""):
+    """Nomes que entram no diff enviado: (motivo duro ou None, [caminhos sensíveis]). Aceita arquivo que já não existe."""
+    with open(arq, "rb") as h:
+        partes = h.read().decode("utf-8", errors="surrogateescape").split("\0")
+    raiz, nomes = partes[0], [x for x in partes[1:] if x]
+    if not raiz:
+        raise ValueError("sem a raiz do repositório")
+    sensiveis = []
+    for n in dict.fromkeys(nomes):
+        c = checar_arquivo(os.path.join(raiz, n), home, agy_dir)
+        if c["duro"]:
+            return c["duro"], []
+        if c["nome"]:
+            sensiveis.append(n)
+    return None, sensiveis
 
 
 def glob_match(caminho, padrao):
@@ -308,14 +528,16 @@ def conferir_allow(globs, caminhos):
     return sorted(fora)
 
 
-def eh_cota(ferr, fjson):
-    """Retorna True se stderr ou campo estruturado 'error' do JSON indicar cota/rate-limit/429 (e status != SUCCESS)."""
+def eh_cota(ferr, fjson, cod=""):
+    """True se stderr ou o campo 'error' do JSON declarar cota esgotada/429. Nunca após tempo esgotado: repetir dobraria a espera."""
+    if str(cod) in ("124", "137"):
+        return False
     j_err = ""
     if fjson and os.path.isfile(fjson):
         try:
             d = json.loads(Path(fjson).read_text(encoding="utf-8", errors="replace"))
             if isinstance(d, dict):
-                if d.get("status") == "SUCCESS":
+                if d.get("status") in ("SUCCESS", "TIMEOUT"):
                     return False
                 ev = d.get("error")
                 if ev:
@@ -338,14 +560,27 @@ def tamanho(s, args):
     return n + 256
 
 
-def _emitir_erros_arquivos(arq_nomes, arq_conteudo):
-    for a in (arq_nomes + arq_conteudo)[:10]:
-        if a.startswith("-f: "):
-            print(f"erro: arquivo sensível em {a} (nome de credencial ou segredo no conteúdo; valor não exibido; "
-                  ".example/.sample/.template passam).", file=sys.stderr)
-        else:
-            print(f"erro: arquivo sensível na pasta enviada: {a} (nome de credencial ou segredo no conteúdo; valor não exibido; "
-                  ".example/.sample/.template passam).", file=sys.stderr)
+def _nome_exibivel(n):
+    """Caminho seguro para tela e registro: sem caracteres de controle e nunca com algo que pareça segredo."""
+    n = "".join(c if c.isprintable() else "?" for c in n)
+    return "(nome oculto: parece conter um segredo)" if achar(n) else n
+
+
+def _onde(s, pos):
+    """Arquivo do bloco de dados (-f ou diff) em que a posição cai; "" se for no texto do pedido."""
+    m = None
+    for m in re.finditer(r"(?m)^(?:--- arquivo: (?P<f>.+) ---|diff --git (?P<d>.+))$", s[:pos]):
+        pass
+    return "" if not m else m["f"] or m["d"].split(" b/")[-1]
+
+
+def _emitir_erros_arquivos(arqs):
+    for a in arqs[:10]:
+        onde = "em" if a.startswith(("-f: ", "diff: ")) else "na pasta enviada:"
+        print(f"erro: arquivo sensível {onde} {a} (nome de credencial ou segredo no conteúdo; valor não exibido; "
+              ".example/.sample/.template passam).", file=sys.stderr)
+    if len(arqs) > 10:
+        print(f"erro: … e mais {len(arqs) - 10} arquivo(s) sensível(is).", file=sys.stderr)
 
 
 def main(argv):
@@ -353,29 +588,17 @@ def main(argv):
         print(__doc__.strip().splitlines()[2].strip(), file=sys.stderr)
         return 64
     if argv[0] == "--eh-cota":
-        if len(argv) != 3:
-            print("uso: preflight.py --eh-cota ERR JSON", file=sys.stderr)
+        if len(argv) not in (3, 4):
+            print("uso: preflight.py --eh-cota ERR JSON [EXIT]", file=sys.stderr)
             return 64
-        return 0 if eh_cota(argv[1], argv[2]) else 1
-    if argv[0] == "--conferir-allow":
-        globs = argv[2:] if len(argv) >= 2 and argv[1] == "--" else argv[1:]
-        if not globs:
-            print("uso: preflight.py --conferir-allow -- GLOB...", file=sys.stderr)
-            return 64
-        fora = conferir_allow(globs, sys.stdin.read().splitlines())
-        if fora:
-            print("erro: o agy alterou arquivos fora de --allow (nada foi revertido; revise o worktree):", file=sys.stderr)
-            for x in fora:
-                print(f"  {x}", file=sys.stderr)
-            return 68
-        return 0
+        return 0 if eh_cota(*argv[1:]) else 1
     so_arquivos = argv[0] == "--checar-arquivos"
     prompt = None if so_arquivos else argv[0]
-    dirs, files, home, agy_dir, permitir, log, agy_args = [], [], "", "", None, "", []
+    dirs, files, home, agy_dir, permitir, log, nomes_diff, agy_args = [], [], "", "", None, "", "", []
     i = 1
     while i < len(argv):
         a = argv[i]
-        if a in ("--dir", "--file", "--home", "--agy-dir", "--permitir", "--log") and i + 1 < len(argv):
+        if a in ("--dir", "--file", "--home", "--agy-dir", "--permitir", "--log", "--nomes-diff") and i + 1 < len(argv):
             v = argv[i + 1]
             if a == "--dir":
                 dirs.append(v)
@@ -387,6 +610,8 @@ def main(argv):
                 agy_dir = v
             elif a == "--permitir":
                 permitir = v
+            elif a == "--nomes-diff":
+                nomes_diff = v
             else:
                 log = v
             i += 2
@@ -399,7 +624,7 @@ def main(argv):
     if permitir is not None and not permitir.strip():
         print("erro: --permitir-segredo exige um motivo", file=sys.stderr)
         return 64
-    if (dirs or files) and not home:
+    if (dirs or files or nomes_diff) and not home:
         home = os.environ.get("HOME") or os.environ.get("USERPROFILE") or str(Path.home())
     arq_nomes, arq_conteudo, limites = [], [], []
     # --file ARQ: valida realpath/pasta_proibida (duro), nome_sensivel (liberável), tamanho e binário antes de ler
@@ -407,12 +632,22 @@ def main(argv):
     for f in files:
         cf = checar_arquivo(f, home, agy_dir)
         if cf["duro"]:
-            print(f"erro: {cf['duro']}. Sem exceção por --permitir-segredo; use a pasta mínima do trabalho.", file=sys.stderr)
+            print(f"erro: -f bloqueado: {cf['duro']}. Sem exceção por --permitir-segredo; use a pasta mínima do trabalho.", file=sys.stderr)
             return 67
         info_files.append((f, cf))
     for _f, cf in info_files:
         if cf["nome"]:
             arq_nomes.append(f"-f: {cf['nome']}")
+    if nomes_diff:
+        try:
+            duro, sensiveis = checar_nomes_diff(nomes_diff, home, agy_dir)
+        except (OSError, ValueError) as e:
+            print(f"erro: não consegui conferir os nomes do diff: {e}", file=sys.stderr)
+            return 64
+        if duro:
+            print(f"erro: --staged/--diff-base bloqueado: {duro}. Sem exceção por --permitir-segredo; tire o arquivo do diff.", file=sys.stderr)
+            return 67
+        arq_nomes += [f"diff: {n}" for n in sensiveis]
     total_f = 0
     for f, cf in info_files:
         if cf["erro"]:
@@ -440,12 +675,10 @@ def main(argv):
             print(f"erro: não consegui ler {f}: {e}", file=sys.stderr)
             return 66
         texto = dados.decode("utf-8", errors="replace")
-        for tipo, rx in PADROES:
-            if rx.search(texto):
-                arq_conteudo.append(f"-f: {f} (conteúdo: {tipo})")
+        arq_conteudo += [f"-f: {f} (conteúdo: {tipo})" for tipo, _ in achar(texto)]
     if so_arquivos:
         if (arq_nomes or arq_conteudo) and permitir is None:
-            _emitir_erros_arquivos(arq_nomes, arq_conteudo)
+            _emitir_erros_arquivos([_nome_exibivel(a) for a in arq_nomes + arq_conteudo])
             return 67
         return 0
     try:
@@ -459,7 +692,8 @@ def main(argv):
         if motivo:
             print(f"erro: --add-dir/--editar bloqueado ({motivo}): {d}. Use a pasta mínima do trabalho.", file=sys.stderr)
             return 67
-    achados = [nome for nome, rx in PADROES if rx.search(s)]
+    achados = [(tipo, _onde(s, pos)) for tipo, pos in achar(s)]
+    grandes = []
     for d in dirs:
         r = varrer(d, home, agy_dir)
         if r["duro"]:
@@ -468,33 +702,40 @@ def main(argv):
             return 67
         arq_nomes += [f"{d}: {x}" for x in r["nomes"]]
         arq_conteudo += [f"{d}: {x} (conteúdo: {t})" for x, t in r["conteudo"]]
+        grandes += [f"{d}: {x}" for x in r["grandes"]]
         if r["limite"]:
             limites.append(r["limite"])
-    if limites:
-        if permitir is None:
-            for m in limites:
-                print(f"erro: varredura incompleta ({m}); por segurança nada foi enviado. "
-                      "Use a pasta mínima do trabalho ou --permitir-segredo MOTIVO.", file=sys.stderr)
-            return 67
-        achados.append("varredura incompleta (limite)")
-    if achados or arq_nomes or arq_conteudo:
-        tipos = sorted(set(achados))
+    if grandes:
+        print(f"AVISO: {len(grandes)} arquivo(s) de texto acima de {MAX_ARQ_CONTEUDO // 1024} KB sem conteúdo varrido: "
+              + ", ".join(_nome_exibivel(x) for x in grandes[:3]) + ("…" if len(grandes) > 3 else ""), file=sys.stderr)
+    arqs = [_nome_exibivel(a) for a in dict.fromkeys(arq_nomes + arq_conteudo)]
+    if permitir is None and (limites or achados or arqs):
+        for m in limites:
+            print(f"erro: varredura incompleta ({m}); por segurança nada foi enviado. "
+                  "Use a pasta mínima do trabalho ou --permitir-segredo MOTIVO.", file=sys.stderr)
+        for t, onde in sorted(set(achados)):
+            print(f"erro: possível segredo no pedido ({t}{', em ' + _nome_exibivel(onde) if onde else ''}); valor não exibido. "
+                  "Remova-o ou use --permitir-segredo MOTIVO.", file=sys.stderr)
+        _emitir_erros_arquivos(arqs)
+        return 67
+    if limites or achados or arqs:
+        tipos = sorted({t for t, _ in achados} | ({"varredura incompleta (limite)"} if limites else set()))
         if arq_nomes:
             tipos.append("arquivo sensível por nome")
         if arq_conteudo:
             tipos.append("segredo em conteúdo de arquivo")
-        if permitir is None:
-            for t in sorted(set(achados)):
-                print(f"erro: possível segredo no pedido ({t}); valor não exibido. Remova-o ou use --permitir-segredo MOTIVO.", file=sys.stderr)
-            _emitir_erros_arquivos(arq_nomes, arq_conteudo)
-            return 67
+        arqs = [f"pedido: {_nome_exibivel(onde) if onde else 'texto'} ({t})" for t, onde in sorted(set(achados))] + arqs
         print(f"AVISO: segredo liberado por --permitir-segredo ({', '.join(tipos)}); motivo registrado.", file=sys.stderr)
+        for a in arqs[:20]:
+            print(f"  liberado: {a}", file=sys.stderr)
+        if len(arqs) > 20:
+            print(f"  … e mais {len(arqs) - 20}" + (" (lista completa em seguranca.jsonl)" if log else ""), file=sys.stderr)
         if log:
             try:
                 Path(log).parent.mkdir(parents=True, exist_ok=True)
-                with open(log, "a", encoding="utf-8") as h:
+                with open(log, "a", encoding="utf-8", errors="replace") as h:
                     h.write(json.dumps({"quando": datetime.datetime.now().isoformat(timespec="seconds"), "tipos": tipos,
-                                        "motivo": permitir.strip()[:200]}, ensure_ascii=False) + "\n")
+                                        "arquivos": arqs, "motivo": permitir.strip()[:200]}, ensure_ascii=False) + "\n")
             except OSError as e:
                 print(f"erro: não consegui registrar a liberação ({e}); nada enviado.", file=sys.stderr)
                 return 67

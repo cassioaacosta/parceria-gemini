@@ -108,3 +108,44 @@ fi
 grep -qF 'K=~/.claude/skills/parceria-gemini/references' "$SKILL/SKILL.md" && ! grep -qF '<pasta-da-skill>' "$SKILL/SKILL.md"; t $? "SKILL.md tem fallback real de K sem <pasta-da-skill>"
 grep -qF 'seguranca' "$SKILL/SKILL.md"; t $? "SKILL.md cita --modo seguranca"
 ! grep -qF 'docs.google.com/document/d/SEU_DOC_ID' "$SKILL/SKILL.md" && ! grep -qF 'docs.google.com/document/d/SEU_DOC_ID' "$AQUI/../claude-ai/SKILL.md"; t $? "SKILL.md e claude-ai/SKILL.md sem URL pronta com SEU_DOC_ID"
+# v1.16.2 (1.1): --staged/--diff-base não enviam .env nem segredo em linha de diff
+FAKE_MODO=ok; R3="$T/repo3"; git init -q -b main "$R3"; mkdir -p "$R3/sub"; g3() { git -C "$R3" -c core.autocrlf=false -c user.name=t -c user.email=t@t "$@"; }
+printf 'A=1\n' > "$R3/.env"; printf 'oi\n' > "$R3/a.txt"; g3 add -A; g3 commit -q -m a
+# drun PASTA opções...: chama o wrapper com cwd em PASTA (caminhos absolutos)
+drun() { local d="$1"; shift; ( cd "$d" && FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$T/resp.md" "$@" >"$T/out.txt" 2>"$T/err.txt" ); RC=$?; }
+printf 'A=2\n' > "$R3/.env"; g3 add -A
+nova; drun "$R3/sub" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ] && grep -q "\.env" "$T/err.txt"; t $? "1.16.2: --staged com .env (de uma subpasta) dá 67 sem chamar o agy (rc=$RC)"
+nova; drun "$R3" --staged --permitir-segredo "env de teste"; [ $RC -eq 0 ] && tail -n 1 "$ST/seguranca.jsonl" | grep -q "\.env" && grep -q "\.env" "$T/err.txt"; t $? "1.16.2: .env do diff liberado sai listado no aviso e no registro (rc=$RC)"
+g3 commit -q -m b; nova; drun "$R3" --diff-base HEAD~1; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: --diff-base com .env dá 67 (rc=$RC)"
+g3 mv .env config.txt; nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: git mv .env config.txt dá 67 (rc=$RC)"
+g3 reset -q --hard; g3 rm -q .env; nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: .env apagado no diff dá 67, não 66 (rc=$RC)"
+g3 commit -q -m c; printf 'DB_PASSWORD''=correcthorse\n' > "$R3/conf.txt"; g3 add -A
+nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ] && ! grep -q "correcthorse" "$T/err.txt"; t $? "1.16.2: segredo em linha + do diff dá 67 (rc=$RC)"
+g3 reset -q --hard; mkdir -p "$R3/bk/.ssh"; printf 'Host x\n' > "$R3/bk/.ssh/config"; g3 add -A
+nova; drun "$R3" --staged --permitir-segredo "quero"; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: .ssh no diff bloqueia mesmo com --permitir-segredo (rc=$RC)"
+g3 reset -q --hard; printf 'def f(password: str): ...\n' > "$R3/b.py"; g3 add -A; g3 rm -q a.txt
+nova; drun "$R3" --staged; [ $RC -eq 0 ] && grep -q "def f" "$T/args.log"; t $? "1.16.2: diff comum com arquivo apagado passa (rc=$RC)"
+# v1.16.2 (1.9): troca de modelo só com cota esgotada e nunca depois de tempo esgotado
+for m in cota_projeto cota_124; do nova; FAKE_MODO=$m run; [ $RC -ne 0 ] && [ "$(grep -c '^---$' "$T/args.log")" = 1 ]; t $? "1.16.2: $m não troca de modelo (rc=$RC)"; done
+# v1.16.2 (1.5): --allow compara uma foto do worktree antes e depois
+if [ -n "${WT:-}" ] && [ -d "$WT" ]; then
+  gw() { git -C "$WT" -c core.autocrlf=false -c user.name=t -c user.email=t@t "$@"; }
+  printf '*.log\n' > "$WT/.gitignore"; printf 'um\n' > "$WT/fixo.txt"; gw add -A; gw commit -q -m base; printf 'velho\n' > "$WT/x.log"; H0="$(gw rev-parse HEAD)"
+  # rd COMANDO TRECHO DESCRIÇÃO: o agy falso roda COMANDO; espera 68 citando TRECHO; depois restaura o worktree
+  rd() {
+    nova; FAKE_CMD="$1" FAKE_MODO=roda run --editar "$WT" --allow '*.md'; [ $RC -eq 68 ] && grep -q "$2" "$T/err.txt"; t $? "1.16.2: --allow vê $3 (rc=$RC)"
+    gw update-index --no-assume-unchanged fixo.txt >/dev/null 2>&1; gw checkout -q -f auto/teste-smoke; gw reset -q --hard "$H0"
+    gw branch -q -D auto/desvio 2>/dev/null; printf 'velho\n' > "$WT/x.log"; rm -f "$WT/novo.log"
+  }
+  rd 'echo y > fixo.txt; git -c user.name=t -c user.email=t@t commit -qam z' "HEAD" "commit feito pelo agy"
+  rd 'git mv fixo.txt a.md' "fixo.txt" "git mv para nome permitido"
+  rd 'echo novo > novo.log' "novo.log" "arquivo ignorado novo"
+  rd 'echo outro > x.log' "x.log" "arquivo ignorado alterado"
+  rd 'git update-index --assume-unchanged fixo.txt; echo y > fixo.txt' "fixo.txt" "arquivo assume-unchanged"
+  rd 'git checkout -q -b auto/desvio' "branch" "troca de branch"
+  nova; FAKE_LOG="$T/args.log" FAKE_MODO=roda FAKE_CMD='echo x > ok.md' bash "$W" "$T/pedido.md" "$WT/resposta.txt" --editar "$WT" --allow '*.md' >/dev/null 2>"$T/err.txt"; RC=$?
+  [ $RC -eq 0 ] && [ -s "$WT/resposta.txt" ]; t $? "1.16.2: RESPOSTA dentro do worktree não dá 68 falso (rc=$RC)"; rm -f "$WT/ok.md" "$WT/resposta.txt"
+  printf 'pendente\n' > "$WT/antes.txt"; nova; FAKE_MODO=ok run --editar "$WT" --permitir-sujo --allow '*.md'; [ $RC -eq 0 ]; t $? "1.16.2: alteração anterior à chamada não conta no --allow (rc=$RC)"; rm -f "$WT/antes.txt" "$WT/x.log"
+fi
+! ls "$ST/.tmp"/[0-9]*-[0-9]*.* >/dev/null 2>&1; t $? "1.16.2: nenhum temporário da chamada sobra em .tmp"
+FAKE_MODO=ok
