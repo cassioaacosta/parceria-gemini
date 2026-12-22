@@ -51,7 +51,7 @@ Leia o código de saída antes da resposta; o stderr diz o próximo passo. `stat
 
 | Saída | O que fazer |
 |---|---|
-| 1 | outra falha: leia `problema=` e repita no máximo 1 vez |
+| 1 | outra falha: leia `problema=` e repita no máximo 1 vez; se for cota, não repita |
 | 3 | o modelo recusou: reformule ou use `--model gemini-4-carbon-high` |
 | 64, 65, 66 | corrija o argumento; reduza o pedido (pasta grande vai por `--add-dir`); corrija o caminho |
 | 67 | segredo ou pasta proibida: regra 6 |

@@ -75,6 +75,11 @@ class Registrar(CopiaSkill):
         r = self.reg({"status": "ERROR", "response": ""}, "warning: mcp server init timed out\nno output produced: a tool required the command permission", "1")
         self.assertEqual(r.returncode, 69, r.stdout)
 
+    def test_negada_na_edicao_avisa_do_worktree(self):
+        r = self.reg({"status": "ERROR", "response": ""}, "no output produced: a tool required the command permission", "1", AGY_REG_EDITAR="D:/wt")
+        self.assertEqual(r.returncode, 69)
+        self.assertIn("--permitir-sujo", r.stderr)
+
     def test_licao_so_de_resposta_boa(self):
         texto = "[GEMINI→CLAUDE] x\n---\nCONFIANÇA: alta\nLIÇÃO: texto cortado no meio"
         self.reg({"status": "ERROR", "response": texto}, "", "1")
