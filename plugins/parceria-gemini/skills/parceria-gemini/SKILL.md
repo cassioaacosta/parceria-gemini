@@ -47,15 +47,16 @@ bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
 - **Tempo no Bash:** `barato` leva até 90 s e `padrao` até 240 s: passe `timeout: 300000`. `caro` leva até 600 s: `run_in_background: true`, e siga com o que não depende dele.
 
-O wrapper imprime `status=… problema=…` e explica a falha no stderr:
+Leia o código de saída antes da resposta; o stderr diz o próximo passo. `status=SUCCESS` com `--editar` não prova que houve edição.
 
 | Saída | O que fazer |
 |---|---|
+| 1, 3 | falha geral: leia `problema=` e repita no máximo 1 vez; recusa do modelo: reformule |
 | 64, 65, 66 | corrija o argumento; reduza o pedido (pasta grande vai por `--add-dir`); corrija o caminho |
 | 67 | segredo ou pasta proibida: regra 6 |
 | 68 | o agy mexeu fora do `--allow`: revise o diff antes de aproveitar |
 | 69 | o agy tentou uma ação negada: mande o conteúdo com `-f` ou colado e repita |
-| 124 | acabou o tempo: retome com o `--resume` impresso, divida a tarefa ou aumente `--timeout`; repetir igual gasta a cota de novo, e subir de nível só demora mais |
+| 124 | acabou o tempo, e a resposta marcada `[RESPOSTA PARCIAL` está incompleta: retome com o `--resume` impresso, divida a tarefa ou aumente `--timeout`; repetir igual gasta a cota de novo, e subir de nível só demora mais |
 | 127 | agy ausente |
 
 Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Plugin do agy: `agy plugin install <raiz do repo>/plugins/parceiro-do-claude-antigravity`. Abra os arquivos de `references/` só no caso indicado.

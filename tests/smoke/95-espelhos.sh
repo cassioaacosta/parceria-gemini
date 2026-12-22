@@ -3,7 +3,7 @@
 RAIZ="$AQUI/.."; AGP="$RAIZ/plugins/parceiro-do-claude-antigravity"
 cmp -s "$RAIZ/gemini-web/parceiro-do-claude.md" "$SKILL/references/gem-parceiro-do-claude.md"; t $? "v1.15: espelho gemini-web = references/gem-parceiro-do-claude.md"
 diff <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$AGP/skills/parceiro-do-claude/SKILL.md" | grep '^## ') <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$RAIZ/gemini-web/parceiro-do-claude.md" | grep '^## ') >/dev/null; t $? "v1.15: plugin Antigravity tem as mesmas seções ## da habilidade web (de IDENTIDADE E PAPÉIS em diante)"
-for M in '[CLAUDE→GEMINI]' '[GEMINI→CLAUDE]' 'CONFIANÇA' 'FONTES' 'STATUS: BLOQUEADO' 'LIÇÃO:' '#retro' 'PATCH DAS REFERENCES'; do grep -qF -- "$M" "$AGP/skills/parceiro-do-claude/SKILL.md" || { echo "falta $M"; false; } || break; done; t $? "v1.15: plugin Antigravity mantém os marcadores do protocolo"
+FALTA=""; for M in '[CLAUDE→GEMINI]' '[GEMINI→CLAUDE]' 'CONFIANÇA' 'FONTES' 'STATUS: BLOQUEADO' 'LIÇÃO:' '#retro' 'PATCH DAS REFERENCES'; do grep -qF -- "$M" "$AGP/skills/parceiro-do-claude/SKILL.md" || FALTA="$FALTA $M"; done; [ -z "$FALTA" ]; t $? "v1.15: plugin Antigravity mantém os marcadores do protocolo (falta:$FALTA)"
 ! grep -qiE 'drive|canvas' "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity sem instruções exclusivas da web (Drive/Canvas)"
 VJ=$(sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' "$AGP/plugin.json"); VS=$(sed -n 's/^# Parceiro do Claude — Antigravity v\([0-9.]*\) .*/\1/p' "$AGP/skills/parceiro-do-claude/SKILL.md")
 [ "$VJ" = "1.2.0" ] && [ "$VS" = "1.2" ] && grep -q "parceiro-do-claude-antigravity\` | 1.2 |" "$RAIZ/README.md"; t $? "v1.15: plugin Antigravity v1.2 alinhado entre plugin.json, SKILL.md e README ($VJ/$VS)"

@@ -5,6 +5,8 @@
   - "Bloqueador objetivo → acate" virou "confirme antes": o Opus 5.6 tende a tratar aviso de outro agente como regra. Risco grave confirmado continua sendo motivo para parar e avisar.
   - `K` precisa ser definido em cada chamada do Bash; `CLAUDE_PLUGIN_ROOT` não chega ao shell.
   - Fechamento: SKILL.md e `autoaprimoramento.md` diziam coisas opostas; agora só há uma lista de casos. Histórico de versões fora do SKILL.md.
+  - Wrapper: 124 para tempo esgotado, inclusive quando o próprio agy desiste antes, com o `--resume` pronto e a resposta parcial marcada; 69 para ferramenta negada (os dois davam 1); aviso de `--cego` com contexto anterior e de `--editar` sem alteração; agy sem stdin e sem `OLDPWD`. Quem usa o código de saída em script precisa rever.
+  - `tools/eval/`: comparação entre versões da skill em vários modelos, com agy falso; roda só sob demanda.
   - Habilidade do Antigravity v1.2: sem subagentes em headless, que encerravam a chamada sem entregar nada.
 - v1.16.2 (22/12/2026), detalhes:
   - **Aviso de segurança.** Da v1.15.0 à v1.16.1, `--staged` e `--diff-base` deixavam passar um `.env`: no diff cada linha começa com `+` ou `-`, o que o padrão de segredos não previa, e os nomes dos arquivos do diff não eram conferidos. O conteúdo ia para o Gemini sem bloqueio nem registro. Se você usou essas opções com um `.env` (ou outro arquivo de segredos) no diff, considere os valores expostos e troque-os.
