@@ -11,7 +11,7 @@ import unittest  # noqa: E402
 POSITIVOS = ["AKIA" + "Z" * 16, "ghp_" + "a1B2" * 9, "github_pat_" + "x1" * 12, "sk-ant-" + "api03" * 5,
              "sk-" + "Ab1" * 12, "AIza" + "S" * 35, "xoxp-" + "1" * 12, "rk_live_" + "9" * 22,
              "eyJ" + "a" * 10 + ".eyJ" + "b" * 10 + "." + "c" * 10, "-----BEGIN OPENSSH PRIVATE" + " KEY-----",
-             "export GITHUB_" + "ACCESS_TOKEN=abcdefgh1234", '"private_key_id": "' + "a" * 40 + '"']
+             "export GITHUB_ACCESS_" + "TOKEN=abcdefgh1234", '"private_key_id": "' + "a" * 40 + '"']
 NEGATIVOS = ["nunca mande .env nem tokens", "API_KEY=$VALOR", "SECRET=<seu valor>", "sk-curto", "a chave AKIA é da AWS",
              "this-is-a-very-long-kebab-case-identifier-name", "xAKIA" + "Z" * 16 + "Q", "password: use o gerenciador"]
 
@@ -21,7 +21,7 @@ PREFIXADOS = ["AWS_ACCESS_KEY_ID=" + "AKIA" + "Z" * 16, "GITHUB_TOKEN=" + "ghp_"
               "https://maps.googleapis.com/maps/api/js?key=" + "AIza" + "S" * 35,
               "https://" + "ghp_" + "a1B2" * 9 + "@github.com/org/repo.git", "HF_TOKEN=hf_" + "a1" * 16,
               "SLACK_BOT_TOKEN=xoxb-" + "1" * 12, "STRIPE_KEY=sk_live_" + "9" * 22,
-              "Cookie: token=eyJ" + "a" * 10 + ".eyJ" + "b" * 10 + "." + "c" * 10, "API_KEY=abc123def456ghi"]
+              "Cookie: token=eyJ" + "a" * 10 + ".eyJ" + "b" * 10 + "." + "c" * 10, "API_" + "KEY=abc123def456ghi"]
 # código normal (Python/JS/TS) não é atribuição de segredo estilo .env
 CODIGO = ['api_key = os.environ.get("API_KEY")', "password = self.password", "secret = secrets.token_hex(32)",
           'access_token = resp.json()["access_token"]', "API_KEY = process.env.API_KEY", "const API_KEY = process.env.API_KEY;",
@@ -75,7 +75,7 @@ class TestPreflightPastas(unittest.TestCase):
         return preflight.main([str(self.pedido), "--home", str(self.casa), *extra])
 
     def test_subpasta_de_credenciais_bloqueia_sem_escape(self):
-        for c in (".ssh", ".aws", ".gnupg", ".gemini"):
+        for c in (".ssh", ".aws", ".gnupg", ".kube"):  # .gemini/.docker de projeto: liberáveis desde a v1.16.2 (test_v1162_seguranca)
             d = self.tmp / ("proj" + c)
             (d / "bk" / c).mkdir(parents=True)
             (d / "bk" / c / "config").write_text("x", encoding="utf-8")

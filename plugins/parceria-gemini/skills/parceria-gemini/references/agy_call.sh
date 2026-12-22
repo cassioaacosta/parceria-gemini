@@ -42,11 +42,11 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
 PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sair); vazio dá exit 64; todas as demais checagens valem.
---permitir-segredo MOTIVO: libera um possível segredo no pedido ou arquivo .env*/.pem/.key na pasta enviada (nunca HOME, raiz, .ssh/.aws/.gnupg/.gemini/.kube/.docker nem a pasta do agy); o motivo vai para seguranca.jsonl no estado.
--f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler). Fora de repositório git, --staged/--diff-base dão 64.
+--permitir-segredo MOTIVO: libera um possível segredo no pedido, arquivo .env*/.pem/.key ou pasta .gemini/.docker de projeto (nunca HOME, raiz, .ssh/.aws/.gnupg/.kube, .gemini/.docker de HOME nem a pasta do agy); a lista do que foi liberado e o motivo vão para seguranca.jsonl no estado.
+-f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler); os nomes de arquivo do diff passam pelas mesmas checagens. Fora de repositório git, --staged/--diff-base dão 64.
 --modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude".
---editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) confere depois da chamada os arquivos alterados/novos do worktree (falha fechado em erro do git) e dá exit 68 com a lista se algum ficar fora (nada é revertido).
-Cota esgotada (RESOURCE_EXHAUSTED/quota/rate-limit/HTTP 429 em stderr ou campo error): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-*) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
+--editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) compara o worktree antes e depois da chamada (inclusive ignorados pelo git, HEAD e branch; falha fechado) e dá exit 68 com a lista se algo ficar fora (nada é revertido).
+Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-*) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
@@ -101,7 +101,7 @@ PEDIDO="$1"; SAIDA="$2"; shift 2
 TMP="$ST/.tmp"; mkdir -p "$TMP"
 ID="$(date +%s)-$$"
 VAZIO="$TMP/vazio-$$"
-limpar_tmp() { rm -f "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$TMP/$ID.prompt" "$TMP/$ID.stdin" "$TMP/$ID.cap"; rm -rf -- "$VAZIO"; }
+limpar_tmp() { rm -f -- "$TMP/$ID".*; rm -rf -- "$VAZIO"; }
 trap limpar_tmp EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -300,12 +300,13 @@ PROMPT="$(cat -- "$TMP/$ID.prompt"; echo x)"; PROMPT="${PROMPT%x}"
 # os demais argumentos são medidos como serão passados.
 ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
 # preflight.py (só stdlib): segredos no pedido (exit 67, sem ecoar o valor), .env*/.pem/.key por nome e pastas proibidas
-# (HOME, raiz, .ssh/.aws/.gnupg/.gemini/.kube/.docker, pasta do agy) no --add-dir/--editar/-f, e o tamanho real da linha de comando.
+# (HOME, raiz, .ssh/.aws/.gnupg/.kube, .gemini/.docker de HOME, pasta do agy) no --add-dir/--editar/-f, e o tamanho real da linha de comando.
 # Roda também no --seco e na cópia congelada. --permitir-segredo MOTIVO libera só conteúdo/nome e grava em seguranca.jsonl.
 PF=()
 for _x in ${PF_ENV[@]+"${PF_ENV[@]}"}; do PF+=("$_x"); done
 for _x in ${PF_F[@]+"${PF_F[@]}"}; do PF+=("$_x"); done
 for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
+if [ "$STAGED" -eq 1 ] || [ -n "$DIFF_BASE" ]; then PF+=(--nomes-diff "$(to_m "$TMP/$ID.prompt.nomes")"); fi  # nomes dos arquivos do diff
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
 PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
 case "$PFRC" in
@@ -354,19 +355,24 @@ chamar() {
     ( cd -P -- "$VAZIO" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
   fi
 }
+# --allow: foto do worktree antes e depois da chamada (wrapper_util.py); a conferência vem antes de registrar e de mover RESPOSTA
+if [ "${#ALLOW[@]}" -gt 0 ]; then "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" || exit 64; fi
 INI=$(date +%s)
 chamar; COD=$?
 # cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
 if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FALLBACK" ] \
    && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null \
-   && "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")"; then
+   && "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")" "$COD"; then
   echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK." >&2
   printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null
   MODELO="$FALLBACK"
   ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
   chamar; COD=$?
 fi
-SEG=$(( $(date +%s) - INI ))
+SEG=$(( $(date +%s) - INI )); FORA=0
+if [ "${#ALLOW[@]}" -gt 0 ]; then
+  MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- "${ALLOW[@]}" || FORA=1
+fi
 env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
@@ -381,12 +387,5 @@ else
   echo "erro: registrar.py não gerou arquivo de saída em $TMP/$ID.out" >&2
   [ "$RC" -eq 0 ] && RC=1
 fi
-# --allow: confere os arquivos alterados/novos do worktree (não reverte nada; falha fechado em erro do git)
-if [ -n "$EDITAR" ] && [ "${#ALLOW[@]}" -gt 0 ]; then
-  _DIFF_OUT="$(git -C "$EDITAR" -c core.quotePath=false diff --name-only HEAD 2>/dev/null)" || { echo "erro: git diff falhou ao conferir --allow no worktree: $EDITAR" >&2; exit 68; }
-  _NEW_OUT="$(git -C "$EDITAR" -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null)" || { echo "erro: git ls-files falhou ao conferir --allow no worktree: $EDITAR" >&2; exit 68; }
-  if ! printf '%s\n%s\n' "$_DIFF_OUT" "$_NEW_OUT" | MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/preflight.py")" --conferir-allow -- "${ALLOW[@]}"; then
-    exit 68
-  fi
-fi
+[ "$FORA" -eq 0 ] || exit 68
 exit $RC
