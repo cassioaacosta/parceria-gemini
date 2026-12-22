@@ -4,7 +4,7 @@
 SY="$AQUI/../tools/sync.sh"; ALVO="$T/alvo"; BK="$T/bk"; SYST="$T/sy-estado"; sy() { HOME="$T/h" AGY_STATE_DIR="$SYST" SYNC_BACKUP_DIR="$BK" bash "$SY" "$@"; }
 chk "v1.14: bash -n sync.sh" bash -n "$SY"
 mkdir -p "$ALVO/references/projetos" "$ALVO/references/propostas" "$ALVO/references/__pycache__"
-printf 'Doc https://docs.google.com/document/d/1AbC_dEf-123/edit\n# x v0.1\n' > "$ALVO/SKILL.md"
+printf -- '---\nname: parceria-gemini\n---\nDoc https://docs.google.com/document/d/1AbC_dEf-123/edit\n# x v0.1\n' > "$ALVO/SKILL.md"
 printf 'uso\n' > "$ALVO/references/uso.jsonl"; printf 'minhas licoes\n' > "$ALVO/references/licoes.md"; printf '{"ultima":"x"}' > "$ALVO/references/.estado.json"
 printf 'p\n' > "$ALVO/references/projetos/p.json"; printf 'q\n' > "$ALVO/references/propostas/q.md"; printf 'c\n' > "$ALVO/references/__pycache__/c.pyc"; printf 'velho\n' > "$ALVO/references/obsoleto.md"
 sy --destino "$ALVO" --seco >"$T/sy1.out" 2>&1; RC=$?
@@ -21,11 +21,11 @@ sy --destino "$ALVO" >"$T/sy2.out" 2>&1; RC=$?
 [ "$(cat "$ALVO/references/uso.jsonl")" = uso ] && [ "$(cat "$ALVO/references/licoes.md")" = "minhas licoes" ] && [ -f "$ALVO/references/.estado.json" ] && [ -f "$ALVO/references/projetos/p.json" ] && [ -f "$ALVO/references/propostas/q.md" ] && [ -f "$ALVO/references/__pycache__/c.pyc" ]; t $? "v1.14: sync preserva uso, licoes, estado, projetos, propostas e __pycache__"
 ! grep -q "1AbC_dEf-123" "$ALVO/SKILL.md" && ! grep -q "1AbC_dEf-123" "$T/sy2.out" && ! grep -q "FAKE_doc_id_teste" "$ALVO/SKILL.md" && grep -qF '`doc_id` em `$AGY_STATE_DIR/config.json`' "$ALVO/SKILL.md" && ! grep -q "docs\.google\.com/document/d/" "$ALVO/SKILL.md"; t $? "v1.15: sync não injeta o Doc ID no SKILL.md (vive em config.json) "
 cmp -s "$REF/agy_call.sh" "$ALVO/references/agy_call.sh" || diff -q "$SKILL/references/agy_call.sh" "$ALVO/references/agy_call.sh" >/dev/null; t $? "v1.14: sync copia os arquivos da skill"
-[ ! -e "$ALVO/references/obsoleto.md" ]; t $? "v1.14: sync remove arquivo que saiu da origem"
+[ -f "$ALVO/references/obsoleto.md" ] && grep -q "references/obsoleto.md" "$T/sy2.out"; t $? "v1.16.2: sem manifesto, arquivo que não veio do sync fica e gera aviso (a remoção pelo manifesto está na 62)"
 [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && [ -f "$BK"/parceria-gemini-*/references/obsoleto.md ] && [ -f "$BK"/parceria-gemini-*/SKILL.md ]; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"
 sy --destino "$ALVO" >"$T/sy3.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -qx "nada a mudar" "$T/sy3.out" && [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ]; t $? "v1.14: segunda execução é idempotente (nada a mudar, sem novo backup)"
-mkdir -p "$T/novo-alvo"; printf '# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
+mkdir -p "$T/novo-alvo"; printf -- '---\nname: parceria-gemini\n---\n# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
 sy --destino "$T/novo-alvo" >"$T/sy4.out" 2>&1; ! grep -q "Doc ID" "$T/sy4.out" && grep -qF '`doc_id` em `$AGY_STATE_DIR/config.json`' "$T/novo-alvo/SKILL.md" && ! grep -q "docs\.google\.com/document/d/" "$T/novo-alvo/SKILL.md"; t $? "v1.15.1: sem Doc ID no alvo grava SKILL.md sem URL (doc_id no config.json) e sem aviso"
 sy --foo >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ]; t $? "v1.14: sync opção desconhecida sai 64 (rc=$RC)"
 mkdir -p "$T/skills"; HOME="$T/h" SYNC_BACKUP_DIR="$T/skills/bk" bash "$SY" --destino "$T/novo-alvo" >/dev/null 2>&1; RC=$?; [ $RC -eq 64 ] && [ ! -e "$T/skills/bk" ]; t $? "v1.14: backup dentro de skills/ é recusado sem criar a pasta (rc=$RC)"

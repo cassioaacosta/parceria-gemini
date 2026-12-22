@@ -29,8 +29,10 @@ nova; run --nivel barato --add-dir "$RAIZD"; [ $RC -eq 67 ] && grep -q "raiz do 
 mkdir -p "$T/lad/agy/bin"; cp "$T/fake-agy.sh" "$T/lad/agy/bin/agy"; chmod +x "$T/lad/agy/bin/agy"
 nova; AGY_BIN="$T/lad/agy/bin/agy" run --nivel barato --add-dir "$T/lad/agy"; [ $RC -eq 67 ]; t $? "v1.15: --add-dir na pasta do agy dá 67 (rc=$RC)"
 printf '[CLAUDE→GEMINI] x\nchave %s\n' "$K1" > "$T/seg.md"
-C0=$(ls "$REF/.tmp" 2>/dev/null | grep -c congelado); nova; segrun --editar "$WT" --nivel barato; C1=$(ls "$REF/.tmp" 2>/dev/null | grep -c congelado)
-[ $RC -eq 67 ] && [ ! -s "$T/args.log" ] && [ "$C1" = "$C0" ]; t $? "v1.15: cópia congelada roda o preflight e é removida (rc=$RC, congeladas $C0->$C1, $(ls "$REF/.tmp" 2>/dev/null | tr '\n' ' '))"
+if tem_wt 80-seguranca; then
+  nova; segrun --editar "$WT" --nivel barato; C1=$(congeladas)
+  [ $RC -eq 67 ] && [ ! -s "$T/args.log" ] && [ -d "$ST/.tmp" ] && [ "$C1" = 0 ]; t $? "v1.15: cópia congelada roda o preflight e é removida (rc=$RC, sobraram $C1)"
+fi
 python "$REF/autoaprimorar.py" --force --embutir > "$T/aa.out" 2>/dev/null; PD="$(sed -n 's/^PEDIDO: //p' "$T/aa.out" | tr -d '\r')"
 [ -n "$PD" ] && python "$REF/preflight.py" "$PD" --home "$T/hh" >/dev/null; t $? "v1.15: o pedido do próprio autoaprimorar (que cita .env) passa no preflight"
 cat "$SKILL"/SKILL.md "$SKILL"/references/*.md "$AQUI"/../README.md > "$T/docs.md"; python "$REF/preflight.py" "$T/docs.md" >/dev/null; t $? "v1.15: a documentação da skill não dispara o preflight"

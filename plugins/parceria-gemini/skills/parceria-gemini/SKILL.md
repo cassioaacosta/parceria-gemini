@@ -1,9 +1,9 @@
 ---
 name: parceria-gemini
-description: Dupla Claude ⇄ Gemini. No Claude Code: Antigravity CLI (agy, references/agy_call.sh); Gemini web só para apps Google, Deep Research e imagens. Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão crítica e pesquisa web atual (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, código local trivial ou enviar segredos.
+description: 'Dupla Claude ⇄ Gemini. No Claude Code: Antigravity CLI (agy, references/agy_call.sh); Gemini web só para apps Google, Deep Research e imagens. Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão crítica e pesquisa web atual (#retro, [GEMINI→CLAUDE]). Não use para perguntas factuais simples, código local trivial ou enviar segredos.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.16.1
+# Parceria Claude ⇄ Gemini — v1.16.2
 
 Dupla de trabalho: o Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica (red team). Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`). Outras úteis na web: `get-more-perspectives`, `argus`, `generate-fresh-ideas`, `match-my-writing-style`.
 Delegue só o que o Gemini faz melhor ou o que pede olhar independente; diga no CONTEXTO o que já foi validado localmente.
@@ -67,6 +67,7 @@ Use `--projeto <nome>`: ao retomar, leia só `projetos.py contexto <nome>`; ao f
 5. Verifique flags do agy contra `--help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
+- v1.16.2 (22/12/2026): **segurança:** da v1.15.0 à v1.16.1, `--staged` e `--diff-base` deixavam um `.env` ir para o Gemini; quem usou essas opções com segredos no diff deve trocá-los. Também: `description` em YAML válido; `sync.sh` só mexe em instalações da skill e só remove o que ele mesmo instalou; `config.json` inválido dá erro; `--status` conta os tokens uma vez (detalhes em `references/changelog.md`).
 - v1.16.1 (21/12/2026): `wrapper_util.py` descarta NUL antes do preflight e aceita `-f --`; testes novos.
 - v1.16.0 (21/12/2026): montagem do pedido do wrapper movida para `wrapper_util.py` (lançador segue em bash: o Python empacotado não enxerga o agy); `agy_call.sh` abaixo de 400 linhas; `--help` cita `.kube`/`.docker`; docstring de `projetos.py` aponta as travas em `$AGY_STATE_DIR/.tmp/locks`.
 - v1.15.1 (21/12/2026): correções das revisões finais (agy): `-f` pelo preflight, symlinks de arquivo, `--allow` com quotePath e fail-closed, regex 429 do fallback, validação de SAIDA, restos só em `$AGY_STATE_DIR/.tmp`, SKILL.md sem URL do Doc (`doc_id` só no `config.json`); testes alinhados.

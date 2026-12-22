@@ -152,7 +152,9 @@ class TestMigrarCasos(CopiaSkill):
             bk = Path(self._tmp) / f"bk-cfg-{idx}"
 
             r = self.py("migrar_estado.py", "--origem", origem, "--destino", dest, "--backup", bk)
-            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)  # até a v1.16.1: exit 0 com "nada a migrar"
+            self.assertIn(str(cfg_f), r.stderr)
+            self.assertNotIn("nada a migrar", r.stdout)
             self.assertEqual(cfg_f.read_text(encoding="utf-8"), bruto, f"sobrescreveu config.json com {bruto}")
 
         # dict válido sem doc_id: preserva chaves existentes e acrescenta doc_id
@@ -174,7 +176,7 @@ class TestMigrarCasos(CopiaSkill):
             mod, origem_r, dest_r, bk_r,
             lambda: (dest_r / "config.json").write_text("[]", encoding="utf-8"),
         )
-        self.assertEqual(rc, 0)
+        self.assertEqual(rc, 1)  # o resto foi migrado, mas o Doc ID não coube: não pode sair 0 em silêncio
         self.assertEqual((dest_r / "config.json").read_text(encoding="utf-8"), "[]")
 
     def test_identico_marcado_como_feito_e_idempotente_apos_mutacao(self):

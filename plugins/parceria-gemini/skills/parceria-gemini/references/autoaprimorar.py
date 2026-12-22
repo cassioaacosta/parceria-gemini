@@ -61,15 +61,37 @@ def compactar(txt):
 
 
 def pendentes():
-    if not LICOES.exists():
-        return []
-    return [l for l in LICOES.read_text(encoding="utf-8").splitlines() if eh_pendente(l)]
+    for i in range(50):  # lê sem trava: no Windows, o os.replace de outro processo dá PermissionError passageiro
+        try:
+            return [l for l in LICOES.read_text(encoding="utf-8").splitlines() if eh_pendente(l)]
+        except FileNotFoundError:
+            return []
+        except PermissionError:
+            if i == 49:
+                raise
+            time.sleep(0.02 * (i + 1))
 
 
-def usos_desde(marco):
+def _inteiro(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def tokens_do_registro(d):
+    """Total gravado no registro ('tokens' ou usage.total_tokens), ou None. Atenção: é o acumulado da conversa."""
+    tok = _inteiro(d.get("tokens"))
+    if tok is None and isinstance(d.get("usage"), dict):
+        tok = _inteiro(d["usage"].get("total_tokens"))
+    return tok
+
+
+def ler_usos():
+    """Todos os registros de uso.jsonl, na ordem, com o custo do próprio uso em '_custo' (None = sem tokens).
+    O agy devolve usage acumulado por conversa: o custo é a diferença para o uso anterior da mesma conversation_id. Por isso
+    a conta é feita aqui, sobre o arquivo inteiro; quem filtra por data ou projeto filtra depois. Se o total cair (conversa
+    compactada ou agy passando a contar por chamada), vale o total como uso novo. Total 0 (chamada que falhou) não muda a base."""
     if not USO.exists():
         return []
-    r = []
+    regs, base = [], {}
     for l in USO.read_text(encoding="utf-8").splitlines():
         try:
             d = json.loads(l)
@@ -77,6 +99,19 @@ def usos_desde(marco):
             continue
         if not isinstance(d, dict):
             continue
+        tok, conv = tokens_do_registro(d), d.get("conversation_id")
+        d["_custo"] = tok
+        if tok and conv and isinstance(conv, str):
+            ant = base.get(conv, 0)
+            d["_custo"] = tok - ant if tok >= ant else tok
+            base[conv] = tok
+        regs.append(d)
+    return regs
+
+
+def usos_desde(marco):
+    r = []
+    for d in ler_usos():
         proj = (d.get("projeto") or "").strip().lower()
         if proj == "autoaprimoramento" or proj.startswith("teste-") or proj.startswith("sondagem"):
             continue
@@ -131,10 +166,6 @@ def novo_pedido(pasta):
     raise RuntimeError("não consegui criar um nome único de pedido")
 
 
-def _inteiro(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
-
-
 def _texto_chave(v):
     return str(v or "").strip() or "?"
 
@@ -147,25 +178,15 @@ def sem_captura(d):
 def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
     """Usos de uso.jsonl agrupados por campos; chaves ausentes ou só com espaços viram '?'. Linhas malformadas são puladas.
     Registros sem captura de tokens (sem 'usage') não entram nas contas; devolve (linhas, n_antigos)."""
-    if not USO.exists():
-        return [], 0
     grupos, antigos = {}, 0
-    for l in USO.read_text(encoding="utf-8").splitlines():
-        try:
-            d = json.loads(l)
-        except Exception:
-            continue
-        if not isinstance(d, dict):
-            continue
+    for d in ler_usos():
         if sem_captura(d):
             antigos += 1
             continue
         chave = tuple(_texto_chave(d.get(k)) for k in campos)
         g = grupos.setdefault(chave, {"usos": 0, "sem": 0, "tokens": None})
         g["usos"] += 1
-        tok = _inteiro(d.get("tokens"))
-        if tok is None and isinstance(d.get("usage"), dict):
-            tok = _inteiro(d["usage"].get("total_tokens"))
+        tok = d["_custo"]
         if tok is None:
             g["sem"] += 1
         else:
@@ -199,9 +220,8 @@ def resumo(usos):
     probs = [u.get("problema") for u in usos if u.get("problema")]
     tokens = {}
     for u in usos:
-        us = u.get("usage")
-        if isinstance(us, dict) and isinstance(us.get("total_tokens"), int) and not isinstance(us.get("total_tokens"), bool):
-            tokens[u.get("modelo", "?")] = tokens.get(u.get("modelo", "?"), 0) + us["total_tokens"]
+        if u["_custo"] is not None:
+            tokens[u.get("modelo", "?")] = tokens.get(u.get("modelo", "?"), 0) + u["_custo"]
     extra = f"; tokens por modelo {tokens}" if tokens else ""
     return (f"{len(usos)} usos, {ok} com sucesso; tempo mediano {seg[len(seg)//2]} s; "
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")
@@ -229,7 +249,11 @@ def consolidada(l):
 def fila(sincronizar, local=False):
     """licoes.md é a fila local. --fila lista as lições consolidadas que o Claude ainda deve levar ao Doc (pelo navegador
     interno, regra 7); --sincronizado, depois disso, move-as para licoes-arquivo.md (nada se perde) e grava o marcador."""
-    doc = projetos.doc_id()
+    try:
+        doc = projetos.doc_id(estrito=True)  # config.json quebrado não pode passar por "modo local"
+    except projetos.ConfigInvalido as e:
+        print(f"erro: {e}", file=sys.stderr)
+        return 1
     with projetos.trava("licoes"):
         linhas = LICOES.read_text(encoding="utf-8").splitlines() if LICOES.exists() else []
         prontas = [l for l in linhas if consolidada(l)]

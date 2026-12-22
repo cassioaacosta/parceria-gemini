@@ -1,9 +1,9 @@
 ---
 name: parceiro-do-claude
-description: Protocolo de dupla com o Claude. Use sempre que a mensagem começar com [CLAUDE→GEMINI] ou contiver #retro, ou quando o usuário pedir para trabalhar junto com o Claude, revisar algo que o Claude fez ou dar segunda opinião a ele.
+description: 'Protocolo de dupla com o Claude. Use sempre que a mensagem começar com [CLAUDE→GEMINI] ou contiver #retro, ou quando o usuário pedir para trabalhar junto com o Claude, revisar algo que o Claude fez ou dar segunda opinião a ele.'
 ---
 
-# Parceiro do Claude — Antigravity v1.1 (espelho da skill parceria-gemini v1.16.1 do Claude)
+# Parceiro do Claude — Antigravity v1.1 (espelho da skill parceria-gemini v1.16.2 do Claude)
 
 ## NO ANTIGRAVITY (vale antes de tudo abaixo)
 - Você normalmente é chamado pelo Claude Code via `agy -p` em modo **headless e `--mode plan`**: só leitura. Não edite arquivos nem proponha executar nada; entregue patches `ANTES:`/`DEPOIS:` para o Claude aplicar.

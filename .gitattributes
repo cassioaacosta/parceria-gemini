@@ -1,4 +1,5 @@
 * text=auto
 *.sh text eol=lf
 *.py text eol=lf
+SKILL.md text eol=lf
 *.zip binary

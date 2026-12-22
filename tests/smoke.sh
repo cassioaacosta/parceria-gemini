@@ -2,7 +2,7 @@
 # Suíte smoke do agy_call.sh com agy falso, isolada numa cópia temporária da skill.
 # Uso: bash tests/smoke.sh [--rapido]
 #   padrão (e CI): roda todas as partes tests/smoke/NN-*.sh
-#   --rapido ou SMOKE_RAPIDO=1: modo rápido local (pula partes lentas: worktree/--editar, sync.sh, autoaprimorar.sh)
+#   --rapido ou SMOKE_RAPIDO=1: modo rápido local (pula as partes da lista LENTAS; a linha final diz quais)
 # Runner: carrega tests/smoke/lib.sh e depois cada tests/smoke/NN-*.sh em ordem, no mesmo shell (contagem única N/OK).
 set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
@@ -19,24 +19,27 @@ done
 AQUI="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=smoke/lib.sh
 . "$AQUI/smoke/lib.sh"
-eh_lenta() {
-  local f="$1" base
-  base="$(basename -- "$f")"
-  case "$base" in 10-*) return 1;; esac
-  grep -Eq '(\$WT|\$\{WT\}|\$REPO|\$\{REPO\}|p-edit\.json|pasta-comum|git[[:space:]]+-C.*worktree|tools/sync\.sh|\$REF/autoaprimorar\.sh|FAKE_MODO=(timeout|trava))' "$f"
-}
-PULADAS=0
+# Partes puladas no modo rápido. Lista explícita: parte nova roda sempre, até alguém incluí-la aqui de propósito.
+#   20 cria o worktree $WT; 30 depende dele e do projeto que a 20 cria; 60 e 62 rodam o sync.sh dezenas de vezes; 85 é a mais longa.
+# As demais que usam $WT protegem esses blocos com tem_wt (tests/smoke/lib.sh).
+LENTAS=(20-editar 30-cli 60-repo 62-sync-destino 85-wrapper-v115)
+for l in "${LENTAS[@]}"; do
+  [ -f "$AQUI/smoke/$l.sh" ] || { echo "erro: LENTAS cita parte que não existe: $l" >&2; exit 1; }
+done
+PULADAS=""; SEM_WT=""
 for parte in "$AQUI"/smoke/[0-9][0-9]-*.sh; do
-  if [ "$RAPIDO" = 1 ] && eh_lenta "$parte"; then
-    PULADAS=$((PULADAS+1))
-    echo "pulado (rápido): $(basename -- "$parte")"
-    continue
+  nome="$(basename -- "$parte" .sh)"
+  if [ "$RAPIDO" = 1 ]; then
+    case " ${LENTAS[*]} " in *" $nome "*) PULADAS="$PULADAS $nome"; continue;; esac
   fi
   # shellcheck disable=SC1090
   . "$parte"
 done
+FIM=""
 if [ "$RAPIDO" = 1 ]; then
-  echo "modo rápido: $PULADAS parte(s) lenta(s) pulada(s) (rode sem --rapido/SMOKE_RAPIDO=1 para a suíte completa)"
+  FIM=" (modo rápido, parcial; partes puladas:$PULADAS"
+  [ -z "$SEM_WT" ] || FIM="$FIM; blocos de worktree pulados:$SEM_WT"
+  FIM="$FIM)"
 fi
-echo "OK $OK/$N"
+echo "OK $OK/$N$FIM"
 [ "$N" -gt 0 ] && [ "$OK" -eq "$N" ]

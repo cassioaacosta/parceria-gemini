@@ -8,12 +8,12 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 | Onde | Como | Versão |
 |---|---|---|
-| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.16.1 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.16.1 |
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.16.2 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.16.2 |
 | **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.1 |
 | **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
 
-**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` no plugin, com fallback real em `~/.claude/skills/parceria-gemini/references` para instalação via `sync.sh` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
+**Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_PLUGIN_ROOT}/skills/parceria-gemini/references` no plugin, com fallback real em `~/.claude/skills/parceria-gemini/references` para instalação via `sync.sh` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 
 **Estado fora da skill (v1.15).** Lições, uso, projetos, propostas e `config.json` ficam em `AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, em `%USERPROFILE%`, nunca em `%LOCALAPPDATA%`), então atualizar a skill não apaga dados. Quem vem de versão anterior roda uma vez `python <skill>/references/migrar_estado.py --seco` e depois sem `--seco`: copia `references/{uso.jsonl,licoes.md,.estado.json,projetos,propostas}` com backup em `~/.claude/skill-backups`, nunca apaga a origem, é idempotente e leva o Doc ID do SKILL.md antigo para `config.json` (`doc_id`; o ID nunca vai para o repositório).
 
@@ -21,7 +21,7 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
 
-Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `tests/smoke/*.sh`), `SMOKE_RAPIDO=1 bash tests/smoke.sh` ou `bash tests/smoke.sh --rapido` (modo rápido local, pula partes lentas) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu com `shellcheck` no Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata com `--add-dir`; valida JSON, `usage.total_tokens`, leitura via `--add-dir` e `conversation_id`).
+Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `tests/smoke/*.sh`), `SMOKE_RAPIDO=1 bash tests/smoke.sh` ou `bash tests/smoke.sh --rapido` (modo rápido local; a linha final diz o que ficou de fora) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu com `shellcheck` no Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata com `--add-dir`; valida JSON, `usage.total_tokens`, leitura via `--add-dir` e `conversation_id`).
 
 ## O que tem
 
@@ -44,7 +44,9 @@ gemini-web/                                habilidade do Gemini web
 ## Testes
 
 - `bash tests/smoke.sh`: suíte smoke completa (padrão no CI) com `agy` falso (`tests/fake-agy.sh`), isolada em pasta temporária e sem gastar cota.
-- `SMOKE_RAPIDO=1 bash tests/smoke.sh` (ou `bash tests/smoke.sh --rapido`): modo rápido local que pula partes lentas (`--editar`/worktree, `sync.sh`, `autoaprimorar.sh`).
+- `SMOKE_RAPIDO=1 bash tests/smoke.sh` (ou `bash tests/smoke.sh --rapido`): modo rápido local que pula as partes da lista `LENTAS` de `tests/smoke.sh` (`--editar`/worktree, `sync.sh` e a parte longa do wrapper). A linha final nomeia o que ficou de fora; não substitui a suíte completa antes de publicar.
+- `python -m unittest discover -s tests/py -t tests/py`: testes Python, incluindo o lint dos três `SKILL.md` (frontmatter, links e opções citadas).
+- `claude plugin validate plugins/parceria-gemini` **e** `claude plugin validate .`: rode os dois antes de publicar. Na raiz o comando só confere o `marketplace.json`; um erro no `SKILL.md` só aparece validando a pasta do plugin. O CI não tem o Claude Code, e versões recentes dele aceitam YAML que as antigas recusam (2.1.355 aceita, 2.1.314 não), então quem barra a `description` inválida é o lint.
 - `bash tests/build-zip.sh`: gera `claude-ai/parceria-gemini-chat.zip` a partir de `claude-ai/SKILL.md` e `gemini-web/parceiro-do-claude.md`.
 
 ## Segurança

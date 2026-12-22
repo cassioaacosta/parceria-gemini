@@ -13,11 +13,14 @@ projetos/ e propostas/ são mesclados arquivo a arquivo: só o arquivo em confli
 e o resumo final lista os conflitos que pedem mesclagem manual;
 exceção: licoes.md no destino byte-idêntico ao template vazio é substituído atomicamente sob trava); idempotente
 (marcador .migrado.json inclui itens já idênticos). O Doc ID achado no SKILL.md antigo vai para config.json ("doc_id"),
-se ainda não houver e config.json for ausente ou objeto JSON válido.
-Saídas: 0 ok (ou nada a migrar), 64 uso inválido, 66 origem ausente.
+se lá ainda não houver um doc_id válido (mesma regra de projetos.py e sync.sh; o modelo SEU_DOC_ID não conta).
+Saídas: 0 ok (ou nada a migrar), 1 config.json inválido (o erro nomeia o arquivo; nada é copiado), 64 uso inválido, 66 origem ausente.
 """
 import contextlib, datetime, json, os, re, shutil, sys, time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from projetos import ConfigInvalido, doc_id_valido, docs_no_texto, ler_config  # regra única de doc_id/config.json
 
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
@@ -309,17 +312,6 @@ def _salvar_feitos(marca, ts, origem_res, novos):
     _escrever_atomico(marca, payload.encode("utf-8"))
 
 
-def _ler_config_gravavel(cfg_f):
-    """Retorna dict pronto para receber doc_id, ou None se config.json existir e for inválido ou não-objeto JSON."""
-    if not cfg_f.exists():
-        return {}
-    try:
-        cfg = json.loads(cfg_f.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    return cfg if isinstance(cfg, dict) else None
-
-
 def _gravar_config_doc(destino, cfg_f, doc):
     with _trava(destino, "config"):
         if not cfg_f.exists():
@@ -329,13 +321,21 @@ def _gravar_config_doc(destino, cfg_f, doc):
                 return
             except FileExistsError:
                 pass
-        cfg_atual = _ler_config_gravavel(cfg_f)
-        if cfg_atual is not None and not cfg_atual.get("doc_id"):
+        cfg_atual = ler_config(cfg_f)
+        if not doc_id_valido(cfg_atual.get("doc_id")):
             cfg_atual["doc_id"] = doc
             _escrever_atomico(cfg_f, json.dumps(cfg_atual, ensure_ascii=False, indent=1).encode("utf-8"))
 
 
 def main(argv):
+    try:
+        return _main(argv)
+    except ConfigInvalido as e:
+        print(f"erro: {e}", file=sys.stderr)
+        return 1
+
+
+def _main(argv):
     origem = Path.home() / ".claude" / "skills" / "parceria-gemini" / "references"
     destino, backup, seco = padrao_destino(), Path.home() / ".claude" / "skill-backups", False
     i = 0
@@ -371,6 +371,8 @@ def main(argv):
     if dentro(backup, origem) or dentro(backup, destino) or "skills" in [p.lower() for p in backup.resolve().parts]:
         print(f"erro: o backup não pode ficar dentro da origem, do destino nem de skills/: {backup}", file=sys.stderr)
         return 64
+    cfg_f = destino / "config.json"
+    cfg = ler_config(cfg_f)  # inválido: para aqui, antes de copiar qualquer coisa
     marca = destino / MARCA
     feitos = _ler_feitos(marca)
     tmpls = templates_licoes()
@@ -403,12 +405,11 @@ def main(argv):
     doc = ""
     skill_md = origem.parent / "SKILL.md"
     if skill_md.exists():
-        m = re.search(r"docs\.google\.com/document/d/([A-Za-z0-9_-]{6,})", skill_md.read_text(encoding="utf-8", errors="replace"))
-        if m and m.group(1) != "SEU_DOC_ID":
-            doc = m.group(1)
-    cfg_f = destino / "config.json"
-    cfg = _ler_config_gravavel(cfg_f)
-    grava_doc = bool(doc) and cfg is not None and not cfg.get("doc_id")
+        docs = docs_no_texto(skill_md.read_text(encoding="utf-8", errors="replace"))
+        doc = docs[0] if docs else ""
+    grava_doc = bool(doc) and not doc_id_valido(cfg.get("doc_id"))
+    if grava_doc and len(docs) > 1:
+        print(f"aviso: {skill_md} cita {len(docs)} Docs diferentes; vale o primeiro. Confira o doc_id em {cfg_f}.", file=sys.stderr)
     rot_id = "idêntico (seria marcado como feito)" if seco else "idêntico (marcado como feito)"
     if not plano and not grava_doc:
         for nome in identicos:
@@ -434,8 +435,7 @@ def main(argv):
         feitos_atual = _ler_feitos(marca)
         plano_exec = [(n, a, d) for n, a, d in plano if str(origem_res / n) not in feitos_atual.get(n, [])]
         identicos_exec = [n for n in identicos if str(origem_res / n) not in feitos_atual.get(n, [])]
-        cfg_check = _ler_config_gravavel(cfg_f)
-        grava_doc_exec = bool(doc) and cfg_check is not None and not cfg_check.get("doc_id")
+        grava_doc_exec = bool(doc) and not doc_id_valido(ler_config(cfg_f).get("doc_id"))
         if not plano_exec and not grava_doc_exec:
             if identicos_exec:
                 _salvar_feitos(marca, ts, origem_res, [(n, str(origem_res / n)) for n in identicos_exec])
@@ -478,14 +478,21 @@ def main(argv):
                 if res == "conflito":
                     conflitos.append((destino / nome, cand))
             novos_feitos.append((nome, str(origem_res / nome)))
-        if grava_doc_exec:
-            _gravar_config_doc(destino, cfg_f, doc)
         _salvar_feitos(marca, ts, origem_res, novos_feitos)
+        erro_cfg = None
+        if grava_doc_exec:
+            try:
+                _gravar_config_doc(destino, cfg_f, doc)
+            except ConfigInvalido as e:  # estragado por outro processo durante a cópia: o resto já foi migrado
+                erro_cfg = e
     print(f"migrado para {destino} (backup: {bk}); a origem não foi alterada.")
     if conflitos:
         print(f"RESUMO: {len(conflitos)} arquivo(s) em conflito pedem mesclagem manual (o do destino foi mantido):")
         for alvo, cand in conflitos:
             print(f"  {alvo}  <-  versão antiga em {cand}")
+    if erro_cfg:
+        print(f"erro: {erro_cfg} O Doc ID não foi gravado; corrija e rode de novo.", file=sys.stderr)
+        return 1
     return 0
 
 

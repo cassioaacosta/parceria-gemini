@@ -26,4 +26,12 @@ nova() { : > "$T/args.log"; }
 # reset_estado: zera o estado mutável (uso.jsonl, licoes.md, projetos/, config.json, .tmp/) para um bloco independente
 # cpm: caminho no formato do Python (C:/... no Git Bash; igual no Linux)
 cpm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+# tem_wt BLOCO: há worktree para testar? Quem o cria é a 20-editar, pulada no modo rápido: aí o bloco fica de fora e entra na
+# linha final (SEM_WT). Na suíte completa, faltar o worktree é falha, não motivo para pular.
+tem_wt() {
+  [ -n "${WT:-}" ] && [ -d "$WT" ] && return 0
+  if [ "${RAPIDO:-0}" = 1 ]; then SEM_WT="${SEM_WT:-} $1"; else t 1 "$1: worktree de teste ausente (a 20-editar falhou?)"; fi
+  return 1
+}
+congeladas() { find "$ST/.tmp" -maxdepth 1 -name 'congelado-*' | grep -c .; }  # cópias congeladas ficam no estado desde a v1.15.1
 reset_estado() { rm -rf -- "$ST"; mkdir -p -- "$ST"; }

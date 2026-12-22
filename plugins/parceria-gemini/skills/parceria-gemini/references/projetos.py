@@ -77,18 +77,54 @@ def licoes_path():
     return f
 
 
-def config():
-    """config.json do estado ({"doc_id": ...}); ausente ou inválido = {} (modo local, sem Doc)."""
+# Regra única de doc_id e de leitura do config.json: migrar_estado.py e tools/sync.sh usam estas funções, não cópias delas.
+DOC_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,}")
+DOC_URL_RE = re.compile(r"docs\.google\.com/document/(?:u/\d+/)?d/([A-Za-z0-9_-]{6,})")
+
+
+class ConfigInvalido(ValueError):
+    """config.json existe, mas não dá para ler como objeto JSON. A mensagem nomeia o arquivo e nunca mostra o conteúdo."""
+
+
+def ler_config(caminho):
+    """Objeto do config.json (UTF-8 com ou sem BOM); ausente = {}. Ilegível, JSON quebrado ou não-objeto = ConfigInvalido."""
+    for i in range(20):  # Windows: leitura concorrente com os.replace dá PermissionError passageiro
+        try:
+            d = json.loads(Path(caminho).read_text(encoding="utf-8-sig"))
+            break
+        except FileNotFoundError:
+            return {}
+        except PermissionError as e:
+            if i == 19:
+                raise ConfigInvalido(f"{caminho} ilegível ({e.strerror}); nada foi alterado nele.") from None
+            time.sleep(0.01 * (i + 1))
+        except (OSError, ValueError) as e:  # ValueError cobre JSON quebrado e bytes que não são UTF-8
+            raise ConfigInvalido(f"{caminho} inválido ({type(e).__name__}); corrija o JSON (UTF-8) ou apague o arquivo.") from None
+    if not isinstance(d, dict):
+        raise ConfigInvalido(f"{caminho} inválido (não é um objeto JSON); use {{\"doc_id\": \"...\"}} ou apague o arquivo.")
+    return d
+
+
+def doc_id_valido(v):
+    """O próprio ID se v for string no formato de Doc ID e não for o modelo SEU_DOC_ID; senão ''."""
+    v = v.strip() if isinstance(v, str) else ""
+    return v if DOC_ID_RE.fullmatch(v) and v != "SEU_DOC_ID" else ""
+
+
+def docs_no_texto(txt):
+    """IDs válidos de todas as URLs de Doc do texto, na ordem e sem repetir (o SEU_DOC_ID de modelo não esconde o real)."""
+    return list(dict.fromkeys(v for v in map(doc_id_valido, DOC_URL_RE.findall(txt)) if v))
+
+
+def doc_id(estrito=False):
+    """doc_id do estado ou '' (modo local). config.json inválido: avisa no stderr, ou levanta ConfigInvalido se estrito."""
     try:
-        d = json.loads((dir_estado() / "config.json").read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except Exception:
-        return {}
-
-
-def doc_id():
-    v = str(config().get("doc_id") or "").strip()
-    return v if re.fullmatch(r"[A-Za-z0-9_-]{6,}", v) and v != "SEU_DOC_ID" else ""
+        return doc_id_valido(ler_config(dir_estado() / "config.json").get("doc_id"))
+    except ConfigInvalido as e:
+        if estrito:
+            raise
+        print(f"AVISO: {e} Seguindo em modo local (sem Doc).", file=sys.stderr)
+        return ""
 
 
 @contextlib.contextmanager

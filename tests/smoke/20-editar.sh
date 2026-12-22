@@ -24,7 +24,7 @@ nova; U0=$(usos); rm -f "$T/resp.md"; FAKE_MODO=sobrescreve_wrapper FAKE_WRAPPER
 [ $RC -eq 0 ]; t $? "--editar com wrapper sobrescrito pelo agy sai 0 (rc=$RC)"
 grep -q "ok" "$T/resp.md"; t $? "--editar congelado salva a resposta"
 [ "$(usos)" = "$((U0+1))" ]; t $? "--editar congelado registra no uso.jsonl original"
-! ls "$REF/.tmp" 2>/dev/null | grep -q congelado; t $? "cópia congelada é removida"
+[ -d "$ST/.tmp" ] && [ "$(congeladas)" = 0 ]; t $? "cópia congelada é removida"
 cp "$SKILL/references/agy_call.sh" "$W"; FAKE_MODO=ok
 tail -n 1 "$ST/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cpm "$WTM")"; t $? "telemetria --editar --nivel barato: nivel=barato, modo=accept-edits, editar=worktree"
 nova; run --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar sem --nivel deve sair 0 (rc=$RC)"
@@ -34,7 +34,7 @@ python "$REF/projetos.py" resumir p-edit "Resumo edit congelado" >/dev/null 2>&1
 nova; run --editar "$WT" --projeto p-edit --nivel barato; [ $RC -eq 0 ]; t $? "--editar + --projeto 1ª chamada sai 0 (rc=$RC)"
 grep -q "Resumo edit congelado" "$T/args.log"; t $? "--editar + --projeto lê cápsula do references/ original"
 python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["usos"]==1 and d["trocas"]==1 and d["conversation_id"]=="fake-1",d' "$ST/projetos/p-edit.json"; t $? "--editar + --projeto grava estado em references/projetos/ original"
-! ls "$REF/.tmp" 2>/dev/null | grep -q congelado; t $? "--editar + --projeto remove cópia congelada"
+[ -d "$ST/.tmp" ] && [ "$(congeladas)" = 0 ]; t $? "--editar + --projeto remove cópia congelada"
 nova; run --editar "$WT" --projeto p-edit --nivel barato; [ $RC -eq 0 ]; t $? "--editar + --projeto 2ª chamada sai 0 (rc=$RC)"
 grep -qx "ARG:-r" "$T/args.log" && grep -qx "ARG:fake-1" "$T/args.log"; t $? "--editar + --projeto retoma -r fake-1 do references/ original"
 python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["usos"]==2 and d["trocas"]==2,d' "$ST/projetos/p-edit.json"; t $? "--editar + --projeto incrementa usos/trocas no references/ original"
