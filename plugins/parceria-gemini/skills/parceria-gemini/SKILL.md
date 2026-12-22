@@ -58,7 +58,7 @@ O wrapper imprime `status=… problema=…` e explica a falha no stderr:
 | 124 | acabou o tempo: retome com o `--resume` impresso, divida a tarefa ou aumente `--timeout`; repetir igual gasta a cota de novo, e subir de nível só demora mais |
 | 127 | agy ausente |
 
-Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Abra os arquivos de `references/` só no caso indicado.
+Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Plugin do agy: `agy plugin install <raiz do repo>/plugins/parceiro-do-claude-antigravity`. Abra os arquivos de `references/` só no caso indicado.
 
 ## Protocolo de mensagem
 ```
