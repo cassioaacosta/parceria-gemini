@@ -54,7 +54,7 @@ Códigos de saída e o que fazer (os detalhes saem no stderr):
   0 resposta completa: leia RESPOSTA e os avisos.  3 o modelo recusou: reformule ou use outro --model.
   1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; repita no máximo 1 vez.
   64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
-  65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; liberar é decisão do usuário.
+  65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
   68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ausente: instale ou ajuste AGY_BIN.
   69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f/--add-dir e escreva "NÃO rode comandos".
   124 tempo esgotado: retome com o --resume sugerido, divida a tarefa ou aumente --timeout; RESPOSTA marcada PARCIAL está incompleta.

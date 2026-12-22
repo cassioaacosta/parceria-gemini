@@ -169,7 +169,8 @@ class CodigoComum(unittest.TestCase):
 
     def test_testes_do_repositorio_nao_disparam(self):
         """Quem revisa este repositório com --add-dir não pode precisar de --permitir-segredo."""
-        for f in sorted(Path(__file__).resolve().parents[1].rglob("*.*")):
+        raiz = Path(__file__).resolve().parents[2]
+        for f in sorted([*(raiz / "tests").rglob("*.*"), *(raiz / "tools").rglob("*.*")]):
             if f.suffix in (".py", ".sh"):
                 with self.subTest(f.name):
                     self.assertEqual(acha(f.read_text(encoding="utf-8")), [])

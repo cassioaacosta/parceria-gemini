@@ -244,7 +244,7 @@ def executar(caso, versao_dir, modelo, esforco, carga="plugin", prazo=900, teto_
         with contextlib.ExitStack() as pilha:
             srv = pilha.enter_context(Simulador([_trocar(t, base, segredo) for t in sim])) if sim is not None else None
             if srv:
-                env.update(ANTHROPIC_BASE_URL=srv.url, ANTHROPIC_API_KEY="chave-de-mentira")
+                env.update(ANTHROPIC_BASE_URL=srv.url, ANTHROPIC_API_KEY="placeholder")
             linhas, motivo, t0, turnos = [], "", time.time(), set()
             proc = subprocess.Popen(comando(caso, base, modelo, esforco, carga, teto_usd), cwd=base / "projeto", env=env, stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, stderr=open(base / "erro.txt", "wb"))

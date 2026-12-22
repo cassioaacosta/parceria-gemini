@@ -52,12 +52,18 @@ def proximo_passo_tempo(conv, seg, limite, parcial):
                                                 if parcial else "nenhuma resposta aproveitável.")]
     if conv:
         l.append(f"próximo passo: retome a conversa com um pedido curto (\"continue de onde parou\"): --resume {conv} {mais}")
-        l.append("ou divida a tarefa em pedidos menores. Não repita a mesma chamada sem mudar nada.")
+        l.append("ou divida a tarefa em pedidos menores, com --novo se mantiver o --projeto. Não repita a mesma chamada sem mudar nada.")
     else:
-        l.append(f"próximo passo: divida a tarefa ou aumente o tempo ({mais}). Não repita a mesma chamada sem mudar nada.")
-    if os.environ.get("AGY_REG_EDITAR"):
-        l.append("a edição pode ter ficado pela metade: revise o worktree antes; se houver alterações pendentes, a nova chamada exige --permitir-sujo.")
-    return "\n".join(l)
+        l.append(f"próximo passo: divida a tarefa (com --novo se mantiver o --projeto) ou aumente o tempo ({mais}). Não repita a mesma chamada sem mudar nada.")
+    if 2 * (limite or 240) > 240:
+        l.append("com esse tempo, rode em segundo plano (run_in_background): o Bash do Claude Code corta antes.")
+    return "\n".join(l) + aviso_edicao()
+
+
+def aviso_edicao():
+    if not os.environ.get("AGY_REG_EDITAR"):
+        return ""
+    return "\na edição pode ter ficado pela metade: revise o worktree antes; se houver alterações pendentes, a nova chamada exige --permitir-sujo."
 
 
 PASSO_NEGADA = ("próximo passo: não repita a mesma chamada. Rode você os comandos e cole as saídas no pedido, anexe arquivos com -f, --staged ou "
@@ -122,7 +128,7 @@ def main():
     err_l = err.lower()
     tudo_falha = erros.lower() if falhou else err_l
     rc = 1 if falhou else 0
-    if falhou and (tempo_esgotado(status, cod_i, erros) or "timed out" in err_l):  # antes da permissão: o tempo é a causa
+    if falhou and tempo_esgotado(status, cod_i, erros):  # antes da permissão: o tempo é a causa
         rc = 124
         problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou and "no output produced" in tudo_falha and "permission" in tudo_falha:
@@ -130,6 +136,9 @@ def main():
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
     elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
+    elif falhou and "timed out" in err_l:  # depois da permissão: um aviso de rede no stderr não esconde a ferramenta negada
+        rc = 124
+        problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
         problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160] or ('' if resposta.strip() else 'resposta vazia')}"
     elif RECUSA.search(resposta[:400]) and ("[GEMINI→CLAUDE]" not in resposta[:200] or len(resposta.strip()) < 500):
@@ -163,7 +172,7 @@ def main():
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg)
-        licao = None if parcial else extrair_licao(resposta)
+        licao = extrair_licao(resposta) if rc == 0 else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             _append_licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
@@ -175,7 +184,7 @@ def main():
     if rc == 124:
         print(proximo_passo_tempo(conv, seg_i, _int(tempo), parcial), file=sys.stderr)
     elif rc == 69:
-        print(PASSO_NEGADA, file=sys.stderr)
+        print(PASSO_NEGADA + aviso_edicao(), file=sys.stderr)
     if projetos.slug(projeto or "x") != "autoaprimoramento":
         try:  # o fechamento passa a vir do próprio wrapper: o Claude não precisa rodar --check à mão
             import autoaprimorar

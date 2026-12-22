@@ -71,6 +71,22 @@ class Registrar(CopiaSkill):
         e.write_text("RESOURCE_EXHAUSTED: quota exceeded\n" + PT, encoding="utf-8")
         self.assertFalse(preflight.eh_cota(str(e), str(j), "3"))
 
+    def test_negada_com_aviso_de_rede_continua_negada(self):
+        r = self.reg({"status": "ERROR", "response": ""}, "warning: mcp server init timed out\nno output produced: a tool required the command permission", "1")
+        self.assertEqual(r.returncode, 69, r.stdout)
+
+    def test_licao_so_de_resposta_boa(self):
+        texto = "[GEMINI→CLAUDE] x\n---\nCONFIANÇA: alta\nLIÇÃO: texto cortado no meio"
+        self.reg({"status": "ERROR", "response": texto}, "", "1")
+        self.assertNotIn("texto cortado", (self.st / "licoes.md").read_text(encoding="utf-8"))
+        self.reg({"status": "SUCCESS", "response": texto}, "", "0")
+        self.assertIn("texto cortado", (self.st / "licoes.md").read_text(encoding="utf-8"))
+
+    def test_dividir_pede_conversa_nova_e_segundo_plano(self):
+        r = self.reg({"status": "ERROR", "response": "parte"}, PT, "3")
+        self.assertIn("--novo", r.stderr)
+        self.assertIn("run_in_background", r.stderr)
+
 
 class Foto(CopiaSkill):
     def test_opcional_nao_falha(self):

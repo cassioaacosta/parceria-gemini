@@ -44,7 +44,7 @@ ok() {  # só com proposta não vazia o .estado.json recebe as lições deste pe
 }
 if [ $RC -eq 0 ] && [ -s "$(to_u "$SAIDA")" ]; then ok; fi
 if [ $RC -eq 130 ] || [ $RC -eq 143 ]; then exit $RC; fi
-if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $RC -ne 65 ] && [ $RC -ne 67 ] \
+if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $RC -ne 65 ] && [ $RC -ne 67 ] && [ $RC -ne 70 ] \
    && ! grep -qiE "problema=.*(tempo esgotado|timeout)" "$LOG" \
    && { grep -q "headless negou" "$LOG" || [ ! -s "$(to_u "$SAIDA")" ]; }; then
   echo "Staging falhou (permissão headless ou resposta vazia); refazendo com os arquivos embutidos." >&2

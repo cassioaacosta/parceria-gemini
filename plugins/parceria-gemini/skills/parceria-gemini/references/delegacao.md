@@ -8,7 +8,7 @@ Para release, segurança, perda de dados e concorrência. O ganho vem de dois re
 1. Congele o alvo: um commit e um arquivo de diff. Não edite até os dois pareceres chegarem.
 2. Escreva um pedido só, sem a sua opinião, nota ou suspeita.
 3. Dispare os dois antes de ler qualquer um, e grave os pareceres fora das pastas que os revisores leem.
-   - agy: `--nivel caro --modo adversarial --cego --projeto <nome>-cego-<data-hora> --add-dir <pasta>`. O nome de projeto novo evita a conversa e o resumo antigos, que trazem a sua opinião.
+   - agy: `--nivel caro --modo adversarial --cego --projeto <nome>-cego-<data-hora> --add-dir <pasta do diff> --add-dir <pasta do código>`. O agy só lê o que você passar: sem a pasta do diff, ele não o abre. O nome de projeto novo evita a conversa e o resumo antigos, que trazem a sua opinião.
    - Claude: um subagente novo com o mesmo pedido, sem o cabeçalho, e com a ordem de só ler. Um fork não serve, porque herda a conversa. Se o ambiente não permitir subagentes, siga só com o agy e diga isso no relato.
 4. Junte os achados numa lista, inclusive os que só um viu. Rode o exemplo de cada bloqueador na versão nova e na anterior: assim você separa defeito, piora e alarme falso. Guarde como teste o que se confirmar.
 5. Segunda rodada: com `--resume` no mesmo revisor, mande só as correções e os achados que você recusou, com a evidência. Depois dela, decida ou leve ao usuário.
@@ -22,7 +22,7 @@ PRONTO QUANDO: todo o diff foi lido e está dito o que não deu para conferir.
 ```
 
 ## Edição pelo agy (`--editar`)
-Para tarefa fechada, com a lista de arquivos conhecida. Mudança em vários arquivos: `--nivel caro --timeout 1200`, em segundo plano. Use `--allow` com a mesma lista.
+Para tarefa fechada, com a lista de arquivos conhecida. Mudança em vários arquivos: `--nivel caro --timeout 1200`, em segundo plano. Limite os arquivos repetindo `--allow`, com caminhos relativos ao worktree: `--allow src/a.py --allow "docs/**/*.md"`. Vírgula, caminho absoluto ou `*.py` para um arquivo em subpasta dão 68 depois de gastar a chamada.
 
 ```
 [CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: padrão
