@@ -35,13 +35,17 @@ jobs:
           # Avisos já existentes aparecem no log sem quebrar o CI; erros bloqueiam.
           shellcheck --severity=warning -s bash "${SCRIPTS[@]}" "${PARTES[@]}" || true
           shellcheck --severity=error -s bash "${SCRIPTS[@]}" "${PARTES[@]}"
+      # Cada etapa roda mesmo se a anterior falhar: um erro do shellcheck escondeu os testes do Linux por várias versões.
       - name: Smoke
+        if: ${{ !cancelled() }}
         run: bash tests/smoke.sh
       - name: Testes Python (unittest, só stdlib)
+        if: ${{ !cancelled() }}
         run: python -m unittest discover -s tests/py -t tests/py
       # Zip: não dá para usar `git diff --exit-code` após rebuild, pois o zip guarda a data/hora dos membros
       # e muda a cada build. check-zip.sh compara estrutura e conteúdo (CRLF normalizado), o que é estável.
       - name: Integridade do zip do claude.ai
+        if: ${{ !cancelled() }}
         run: |
           bash tests/build-zip.sh "$RUNNER_TEMP/chat.zip"
           bash tests/check-zip.sh
