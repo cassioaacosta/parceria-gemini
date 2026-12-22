@@ -25,6 +25,17 @@ printf -- '\xef\xbb\xbf---\nname: parceria-gemini\n---\n' > "$S62/bom/SKILL.md"
 printf -- "---\ndescription: x\nname: 'parceria-gemini'  \n---\n" > "$S62/aspas/SKILL.md"
 for d in crlf bom aspas; do sy62 --destino "$S62/$d" --seco; [ $RC -eq 0 ]; t $? "v1.16.2: sync aceita SKILL.md da skill em variante '$d' (rc=$RC)"; done
 
+# caminho em unidade inexistente termina com 64 (era laço infinito) e ancestral na raiz não vira caminho de rede //x
+Z62=""; for l in Z Y X W V U T; do [ -d "$l:/" ] || { Z62="$l:/x/pg"; break; }; done
+if command -v cygpath >/dev/null 2>&1 && [ -n "$Z62" ]; then
+  HOME="$S62/h" AGY_STATE_DIR="$S62/estado" SYNC_BACKUP_DIR="$BK62" timeout 20 bash "$SY" --destino "$Z62" --seco >"$S62/out" 2>&1; RC=$?
+  [ $RC -eq 64 ] && grep -q "erro:" "$S62/out"; t $? "v1.16.2: --destino em unidade inexistente dá 64 (rc=$RC)"
+  HOME="$S62/h" AGY_STATE_DIR="$S62/estado" SYNC_BACKUP_DIR="$Z62" timeout 20 bash "$SY" --destino "$S62/nova2" --seco >"$S62/out" 2>&1; RC=$?
+  [ $RC -eq 64 ] && [ ! -e "$S62/nova2" ]; t $? "v1.16.2: backup em unidade inexistente dá 64 (rc=$RC)"
+fi
+sed -n '/^_abs() /,/^}/p' "$SY" > "$S62/abs.sh"
+[ "$(bash -c '. "$1"; _abs /pg-nao-existe/a; echo; _abs /; echo; _abs "$2/x/y"' _ "$S62/abs.sh" "$S62")" = "$(printf '/pg-nao-existe/a\n/\n%s/x/y' "$(cd -P "$S62" && pwd -P)")" ]; t $? "v1.16.2: _abs resolve caminho na raiz sem barra dupla"
+
 # instalação real, sem manifesto e com description inválida: aceita, preserva o desconhecido, avisa e cria o manifesto
 A62="$S62/alvo"; skill62 "$A62"; printf 'velho\n' > "$A62/references/obsoleto.md"; printf 'meu\n' > "$A62/minhas-notas.txt"; printf 'u\n' > "$A62/references/uso.jsonl"
 foto62 "$A62" > "$S62/antes"; sy62 --destino "$A62" --seco

@@ -12,7 +12,7 @@ Exit: 0 ok; 67 bloqueado (segredo, arquivo sensível, pasta/link proibido ou var
 liberados no stderr e grava tipos, arquivos e motivo em --log.
 Regex ancoradas por formato de chave real: citar ".env" ou "token" em texto não dispara; um arquivo chamado .env no --add-dir/-f sim.
 """
-import datetime, json, os, re, sys, unicodedata
+import bisect, datetime, json, os, re, sys, unicodedata
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -43,12 +43,15 @@ PARES_PADRAO = {("postgres", "postgres"), ("root", "root"), ("admin", "admin"), 
 
 
 class _Filtrado:
-    """Regex com um filtro em Python; mesmo contrato de re.Pattern.search usado em PADROES."""
+    """Regex com um filtro em Python; mesmo contrato de search/finditer de re.Pattern usado em PADROES."""
     def __init__(self, rx, aceita):
         self.rx, self.aceita = rx, aceita
 
+    def finditer(self, s):
+        return (m for m in self.rx.finditer(s) if self.aceita(s, m))
+
     def search(self, s):
-        return next((m for m in self.rx.finditer(s) if self.aceita(s, m)), None)
+        return next(self.finditer(s), None)
 
 
 def _uri_real(_s, m):
@@ -56,36 +59,55 @@ def _uri_real(_s, m):
 
 
 # --- atribuições (NOME=valor, nome: valor, "nome": "valor", $env:NOME = "valor", nome := "valor") ---
-# A regex só acha o nome; quem decide é _atribuicao, porque o mesmo texto pode ser segredo ou código comum.
+# Regra: valor entre aspas dado a um nome sensível é segredo, a não ser que o próprio valor seja reconhecível como exemplo, modelo,
+# referência, rótulo ou nome de variável. As isenções olham o valor inteiro: uma palavra de rótulo no meio de uma senha não isenta.
+# Sem aspas, NOME=valor no início da linha segue a mesma regra; nos demais casos (código, YAML, texto) o valor precisa ter cara de senha.
+# A regex só acha o nome; quem decide é _atribuicao.
 _NOME_RX = re.compile(r"(?i)(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key)[\w-]*")
 _FECHA = r"\\?[\"'`]?\]?\*{0,2}[ \t]*"  # fecha "nome", \"nome\", ["nome"] ou **nome**
 _OPS = (re.compile(_FECHA + r"(?:=>|:=|=(?![=>~])|:(?!:)(?:\*\*)?)(?P<esp>\s{0,80})"),
         re.compile(_FECHA + r":[ \t]*[A-Za-z_][\w.\[\]|?, ]{0,40}?=(?![=>~])(?P<esp>\s{0,80})"))  # com tipo: password: str = "..."
-_ABRE_ASPAS = re.compile(r"[rRbBuUfF]{0,2}\\?([\"'`])")
-_SEM_ASPAS_ENV = re.compile(r"[^\s'\"$<{(]+")
-_SEM_ASPAS = re.compile(r"[^\s\"'`;,&|<>(){}\[\]\\]+")
+_ABRE_ASPAS = re.compile(r"[rRbBuUfF]{0,2}(\\?)([\"'`])")
+_SEM_ASPAS_ENV = re.compile(r"[^\s'\"]+")
+_SEM_ASPAS = re.compile(r"(?:[^\s\"'`;,&|<>(){}\[\]\\]|&(?![\w.%\[\]-]+=|&))+")  # & não separa, salvo ?a=1&b=2 e a && b
 _INI_LINHA = re.compile(r"[+-]?[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+|\$env:)?$", re.I)  # +/- de diff, item de lista YAML
 _MAIUSC_SENS = re.compile(r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)(?:PASS|SENHA)$")
-_MAIUSC_NAO = re.compile(r"_(?:HASH|FILE|PATH|DIR|HEADER|NAME|ROUTE|ENDPOINT|LENGTH|MIN|MAX|TTL|EXPIRES(?:_IN|_AT)?|EXPIRY|EXPIRATION|LABEL"
-                         r"|PLACEHOLDER|HINT|TITLE|MESSAGE|MSG|ERROR|SUBJECT|TEMPLATE|REGEX|PATTERN|POLICY|FIELD|PARAM|ENABLED|REQUIRED|TYPE"
-                         r"|ALGORITHM|ALGO|PREFIX|ARN|REF|VERSION)$")
-_MINUSC_SENS = re.compile(r"(?:password|passwd|(?:^|_)pass|(?:^|_)senha|secret|api_?key|access_?key|access_?token|auth_?token)$")
+# minúsculas/camelCase: palavra inteira (não secretary). No fim ou com sufixo de ambiente vale a regra geral; com outro sufixo
+# (secretDate, SecretHeaderNotFound, api_keys) o valor precisa ter cara de senha
+_MINUSC_SENS = re.compile(r"(?:PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY|(?:^|_)SENHA)S?(?:_|$)|(?:^|_)PASS$")
+_MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY)(?:_(?:KEY|VALUE|PROD|PRODUCTION|PRODUCAO"
+                         r"|DEV|DEVELOPMENT|HML|HOMOLOG|HOMOLOGACAO|STAGING|STAGE|STG|QA|UAT|TESTE?|LOCAL|LIVE|SANDBOX|MASTER|MAIN|ADMIN|ROOT|OLD|NEW"
+                         r"|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")
+_NUNCA = re.compile(r"_(?:HASH|FILE|PATH|HEADER|NAME)$")
+# Sufixos de configuração: o valor só conta se tiver cara de senha (SECRET_KEY_TTL=3600 não, SECRET_VERSION="<senha>" sim)
+_SO_FORTE = re.compile(r"_(?:DIR|ROUTE|ENDPOINT|URL|URI|LENGTH|MIN|MAX|TTL|EXPIRES(?:_IN|_AT)?|EXPIRY|EXPIRATION|LABEL|PLACEHOLDER|HINT|TITLE"
+                       r"|MESSAGE|MSG|ERROR|SUBJECT|TEMPLATE|REGEX|PATTERN|POLICY|FIELD|PARAM|ENABLED|REQUIRED|TYPE|ALGORITHM|ALGO|PREFIX|ARN"
+                       r"|REF|VERSION|INPUT|SELECTOR|CONFIRMATION|STRENGTH|VALIDATOR|VALIDATION|MANAGER|PROVIDER|SOURCE|SCOPE|CLASS|ID|COUNT)$")
 _EXPR = re.compile(r"os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.")
-_EXEMPLO_INI = re.compile(r"[<$*{%\[^]|\.\.\.|(?i:seu[_-]|sua[_-])")
-_EXEMPLO = re.compile(r"(?i)your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|replace[_-]?me|\$\{|\{\{|\{\w*\}|%[(s]|\(\?|\\[wdsb]")
-_REFER = re.compile(r"(?i)(?:arn|vault|op|ref\+\w+|secretsmanager|ssm|keyvault|projects)[:/]")
-_CAMINHO = re.compile(r"(?i)https?://|\.{0,2}/|~/|[a-z]:[\\/]")
+# Partes preenchidas em tempo de execução: ${X}, {{ x }}, {x}, $(cmd), %(x)s, %s, $VAR, %VAR%, <sua chave>
+_MODELO = re.compile(r"\$?\{\{.*?\}\}|\$\{[^{}]*\}|\$\([^()]*\)?|\{\w*\}|%\(\w+\)s|%s|\$[A-Z_]{3,}(?![a-z0-9])|%[A-Z_]{3,}%|<[^<>]*>")
+_VARIAVEL = re.compile(r"\$(?:\d|\w+(?:(?:->|::|\.)\w+|\[[^\]]*\])*)|\[[\w=, -]*\]")
+_REGEX = re.compile(r"\(\?[:=!<iP]|\\[wdsbWDSB][+*{\]?]|\^.*\$$")
+_MASCARA = re.compile(r"[*xX.•·#=+_/-]+|\.\.\.\w{0,6}")
+_EXEMPLO = re.compile(r"(?:^|-)(?:examples?|(?:api)?examplekey|exemplo|placeholder|change-?me(?:-\d{1,3})?|dummy|redacted|x{4,}|replace-?me|unused"
+                      r"|not-(?:needed|used|set|required|real|a))(?:-|$)")
+_REFER = re.compile(r"(?i)arn:[\w-]+:|vault:[\w/-]+(?:#[\w-]+)?$|op://|ref\+\w+://|secretsmanager:|ssm:/|keyvault/|projects/[\w-]+/secrets/")
+_CAMINHO = re.compile(r"(?:\.{0,2}|~)/(?:[a-z\d_.-]+/?|[\w.@-]+(?:/[\w.@-]+)+/?)$|[A-Za-z]:[\\/][\w\\/ .-]+$")
 _URL_COM_TOKEN = re.compile(r"(?i)[?&#][\w-]*(?:token|key|sig|secret|code|pass)[\w-]*=[^&\s]{8,}")
 _TECNICO = re.compile(r"(?i)(?:(?:hmac)?sha|md|base|utf|u?int|float|bytes?|hash|aes|rsa|[hrep]s|curve|x|p|oauth|argon|pbkdf|http|ipv|v)\d+"
                       r"|ed25519|secp\d+[kr]\d|i18n|l10n|a11y|k8s|e2e|b2b|2fa")
-# Palavras de rótulo/tradução: um valor feito só delas ({"password": "Password"}, 'auth.fields.password') não é segredo.
-ROTULOS = set("""password passwords passwd pass senha senhas secret secrets segredo key keys chave token tokens access auth api client user username
-usuario name nome field fields label labels form input text id my new old current nova novo atual confirm confirmation confirmed repeat reset forgot
-change challenge login signin signup register email required obrigatorio obrigatoria opcional optional invalid incorrect wrong missing min max length string
-number hashed hash encrypted nullable null none undefined true false default test testing sample fake mock demo dev local db database app admin
-service credential credentials cred creds settings config env error errors message validation type value hint placeholder title header button
-common page modal messages translation contrasena contraseña clave passwort kennwort wachtwoord losenord adgangskode passord salasana parola
-haslo heslo jelszo sifre motdepasse parolachiave the a and of or to in is""".split())
+# Rótulos: {"password": "Password"}, 'auth.fields.password', "required|min:8". Todas as palavras precisam estar em CREDENCIAL ou GENERICAS,
+# com ao menos uma de CREDENCIAL; TIPOS vale sozinha.
+CREDENCIAL = set("""password passwords passwd pass senha senhas secret secrets segredo key keys chave token tokens auth bearer credential credentials
+creds cred contrasena clave passwort kennwort wachtwoord losenord adgangskode passord salasana parola haslo heslo jelszo sifre motdepasse""".split())
+GENERICAS = set("""access api client user username usuario name nome field fields label labels form input text id new old current nova novo atual
+confirm confirmation confirmed repeat reset forgot change challenge login signin signup register email invalid incorrect wrong missing min max length
+string number null none default test db app own gateway type value hint title header button page messages translation""".split())
+TIPOS = set("required obrigatorio obrigatoria opcional optional nullable undefined encrypted hashed fallback".split())
+# Palavras que marcam uma frase entre aspas como mensagem ao usuário, e não como senha com espaços
+MENSAGEM = set("""must should please enter type choose digite informe insira deve precisa invalid invalida incorrect required obrigatorio obrigatoria forgot
+show hide characters caracteres wrong mismatch expected missing failed cannot""".split())
+SENHA_EM_OUTRAS_ESCRITAS = ("парол", "密码", "密碼", "パスワード", "비밀번호", "كلمة", "סיסמ", "κωδικ", "पासवर्ड", "รหัสผ่าน")
 
 
 def _segmentos(nome):
@@ -120,20 +142,50 @@ def _forte(v):
     return bool(re.search(r"[A-Za-z0-9][!@#$%^&][A-Za-z0-9]", v) and re.search(r"\d|[a-z].*[A-Z]|[A-Z].*[a-z]", v) and "#" not in v)
 
 
-def _inofensivo(v):
-    """Exemplo, modelo, caminho/URL ou referência a cofre: nunca é o segredo em si."""
-    if _EXEMPLO_INI.match(v) or _EXEMPLO.search(v) or len(set(v)) == 1 or _REFER.match(v):
+def _exemplo(v):
+    segs = _segmentos(v)
+    junto = "-".join(segs)
+    achou = _EXEMPLO.search(junto) or re.match(r"(?i)(?:seu|sua)[_-]", v) or (
+        any(x == "your" or (x[:4] == "your" and x[4:] in CREDENCIAL | {"apikey"}) for x in segs) and re.search("|".join(CREDENCIAL), junto))
+    if not achou:
+        return False
+    if re.search(r"(?<![A-Z])EXAMPLE(?:KEY)?$|[A-Za-z0-9]EXAMPLEKEY$", v):  # convenção das chaves fictícias da documentação da AWS
         return True
-    if _CAMINHO.match(v):
-        return not _URL_COM_TOKEN.search(v) and (v.lower().startswith("http") or not _misturado(v))
-    return False
+    resto = _EXEMPLO.sub("-", junto)
+    return not (re.search(r"[!@#$%^&*+=?]", v) or _misturado(resto) or re.search(r"\d{3}", resto))
 
 
 def _rotulo(v):
-    if v.isalpha() and not v.isascii():  # tradução em outra língua
+    if not _sem_acento(v).isascii():  # tradução em outra escrita (parola e contraseña, sem acento, estão em CREDENCIAL)
+        return all(c.isalpha() or c in " :…" for c in v) and any(p in v.lower() for p in SENHA_EM_OUTRAS_ESCRITAS)
+    if re.fullmatch(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:PASSWORD|KEY|TOKEN|SECRET|PASS|SENHA|CREDENTIALS)", v):  # nome de variável de ambiente
+        return not re.search(r"\d{2}", v)
+    v = re.sub(r"(?i)\b(?:min|max|length|size)[:=]\d{1,3}\b", "min", _sem_acento(v))
+    if not re.fullmatch(r"[#.]?[A-Za-z]+(?:[_.:/,|-]+[A-Za-z]+)*[:*?.…|,]*", v):
+        return False
+    segs = _segmentos(v)
+    return (len(segs) == 1 and segs[0] in TIPOS) or (all(x in CREDENCIAL or x in GENERICAS or x in TIPOS for x in segs)
+                                                     and any(x in CREDENCIAL or x in TIPOS for x in segs))
+
+
+def _mensagem(v):
+    """Frase entre aspas que fala de senha ou instrui o usuário, sem nenhuma palavra com cara de senha."""
+    palavras = v.split()
+    if any(_forte(p) or (len(p) > 5 and _misturado(p)) for p in (x.strip(".,:;!?()") for x in palavras)):
+        return False
+    return _rotulo("".join(palavras)) or any(p in CREDENCIAL or p in MENSAGEM for x in palavras for p in _segmentos(_sem_acento(x)))
+
+
+def _inofensivo(v):
+    """O valor inteiro é exemplo, modelo, máscara, expressão regular, caminho/URL ou referência a cofre."""
+    r = _MODELO.sub(lambda m: m.group() if _misturado(m.group()) else "", v)
+    if r != v:
+        return len(r) < 8 or _inofensivo(r) or _rotulo(r)
+    if _MASCARA.fullmatch(v) or _REFER.match(v) or _REGEX.search(v) or _exemplo(v):
         return True
-    segs = _segmentos(_sem_acento(v)) or [""]
-    return all(x in ROTULOS or (x.isdigit() and len(x) < 4) for x in segs)
+    if re.match(r"(?i)https?://", v):
+        return not _URL_COM_TOKEN.search(v)
+    return bool(_CAMINHO.match(v) or _VARIAVEL.fullmatch(v)) and not _misturado(v)
 
 
 def _atribuicao(s, m):
@@ -144,50 +196,51 @@ def _atribuicao(s, m):
     ini += len(nome) - len(nome.lstrip("-"))  # --password=... e linha "-" de diff
     nome = nome.strip("-")
     maiusc = nome == nome.upper()
-    if maiusc:
-        n = nome.replace("-", "_")
-        if not _MAIUSC_SENS.search(n) or _MAIUSC_NAO.search(n):
-            return False
-    elif not _MINUSC_SENS.search("_".join(_segmentos(nome))):
+    n = nome.replace("-", "_") if maiusc else "_".join(_segmentos(nome)).upper()
+    if not (_MAIUSC_SENS if maiusc else _MINUSC_SENS).search(n) or _NUNCA.search(n) or (not maiusc and n.endswith("KEY_ID")):
         return False
-    return any(_valor(s, op, nome, maiusc, ini) for op in (rx.match(s, m.end()) for rx in _OPS) if op)
+    so_forte = _SO_FORTE.search(n) or not (maiusc or _MINUSC_FIM.search(n))
+    for rx in _OPS:
+        op = rx.match(s, m.end())
+        v = op and _valor(s, op, maiusc, ini)
+        if v and (not so_forte or (_forte(v) and not v.isdigit())):
+            return True
+    return False
 
 
-def _valor(s, op, nome, maiusc, ini):
+def _valor(s, op, maiusc, ini):
+    """O valor atribuído, se a regra o considerar segredo; senão None."""
     pos = op.end()
-    sinal = op.group()[:len(op.group()) - len(op["esp"])].rstrip("*")
-    na_linha = _INI_LINHA.match(s, s.rfind("\n", 0, ini) + 1, ini)
     aspas = _ABRE_ASPAS.match(s, pos)
     if aspas:
-        q, a = aspas[1], aspas.end()
-        fim_linha = s.find("\n", a)
-        fim = s.find(q, a, fim_linha if fim_linha >= 0 else len(s))
-        if fim < 0 and not maiusc:
-            return False
-        v = s[a:fim if fim >= 0 else (fim_linha if fim_linha >= 0 else len(s))].rstrip("\\\r")
-        if len(v) < 8 or _inofensivo(v):
-            return False
-        if re.search(r"\s", v):  # frase: mensagem ou rótulo, a não ser que uma palavra tenha cara de senha
-            return maiusc and any(_forte(x) for x in v.split())
-        # `código` em texto e NOME="x" no meio da linha (dicionário, argumento) pedem evidência no valor; o resto, só não ser rótulo
-        solto = maiusc and not na_linha and nome.lower() not in ("password", "secret", "client_secret", "api_key", "apikey", "access_token")
-        return _forte(v) if q == "`" or solto else not _rotulo(v)
+        q, a = aspas[2], aspas.end()
+        corpo = re.compile(r"[^\n]*?(?=\\" + q + ")" if aspas[1] else r"(?:\\[^\n]|[^\\\n" + q + r"])*(?=" + q + ")").match(s, a)
+        if not corpo and maiusc:  # .env com aspas sem fechar
+            corpo = re.compile(r"[^\n]*").match(s, a)
+        v = corpo.group().rstrip("\r") if corpo else ""
+        if len(v) < 8 or (v[0] in " +,;)&|.\"'" and v[-1] in " +,;(&|.=\"'"):  # sobra de "a='" + b + "'"
+            return None
+        if q == "`":  # `código` citado em texto
+            return v if _forte(v) and not _inofensivo(v) else None
+        return None if _inofensivo(v) or (_mensagem(v) if re.search(r"\s", v) else _rotulo(v)) else v
     if "\n" in op["esp"]:
-        return False
-    if maiusc and sinal.endswith("=") and na_linha:  # estilo .env
+        return None
+    sinal = op.group()[:len(op.group()) - len(op["esp"])]
+    if maiusc and sinal.endswith("=") and _INI_LINHA.match(s, s.rfind("\n", 0, ini) + 1, ini):  # estilo .env
         mv = _SEM_ASPAS_ENV.match(s, pos)
         v = mv.group().rstrip(";,") if mv else ""
-        if len(v) < 8 or s[mv.end():mv.end() + 1] == "(" or _EXPR.match(v):
-            return False
-        if _inofensivo(v) and not (v[0] in "*%[^" and _misturado(v)):
-            return False
-        # com espaços em volta do "=" é código: outro identificador (default_password, cfg.api_key) não é valor
-        return _forte(v) or not (op["esp"] and re.fullmatch(r"[A-Za-z_][\w.]*", v) and len(_segmentos(v)) > 1)
+        chamada = re.match(r"[A-Za-z_][\w.]*[(\[]", v)
+        if len(v) < 8 or _EXPR.match(v) or v[0] in "({" or re.fullmatch(r"\[[\w., -]*\]?", v) or _inofensivo(v) or (chamada and not _misturado(chamada.group())):
+            return None
+        if op["esp"] and not _forte(v):  # espaços em volta do "=": código, e outro identificador (default_password, cfg.api_key) não é valor
+            if _rotulo(v) or re.fullmatch(r"[a-z]+[A-Za-z]*(?:[_.][A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]+)+|(?:[A-Za-z_]\w*\.)+\w+|[A-Z0-9]+(?:_[A-Z0-9]+)+", v):
+                return None
+        return v
     mv = _SEM_ASPAS.match(s, pos)
     if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
-        return False
+        return None
     v = mv.group().rstrip(".:*!?")
-    return not _inofensivo(v) and _forte(v)
+    return v if _forte(v) and not _inofensivo(v) else None
 
 
 PADROES += [
@@ -203,6 +256,12 @@ def achar(texto):
     """[(tipo, posição)] dos padrões presentes no texto."""
     texto = texto.replace("\ufeff", "\n")  # BOM no início do arquivo não esconde a 1ª linha
     return [(tipo, m.start()) for tipo, rx in PADROES for m in [rx.search(texto)] if m]
+
+
+def achar_todos(texto):
+    """Como achar, mas com todas as ocorrências: quem libera um diff precisa ver cada arquivo que será enviado."""
+    texto = texto.replace("\ufeff", "\n")
+    return [(tipo, m.start()) for tipo, rx in PADROES for m in rx.finditer(texto)]
 
 
 EXC_NOME = (".example", ".sample", ".template")
@@ -566,21 +625,24 @@ def _nome_exibivel(n):
     return "(nome oculto: parece conter um segredo)" if achar(n) else n
 
 
-def _onde(s, pos):
-    """Arquivo do bloco de dados (-f ou diff) em que a posição cai; "" se for no texto do pedido."""
-    m = None
-    for m in re.finditer(r"(?m)^(?:--- arquivo: (?P<f>.+) ---|diff --git (?P<d>.+))$", s[:pos]):
-        pass
-    return "" if not m else m["f"] or m["d"].split(" b/")[-1]
+def _localizador(s):
+    """Função posição -> arquivo do bloco de dados (-f ou diff) em que ela cai; "" se for no texto do pedido."""
+    ms = list(re.finditer(r"(?m)^(?:--- arquivo: (?P<f>.+) ---|diff --git (?P<d>.+))$", s))
+    inicios = [m.start() for m in ms]
+
+    def onde(pos):
+        i = bisect.bisect_right(inicios, pos)
+        return "" if not i else ms[i - 1]["f"] or ms[i - 1]["d"].split(" b/")[-1]
+    return onde
 
 
 def _emitir_erros_arquivos(arqs):
-    for a in arqs[:10]:
+    for a in arqs[:50]:
         onde = "em" if a.startswith(("-f: ", "diff: ")) else "na pasta enviada:"
         print(f"erro: arquivo sensível {onde} {a} (nome de credencial ou segredo no conteúdo; valor não exibido; "
               ".example/.sample/.template passam).", file=sys.stderr)
-    if len(arqs) > 10:
-        print(f"erro: … e mais {len(arqs) - 10} arquivo(s) sensível(is).", file=sys.stderr)
+    if len(arqs) > 50:
+        print(f"erro: … e mais {len(arqs) - 50} arquivo(s) sensível(is); a liberação lista todos.", file=sys.stderr)
 
 
 def main(argv):
@@ -667,14 +729,14 @@ def main(argv):
             with open(f, "rb") as h:
                 n_cab = min(8192, MAX_ARQ_F)
                 cab = h.read(n_cab)
-                if b"\0" in cab:
+                if cab and _decodificar(cab) is None:
                     print(f"erro: arquivo binário em -f não suportado: {f}; passe um arquivo de texto ou use --add-dir.", file=sys.stderr)
                     return 64
                 dados = cab + (h.read(MAX_ARQ_F - len(cab)) if len(cab) == n_cab and MAX_ARQ_F > n_cab else b"")
         except OSError as e:
             print(f"erro: não consegui ler {f}: {e}", file=sys.stderr)
             return 66
-        texto = dados.decode("utf-8", errors="replace")
+        texto = _decodificar(dados) or ""
         arq_conteudo += [f"-f: {f} (conteúdo: {tipo})" for tipo, _ in achar(texto)]
     if so_arquivos:
         if (arq_nomes or arq_conteudo) and permitir is None:
@@ -692,7 +754,8 @@ def main(argv):
         if motivo:
             print(f"erro: --add-dir/--editar bloqueado ({motivo}): {d}. Use a pasta mínima do trabalho.", file=sys.stderr)
             return 67
-    achados = [(tipo, _onde(s, pos)) for tipo, pos in achar(s)]
+    onde = _localizador(s)
+    achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     grandes = []
     for d in dirs:
         r = varrer(d, home, agy_dir)
@@ -713,8 +776,8 @@ def main(argv):
         for m in limites:
             print(f"erro: varredura incompleta ({m}); por segurança nada foi enviado. "
                   "Use a pasta mínima do trabalho ou --permitir-segredo MOTIVO.", file=sys.stderr)
-        for t, onde in sorted(set(achados)):
-            print(f"erro: possível segredo no pedido ({t}{', em ' + _nome_exibivel(onde) if onde else ''}); valor não exibido. "
+        for t, arq in achados:
+            print(f"erro: possível segredo no pedido ({t}{', em ' + _nome_exibivel(arq) if arq else ''}); valor não exibido. "
                   "Remova-o ou use --permitir-segredo MOTIVO.", file=sys.stderr)
         _emitir_erros_arquivos(arqs)
         return 67
@@ -724,12 +787,10 @@ def main(argv):
             tipos.append("arquivo sensível por nome")
         if arq_conteudo:
             tipos.append("segredo em conteúdo de arquivo")
-        arqs = [f"pedido: {_nome_exibivel(onde) if onde else 'texto'} ({t})" for t, onde in sorted(set(achados))] + arqs
+        arqs = [f"pedido: {_nome_exibivel(arq) if arq else 'texto'} ({t})" for t, arq in achados] + arqs
         print(f"AVISO: segredo liberado por --permitir-segredo ({', '.join(tipos)}); motivo registrado.", file=sys.stderr)
-        for a in arqs[:20]:
+        for a in arqs:  # sem corte: liberar é aprovar cada item desta lista
             print(f"  liberado: {a}", file=sys.stderr)
-        if len(arqs) > 20:
-            print(f"  … e mais {len(arqs) - 20}" + (" (lista completa em seguranca.jsonl)" if log else ""), file=sys.stderr)
         if log:
             try:
                 Path(log).parent.mkdir(parents=True, exist_ok=True)

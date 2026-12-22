@@ -34,7 +34,7 @@ nova; run --modo adversarial --cego; [ $RC -eq 0 ] && grep -q "MODO ADVERSARIAL"
 run --modo outro; [ $RC -eq 64 ]; t $? "--modo inválido dá 64 (rc=$RC)"
 run --allow '*.md'; [ $RC -eq 64 ]; t $? "--allow sem --editar dá 64 (rc=$RC)"
 # --editar: worktree sujo, --allow, cópia congelada no estado (itens 8 e 15)
-if [ -n "${WT:-}" ] && [ -d "$WT" ]; then
+if tem_wt 85-wrapper-v115; then
   printf 'sujo\n' > "$WT/sujo.txt"
   nova; run --editar "$WT"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "--editar com worktree sujo dá 64 (rc=$RC)"
   nova; run --editar "$WT" --permitir-sujo; [ $RC -eq 0 ]; t $? "--permitir-sujo libera worktree sujo (rc=$RC)"
@@ -89,7 +89,7 @@ if [ ! -w "$T/ro_saida" ]; then
 fi
 chmod 755 "$T/ro_saida" 2>/dev/null
 # --editar: sem fallback, --allow com acento, * sem cruzar /, ** cruzando /, fail-closed em erro do git
-if [ -n "${WT:-}" ] && [ -d "$WT" ]; then
+if tem_wt 85-wrapper-v115; then
   printf 'cota\nok\n' > "$T/seq"; nova; FAKE_SEQ="$T/seq" run --editar "$WT"; [ "$(grep -c '^---$' "$T/args.log")" = 1 ] && [ $RC -ne 0 ]; t $? "--editar não faz fallback automático de cota (rc=$RC)"
   rm -f "$T/seq"
   nova; FAKE_MODO=edita FAKE_EDITA="lições.md" run --editar "$WT" --allow '*.md'; [ $RC -eq 0 ]; t $? "--allow aceita nome UTF-8 acentuado com core.quotePath=false (rc=$RC)"
@@ -121,6 +121,9 @@ g3 mv .env config.txt; nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/a
 g3 reset -q --hard; g3 rm -q .env; nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: .env apagado no diff dá 67, não 66 (rc=$RC)"
 g3 commit -q -m c; printf 'DB_PASSWORD''=correcthorse\n' > "$R3/conf.txt"; g3 add -A
 nova; drun "$R3" --staged; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ] && ! grep -q "correcthorse" "$T/err.txt"; t $? "1.16.2: segredo em linha + do diff dá 67 (rc=$RC)"
+g3 reset -q --hard; for f in a_um.txt z_dois.txt; do printf 'DB_PASSWORD''=correcthorse\n' > "$R3/$f"; done; g3 add -A
+nova; drun "$R3" --staged; [ $RC -eq 67 ] && grep -q "a_um.txt" "$T/err.txt" && grep -q "z_dois.txt" "$T/err.txt"; t $? "1.16.2: o bloqueio lista os dois arquivos do diff com senha (rc=$RC)"
+nova; drun "$R3" --staged --permitir-segredo "dois"; [ $RC -eq 0 ] && grep -q "liberado:.*a_um.txt" "$T/err.txt" && grep -q "liberado:.*z_dois.txt" "$T/err.txt" && tail -n 1 "$ST/seguranca.jsonl" | grep "a_um.txt" | grep -q "z_dois.txt"; t $? "1.16.2: a liberação mostra e registra os dois arquivos (rc=$RC)"
 g3 reset -q --hard; mkdir -p "$R3/bk/.ssh"; printf 'Host x\n' > "$R3/bk/.ssh/config"; g3 add -A
 nova; drun "$R3" --staged --permitir-segredo "quero"; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.16.2: .ssh no diff bloqueia mesmo com --permitir-segredo (rc=$RC)"
 g3 reset -q --hard; printf 'def f(password: str): ...\n' > "$R3/b.py"; g3 add -A; g3 rm -q a.txt
@@ -128,7 +131,7 @@ nova; drun "$R3" --staged; [ $RC -eq 0 ] && grep -q "def f" "$T/args.log"; t $? 
 # v1.16.2 (1.9): troca de modelo só com cota esgotada e nunca depois de tempo esgotado
 for m in cota_projeto cota_124; do nova; FAKE_MODO=$m run; [ $RC -ne 0 ] && [ "$(grep -c '^---$' "$T/args.log")" = 1 ]; t $? "1.16.2: $m não troca de modelo (rc=$RC)"; done
 # v1.16.2 (1.5): --allow compara uma foto do worktree antes e depois
-if [ -n "${WT:-}" ] && [ -d "$WT" ]; then
+if tem_wt 85-wrapper-v115; then
   gw() { git -C "$WT" -c core.autocrlf=false -c user.name=t -c user.email=t@t "$@"; }
   printf '*.log\n' > "$WT/.gitignore"; printf 'um\n' > "$WT/fixo.txt"; gw add -A; gw commit -q -m base; printf 'velho\n' > "$WT/x.log"; H0="$(gw rev-parse HEAD)"
   # rd COMANDO TRECHO DESCRIÇÃO: o agy falso roda COMANDO; espera 68 citando TRECHO; depois restaura o worktree

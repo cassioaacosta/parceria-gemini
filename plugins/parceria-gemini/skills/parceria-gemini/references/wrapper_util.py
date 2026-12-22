@@ -46,6 +46,13 @@ def subst(b):
     return b.replace(b"\x00", b"").decode("utf-8", "surrogateescape").rstrip("\n").replace("\r", "")
 
 
+def texto_arquivo(b):
+    """Conteúdo de um -f: UTF-16 com BOM (comum em .ps1) vira texto normal; o resto passa como está."""
+    if b[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        b = b.decode("utf-16", "replace").encode("utf-8", "replace")
+    return subst(b)
+
+
 def resto(p):
     return p.split("\n", 1)[1] if "\n" in p else ""
 
@@ -131,7 +138,7 @@ def montar(argv):
     for rot_, cam in arqs:
         try:
             with open(cam, "rb") as fh:
-                c = subst(fh.read())
+                c = texto_arquivo(fh.read())
         except OSError:
             err("erro: não consegui ler %s" % rot_); return 66
         dados += "--- arquivo: %s ---\n%s\n" % (rot_, c)
@@ -188,7 +195,7 @@ def _hash(caminho):
 
 
 def _varrer_wt(raiz, ignorar):
-    """{caminho relativo: [tipo+permissões, tamanho, mtime_ns, alvo do link]} de todos os arquivos fora de .git, sem seguir links.
+    """{caminho relativo: [tipo+permissões, tamanho, mtime_ns, alvo do link]} de todos os arquivos fora do .git da raiz, sem seguir links.
     Erro de leitura sobe (OSError): sem ver tudo não há conferência."""
     achados, pilha = {}, [""]
     while pilha:
@@ -203,16 +210,18 @@ def _varrer_wt(raiz, ignorar):
                 if stat.S_ISLNK(st.st_mode) or juncao:
                     achados[rel] = ["link", 0, 0, os.readlink(e.path)]
                 elif stat.S_ISDIR(st.st_mode):
-                    if e.name.lower() == ".git":  # .git aninhado (submódulo, repositório novo): conta a existência, não o interior
+                    if not rel_dir and e.name.lower() == ".git":
+                        continue
+                    if e.name.lower() == ".git":  # repositório aninhado: até um .git vazio conta
                         achados[rel] = ["pasta", 0, 0, ""]
-                    else:
+                    if not (rel_dir.lower().endswith(".git") and e.name.lower() == "objects"):  # commits aparecem em refs/ e logs/
                         pilha.append(rel)
+                elif rel_dir.lower().endswith("/.git") and e.name.lower() == "index":  # um simples git status regrava o índice
+                    continue
                 else:
                     achados[rel] = [oct(st.st_mode), st.st_size, st.st_mtime_ns, ""]
             except FileNotFoundError:  # sumiu durante a varredura
                 continue
-    if achados.get(".git", [""])[0] == "pasta":
-        del achados[".git"]
     return achados
 
 

@@ -24,8 +24,16 @@ while [ $# -gt 0 ]; do
 done
 [ -f "$SRC/SKILL.md" ] || { echo "erro: origem não encontrada: $SRC" >&2; exit 66; }
 SRC="$(cd -P -- "$SRC" && pwd -P)"
-# caminho absoluto sem criar nada: resolve o ancestral existente mais próximo e repõe o resto
-_abs() { local p="$1" resto=""; while [ ! -d "$p" ]; do resto="/$(basename -- "$p")$resto"; p="$(dirname -- "$p")"; done; printf '%s%s' "$(cd -P -- "$p" && pwd -P)" "$resto"; }
+# caminho absoluto sem criar nada: resolve o ancestral existente mais próximo e repõe o resto; falha se nenhum existir (unidade ausente)
+_abs() {
+  local p="$1" resto="" pai base
+  while [ ! -d "$p" ]; do
+    pai="$(dirname -- "$p")"; [ "$pai" != "$p" ] || return 1
+    resto="/$(basename -- "$p")$resto"; p="$pai"
+  done
+  base="$(cd -P -- "$p" && pwd -P)" || return 1
+  base="${base%/}$resto"; printf '%s' "${base:-/}"  # sem barra dupla na raiz: //x seria caminho de rede no Git Bash
+}
 _low() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
 # o destino é mesmo a skill? Lê só o campo name do frontmatter (aceita CRLF, BOM e aspas) e não valida o YAML:
@@ -38,7 +46,8 @@ eh_skill() {
     /^name:[ \t]*(parceria-gemini|"parceria-gemini"|\047parceria-gemini\047)[ \t]*$/ { ok = 1 }
     END { exit !(ok && fim) }' "$1"
 }
-DEST="$(_abs "$DEST")"
+DEST_PEDIDO="$DEST"
+DEST="$(_abs "$DEST")" || { echo "erro: não consegui resolver o destino (a unidade existe?): $DEST_PEDIDO" >&2; exit 64; }
 [ "$DEST" != "$SRC" ] || { echo "erro: origem e destino são a mesma pasta" >&2; exit 64; }
 EXISTE=0  # 1 = destino com conteúdo (já conferido como sendo a skill)
 if [ -d "$DEST" ]; then
@@ -51,7 +60,7 @@ elif [ -e "$DEST" ] || [ -L "$DEST" ]; then
   echo "erro: o destino existe e não é uma pasta: $DEST" >&2; exit 64
 fi
 # valida o backup ANTES de criar qualquer pasta; compara sem diferenciar maiúsculas (NTFS)
-BKROOT="$(_abs "${SYNC_BACKUP_DIR:-${HOME:-}/.claude/skill-backups}")"
+BKROOT="$(_abs "${SYNC_BACKUP_DIR:-${HOME:-}/.claude/skill-backups}")" || { echo "erro: não consegui resolver a pasta de backup: ${SYNC_BACKUP_DIR:-}" >&2; exit 64; }
 case "$(_low "$BKROOT/")" in "$(_low "$DEST")"/*|*/skills/*) echo "erro: o backup não pode ficar dentro de skills/ nem do alvo: $BKROOT" >&2; exit 64;; esac
 
 # caminhos (relativos à skill) que pertencem ao alvo e nunca são sobrescritos nem removidos
