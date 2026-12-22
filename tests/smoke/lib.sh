@@ -4,6 +4,8 @@ set -u
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 SKILL="$AQUI/../plugins/parceria-gemini/skills/parceria-gemini"
 T="$(mktemp -d)"
+# nome longo: no Windows do CI o temporário vem como C:/Users/RUNNER~1, e a skill devolve o caminho sem abreviar
+command -v cygpath >/dev/null 2>&1 && T="$(cygpath -u "$(cygpath -lm "$T")")"
 cleanup() {
   [ -n "${REPO:-}" ] && git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1
   rm -rf "$T"

@@ -22,7 +22,7 @@ sy --destino "$ALVO" >"$T/sy2.out" 2>&1; RC=$?
 ! grep -q "1AbC_dEf-123" "$ALVO/SKILL.md" && ! grep -q "1AbC_dEf-123" "$T/sy2.out" && ! grep -q "FAKE_doc_id_teste" "$ALVO/SKILL.md" && grep -qF '`doc_id` em `$AGY_STATE_DIR/config.json`' "$ALVO/SKILL.md" && ! grep -q "docs\.google\.com/document/d/" "$ALVO/SKILL.md"; t $? "v1.15: sync não injeta o Doc ID no SKILL.md (vive em config.json) "
 cmp -s "$REF/agy_call.sh" "$ALVO/references/agy_call.sh" || diff -q "$SKILL/references/agy_call.sh" "$ALVO/references/agy_call.sh" >/dev/null; t $? "v1.14: sync copia os arquivos da skill"
 [ -f "$ALVO/references/obsoleto.md" ] && grep -q "references/obsoleto.md" "$T/sy2.out"; t $? "v1.16.2: sem manifesto, arquivo que não veio do sync fica e gera aviso (a remoção pelo manifesto está na 62)"
-[ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && [ -f "$BK"/parceria-gemini-*/references/obsoleto.md ] && [ -f "$BK"/parceria-gemini-*/SKILL.md ]; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"
+[ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ] && ls "$BK"/parceria-gemini-*/references/obsoleto.md "$BK"/parceria-gemini-*/SKILL.md >/dev/null 2>&1; t $? "v1.14: backup do alvo criado fora de skills/ antes de sobrescrever"
 sy --destino "$ALVO" >"$T/sy3.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -qx "nada a mudar" "$T/sy3.out" && [ "$(ls "$BK" | wc -l | tr -d ' ')" = 1 ]; t $? "v1.14: segunda execução é idempotente (nada a mudar, sem novo backup)"
 mkdir -p "$T/novo-alvo"; printf -- '---\nname: parceria-gemini\n---\n# v0.1 sem doc\n' > "$T/novo-alvo/SKILL.md"
