@@ -56,4 +56,5 @@ if [ -n "$DIR" ] && [ $RC -ne 124 ] && [ $RC -ne 127 ] && [ $RC -ne 64 ] && [ $R
   [ $RC -eq 65 ] && { echo "Pedido embutido passa do teto real da linha de comando (32767); reduza as lições pendentes ou rode de novo quando o headless permitir a leitura."; exit 1; }
   if [ $RC -eq 0 ] && [ -s "$(to_u "$SAIDA")" ]; then ok; fi
 fi
+if [ $RC -eq 124 ] && [ -s "$(to_u "$SAIDA")" ]; then echo "Proposta incompleta (tempo esgotado) em $SAIDA; não aplique."; fi
 echo "Falhou ao gerar a proposta; ver uso.jsonl e licoes.md."; exit 1

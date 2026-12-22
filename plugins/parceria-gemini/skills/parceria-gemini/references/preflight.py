@@ -589,14 +589,14 @@ def conferir_allow(globs, caminhos):
 
 def eh_cota(ferr, fjson, cod=""):
     """True se stderr ou o campo 'error' do JSON declarar cota esgotada/429. Nunca após tempo esgotado: repetir dobraria a espera."""
-    if str(cod) in ("124", "137"):
-        return False
-    j_err = ""
+    from wrapper_util import tempo_esgotado
+    j_err, status = "", ""
     if fjson and os.path.isfile(fjson):
         try:
             d = json.loads(Path(fjson).read_text(encoding="utf-8", errors="replace"))
             if isinstance(d, dict):
-                if d.get("status") in ("SUCCESS", "TIMEOUT"):
+                status = d.get("status")
+                if status == "SUCCESS":
                     return False
                 ev = d.get("error")
                 if ev:
@@ -609,6 +609,8 @@ def eh_cota(ferr, fjson, cod=""):
             err_txt = Path(ferr).read_text(encoding="utf-8", errors="replace")
         except OSError:
             pass
+    if tempo_esgotado(status, cod, err_txt + "\n" + j_err):
+        return False
     return bool(COTA_RE.search(err_txt) or COTA_RE.search(j_err))
 
 

@@ -50,7 +50,14 @@ Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
-Códigos de saída: 64 uso/argumento inválido, 65 linha de comando acima do teto, 66 arquivo não encontrado, 67 segredo ou pasta proibida (preflight), 68 --allow violado, 127 agy ausente.
+Códigos de saída e o que fazer (os detalhes saem no stderr):
+  0 resposta completa: leia RESPOSTA e os avisos.  3 o modelo recusou: reformule ou use outro --model.
+  1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; repita no máximo 1 vez.
+  64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
+  65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; liberar é decisão do usuário.
+  68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ausente: instale ou ajuste AGY_BIN.
+  69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f/--add-dir e escreva "NÃO rode comandos".
+  124 tempo esgotado: retome com o --resume sugerido, divida a tarefa ou aumente --timeout; RESPOSTA marcada PARCIAL está incompleta.
 EOF
     exit 0
 fi
@@ -269,6 +276,7 @@ if [ -n "$RESUME" ]; then
   esac
   EXTRA+=(-r "$RESUME")
 fi
+[ "$CEGO" -eq 1 ] && [ -n "$RESUME$CAPSULA" ] && echo "aviso: --cego não é cego aqui: a thread retomada ou a cápsula do projeto leva o contexto anterior; use um nome de --projeto novo (ou nenhum) e sem --resume" >&2
 # preflight: contexto comum (home, pasta do agy, --permitir)
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -- "$1"; else printf '%s' "$1"; fi; }
 PF_ENV=(); PF_F=()
@@ -348,15 +356,17 @@ mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pas
 [ -w "$_SAIDA_DIR" ] || { echo "erro: pasta de RESPOSTA sem permissão de escrita: $_SAIDA_DIR" >&2; exit 64; }
 # cwd do agy: o worktree no --editar; senão uma pasta vazia do estado (o plan não lê o diretório de quem chama)
 [ -n "$EDITAR" ] || mkdir -p -- "$VAZIO" || { echo "erro: não consegui criar $VAZIO" >&2; exit 64; }
-chamar() {
+chamar() {  # sem a entrada padrão nem o OLDPWD (que o cd acabou de apontar para a pasta de quem chama)
   if [ -n "$EDITAR" ]; then
-    ( cd -P -- "$EDITAR" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+    ( cd -P -- "$EDITAR" && unset OLDPWD && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) < /dev/null > "$TMP/$ID.json" 2> "$TMP/$ID.err"
   else
-    ( cd -P -- "$VAZIO" && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) > "$TMP/$ID.json" 2> "$TMP/$ID.err"
+    ( cd -P -- "$VAZIO" && unset OLDPWD && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) < /dev/null > "$TMP/$ID.json" 2> "$TMP/$ID.err"
   fi
 }
-# --allow: foto do worktree antes e depois da chamada (wrapper_util.py); a conferência vem antes de registrar e de mover RESPOSTA
-if [ "${#ALLOW[@]}" -gt 0 ]; then "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" || exit 64; fi
+# --editar: foto do worktree antes e depois da chamada (wrapper_util.py), para o --allow e o aviso de "nada mudou"; a conferência
+# vem antes de registrar e de mover RESPOSTA. Sem --allow a foto é opcional: falha nela não barra a chamada.
+OPC=(); [ "${#ALLOW[@]}" -gt 0 ] || OPC=(--opcional)
+if [ -n "$EDITAR" ]; then "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" ${OPC[@]+"${OPC[@]}"} || exit 64; fi
 INI=$(date +%s)
 chamar; COD=$?
 # cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
@@ -369,23 +379,21 @@ if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FAL
   ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
   chamar; COD=$?
 fi
-SEG=$(( $(date +%s) - INI )); FORA=0
-if [ "${#ALLOW[@]}" -gt 0 ]; then
-  MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- "${ALLOW[@]}" || FORA=1
+SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
+if [ -n "$EDITAR" ]; then
+  MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})" || FORA="${#ALLOW[@]}"
 fi
-env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" \
+env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # grava em $TMP/$ID.out e move para $SAIDA só após registrar.py concluir (evita sobrescrever o destino pela metade)
 mkdir -p -- "$_SAIDA_DIR"
 if [ -f "$TMP/$ID.out" ]; then
-  if ! mv -f -- "$TMP/$ID.out" "$SAIDA"; then
-    echo "erro ao mover saída para $SAIDA" >&2
-    [ "$RC" -eq 0 ] && RC=1
-  fi
+  mv -f -- "$TMP/$ID.out" "$SAIDA" || { echo "erro ao mover saída para $SAIDA" >&2; [ "$RC" -ne 0 ] || RC=1; }
 else
   echo "erro: registrar.py não gerou arquivo de saída em $TMP/$ID.out" >&2
   [ "$RC" -eq 0 ] && RC=1
 fi
+case "$RC:$MUDOU" in 0:IGUAL*) echo "aviso: o agy terminou sem alterar nenhum arquivo em $EDITAR; leia RESPOSTA e não conte a edição como feita" >&2;; esac
 [ "$FORA" -eq 0 ] || exit 68
 exit $RC
