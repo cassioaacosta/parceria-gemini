@@ -51,8 +51,8 @@ def proximo_passo_tempo(conv, seg, limite, parcial):
     l = [f"tempo esgotado depois de {seg}s: " + ("RESPOSTA tem só uma parte, marcada PARCIAL na 1ª linha; não use como completa."
                                                 if parcial else "nenhuma resposta aproveitável.")]
     if conv:
-        l.append(f"próximo passo: retome a conversa com um pedido curto (\"continue de onde parou\"): --resume {conv} {mais}")
-        l.append("ou divida a tarefa em pedidos menores, com --novo se mantiver o --projeto. Não repita a mesma chamada sem mudar nada.")
+        l.append(f"próximo passo: na mesma conversa, mande só um pedido curto (\"continue de onde parou\"), sem reenviar o original: --resume {conv} {mais}")
+        l.append("ou divida a tarefa em pedidos menores (só nesse caso use --novo). O pedido inteiro com --novo recomeça do zero e perde o que o agy já fez.")
     else:
         l.append(f"próximo passo: divida a tarefa (com --novo se mantiver o --projeto) ou aumente o tempo ({mais}). Não repita a mesma chamada sem mudar nada.")
     if 2 * (limite or 240) > 240:
