@@ -2,7 +2,8 @@
 
 Args: JSON ERR SAIDA MODELO TIMEOUT PROJETO SEGUNDOS EXIT CHARS_PEDIDO [NOVO] [SESSAO_CLAUDE]
 Grava: SAIDA (texto da resposta), $AGY_STATE_DIR/uso.jsonl (1 linha por uso) e, se houver problema, uma lição [auto] em licoes.md.
-Exit 0 se a resposta veio com sucesso, 3 em recusa, 1 caso contrário.
+Exit 0 se a resposta veio completa, 3 em recusa, 124 em tempo esgotado (parcial marcada em SAIDA), 69 se o headless negou
+uma ferramenta, 1 nas demais falhas. Em 124 e 69 o próximo passo sai no stderr. O código que o agy devolveu fica em uso.jsonl.
 """
 import datetime, json, os, re, sys
 for _s in (sys.stdout, sys.stderr):
@@ -11,6 +12,7 @@ for _s in (sys.stdout, sys.stderr):
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pathlib import Path
 import projetos
+from wrapper_util import tempo_esgotado
 
 REF = projetos.dir_estado()  # estado (AGY_STATE_DIR), separado do código
 RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
@@ -40,6 +42,26 @@ def ler(p):
         return Path(p).read_text(encoding="utf-8", errors="replace")
     except Exception:
         return ""
+
+
+def proximo_passo_tempo(conv, seg, limite, parcial):
+    """Texto do stderr para a saída 124. Só cita --resume com um id conhecido: o do JSON ou, se o agy morreu sem JSON, o já retomado."""
+    conv = projetos.validar_conv(conv) or projetos.validar_conv(os.environ.get("AGY_REG_RESUME"))
+    mais = f"--timeout {2 * limite}" if limite else "--timeout maior"
+    l = [f"tempo esgotado depois de {seg}s: " + ("RESPOSTA tem só uma parte, marcada PARCIAL na 1ª linha; não use como completa."
+                                                if parcial else "nenhuma resposta aproveitável.")]
+    if conv:
+        l.append(f"próximo passo: retome a conversa com um pedido curto (\"continue de onde parou\"): --resume {conv} {mais}")
+        l.append("ou divida a tarefa em pedidos menores. Não repita a mesma chamada sem mudar nada.")
+    else:
+        l.append(f"próximo passo: divida a tarefa ou aumente o tempo ({mais}). Não repita a mesma chamada sem mudar nada.")
+    if os.environ.get("AGY_REG_EDITAR"):
+        l.append("a edição pode ter ficado pela metade: revise o worktree antes; se houver alterações pendentes, a nova chamada exige --permitir-sujo.")
+    return "\n".join(l)
+
+
+PASSO_NEGADA = ("próximo passo: não repita a mesma chamada. Rode você os comandos e cole as saídas no pedido, anexe arquivos com -f, --staged ou "
+                "--diff-base (ou dê leitura com --add-dir, fora do --editar) e escreva \"NÃO rode comandos\".")
 
 
 def _int(v, default=0):
@@ -76,6 +98,7 @@ def main():
     chars_i = _int(chars, 0)
     tempo_s = str(_int(tempo, "?"))
     resposta, conv, status, usage = "", None, "ERRO", None
+    fora_resposta = out  # o que o agy disse além da resposta: citar um erro no texto da resposta não é ter o erro
     try:
         d = json.loads(out)
         if isinstance(d, dict):
@@ -83,7 +106,8 @@ def main():
             if not isinstance(resposta, str):
                 resposta = json.dumps(resposta, ensure_ascii=False)
             conv = d.get("conversation_id")
-            status = d.get("status") or "?"
+            status = str(d.get("status") or "?")
+            fora_resposta = json.dumps({k: v for k, v in d.items() if k != "response"}, ensure_ascii=False)
             if isinstance(d.get("usage"), dict):
                 usage = {k: v for k, v in d["usage"].items() if isinstance(v, int) and not isinstance(v, bool)} or None
         else:
@@ -91,20 +115,25 @@ def main():
     except Exception:
         resposta = out
 
-    falhou = status != "SUCCESS" or not resposta.strip()
+    erros = err + "\n" + fora_resposta
+    # SUCCESS com resposta só é tempo esgotado se o próprio agy avisou que ela saiu parcial
+    parou = tempo_esgotado("", "", erros)
+    falhou = status != "SUCCESS" or not resposta.strip() or parou
     err_l = err.lower()
-    tudo_falha = (err + out).lower() if falhou else err_l
-    recusa = False
-    if falhou and "no output produced" in tudo_falha and "permission" in tudo_falha:
+    tudo_falha = erros.lower() if falhou else err_l
+    rc = 1 if falhou else 0
+    if falhou and (tempo_esgotado(status, cod_i, erros) or "timed out" in err_l):  # antes da permissão: o tempo é a causa
+        rc = 124
+        problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
+    elif falhou and "no output produced" in tudo_falha and "permission" in tudo_falha:
+        rc = 69  # o autoaprimorar.sh procura "headless negou"
         problema = "headless negou uma ferramenta por permissão (sem output): colar no prompt o que o Gemini precisa."
     elif "conflicts with --effort" in tudo_falha:
         problema = "modelo com sufixo de esforço conflita com --effort."
-    elif falhou and (cod_i in (124, 137) or status.upper() == "TIMEOUT" or "timed out" in err_l):  # só se falhou
-        problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
-        problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160]}"
+        problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160] or ('' if resposta.strip() else 'resposta vazia')}"
     elif RECUSA.search(resposta[:400]) and ("[GEMINI→CLAUDE]" not in resposta[:200] or len(resposta.strip()) < 500):
-        recusa = True
+        rc = 3
         problema = f"{modelo} recusou o pedido; tentar gemini-4-carbon-high."
     elif "[GEMINI→CLAUDE]" not in resposta[:200]:
         problema = "resposta sem o cabeçalho [GEMINI→CLAUDE]: reforçar o FORMATO no pedido."
@@ -112,7 +141,9 @@ def main():
         problema = None
 
     # grava SEMPRE o arquivo de saída e a linha de uso.jsonl antes de qualquer efeito colateral
-    Path(saida).write_text(resposta, encoding="utf-8")
+    parcial = rc == 124 and bool(resposta.strip())
+    marca_parcial = "[RESPOSTA PARCIAL: o tempo esgotou antes do fim; não trate como resposta completa]\n\n" if parcial else ""
+    Path(saida).write_text(marca_parcial + resposta, encoding="utf-8")
     if problema:
         try:
             problema = projetos.limpar(problema) or "erro não detalhado"
@@ -132,7 +163,7 @@ def main():
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg)
-        licao = extrair_licao(resposta)
+        licao = None if parcial else extrair_licao(resposta)
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             _append_licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
@@ -141,6 +172,10 @@ def main():
     except Exception as e:
         print(f"AVISO: falha pós-registro em registrar.py: {e}", file=sys.stderr)
     print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
+    if rc == 124:
+        print(proximo_passo_tempo(conv, seg_i, _int(tempo), parcial), file=sys.stderr)
+    elif rc == 69:
+        print(PASSO_NEGADA, file=sys.stderr)
     if projetos.slug(projeto or "x") != "autoaprimoramento":
         try:  # o fechamento passa a vir do próprio wrapper: o Claude não precisa rodar --check à mão
             import autoaprimorar
@@ -148,9 +183,7 @@ def main():
                 print("autoaprimorar=sim (rode autoaprimorar.sh em background)")
         except Exception as e:
             print(f"AVISO: não consegui avaliar o gatilho do autoaprimorar: {e}", file=sys.stderr)
-    if recusa:
-        return 3
-    return 0 if status == "SUCCESS" and resposta.strip() else 1
+    return rc
 
 
 if __name__ == "__main__":

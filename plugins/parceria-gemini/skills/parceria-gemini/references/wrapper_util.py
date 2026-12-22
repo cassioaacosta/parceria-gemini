@@ -7,8 +7,9 @@ Uso (chamado pelo agy_call.sh, argumentos em lista, sem shell):
   python wrapper_util.py montar PEDIDO PROMPT_SAIDA --pwd DIR [--injetar CAPSULA [--rotacionada]]
       [--modo M] [--cego] [-f ROTULO CAMINHO]... [--staged] [--diff-base REF] -- [args do preflight]
 
-  python wrapper_util.py foto DIR ARQ                  (antes da chamada; 0 ok, 64 erro)
-  python wrapper_util.py conferir DIR ARQ -- GLOB...   (depois da chamada; 0 ok, 68 fora do --allow ou qualquer erro)
+  python wrapper_util.py foto DIR ARQ [--opcional]     (antes da chamada; 0 ok, 64 erro; --opcional: erro só avisa)
+  python wrapper_util.py conferir DIR ARQ -- [GLOB]... (depois da chamada; 0 ok, 68 fora do --allow ou qualquer erro; sem GLOB, sempre 0)
+      imprime IGUAL se o worktree estava limpo e a chamada não mudou nada nele
 
 montar faz, na ordem do wrapper bash: cápsula do projeto, instrução de --modo/--cego,
 pré-checagem de -f no preflight.py, bloco "=== DADOS DO REPO ===", avisos sobre
@@ -21,6 +22,7 @@ Saídas: 0 ok; 64/65/66/67 repassados do preflight ou de erro de uso/git/leitura
 import hashlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -35,6 +37,14 @@ PRESETS = {
     "seguranca": "MODO SEGURANÇA: revise só segurança: injeção, segredos, permissões, caminhos, validação de entrada; cite arquivo:linha e severidade.",
 }
 CEGO = "REVISÃO CEGA: avalie de forma independente, sem considerar nem procurar opinião prévia do Claude."
+
+
+PRINT_TIMEOUT = re.compile(r"\bprint timeout after\b", re.I)  # o agy parou sozinho no --print-timeout (status ERROR, saída 3)
+
+
+def tempo_esgotado(status, cod, texto_erro):
+    """Sinal certo de tempo esgotado: morto pelo timeout (124/137), status TIMEOUT ou o aviso do próprio agy no stderr/campo error."""
+    return str(cod) in ("124", "137") or str(status).upper() == "TIMEOUT" or bool(PRINT_TIMEOUT.search(texto_erro))
 
 
 def err(msg):
@@ -241,9 +251,12 @@ def _ignorar(arq):
     return os.path.normcase(os.path.dirname(os.path.abspath(arq)))
 
 
-def foto(raiz, arq):
+def foto(raiz, arq, opcional=False):
     try:
         estado = _git_estado(raiz)
+        r = subprocess.run(["git", "-C", raiz, "status", "--porcelain"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if r.returncode != 0:
+            raise RuntimeError("git status falhou")
         arquivos, total = _varrer_wt(raiz, _ignorar(arq)), 0
         for rel, reg in arquivos.items():
             if reg[0] in ("link", "pasta") or reg[1] > MAX_HASH_ARQ or total + reg[1] > MAX_HASH_TOTAL or SEM_HASH & set(rel.split("/")):
@@ -251,14 +264,19 @@ def foto(raiz, arq):
             total += reg[1]
             reg[3] = _hash(os.path.join(raiz, rel))
         with open(arq, "w", encoding="ascii") as fh:
-            json.dump({"git": estado, "arquivos": arquivos}, fh)
+            json.dump({"git": estado, "arquivos": arquivos, "limpo": not r.stdout.strip()}, fh)
     except (OSError, RuntimeError) as e:
+        if opcional:
+            err("aviso: não consegui fotografar o worktree (%s); confira você se o agy alterou algum arquivo." % e)
+            return 0
         err("erro: não consegui fotografar o worktree para o --allow (%s); agy não chamado." % e)
         return 64
     return 0
 
 
 def conferir(raiz, arq, globs):
+    if not globs and not os.path.exists(arq):  # foto opcional que falhou: já avisado
+        return 0
     try:
         from preflight import conferir_allow
         with open(arq, encoding="ascii") as fh:
@@ -266,7 +284,7 @@ def conferir(raiz, arq, globs):
         velhos, (head, ramo) = antes["arquivos"], antes["git"]
         novos = _varrer_wt(raiz, _ignorar(arq))
         mudou = [rel for rel in velhos.keys() | novos.keys() if not _igual(raiz, rel, velhos.get(rel), novos.get(rel))]
-        fora = conferir_allow(globs, mudou)
+        fora = conferir_allow(globs, mudou) if globs else []
         avisos = []
         try:
             head2, ramo2 = _git_estado(raiz)
@@ -277,9 +295,14 @@ def conferir(raiz, arq, globs):
         except RuntimeError as e:
             avisos.append(str(e))
     except Exception as e:  # qualquer falha aqui significa "não conferido"
+        if not globs:
+            err("aviso: não consegui conferir o worktree (%s: %s); confira você se o agy alterou algum arquivo." % (type(e).__name__, e))
+            return 0
         err("erro: não consegui conferir o --allow no worktree (%s: %s); trate como violado." % (type(e).__name__, e))
         return 68
-    if not fora and not avisos:
+    if not mudou and not avisos and antes.get("limpo"):
+        print("IGUAL")
+    if not globs or (not fora and not avisos):
         return 0
     err("erro: o agy fez alterações fora de --allow (nada foi revertido; revise o worktree; ignorados pelo git também contam):")
     for x in avisos + fora:
@@ -303,11 +326,11 @@ def main(argv):
             pass
     if len(argv) >= 3 and argv[0] == "montar":
         return montar(argv[1:])
-    if len(argv) == 3 and argv[0] == "foto":
-        return foto(argv[1], argv[2])
-    if len(argv) >= 5 and argv[0] == "conferir" and argv[3] == "--":
+    if argv[:1] == ["foto"] and (len(argv) == 3 or argv[3:] == ["--opcional"]):
+        return foto(argv[1], argv[2], len(argv) == 4)
+    if len(argv) >= 4 and argv[0] == "conferir" and argv[3] == "--":
         return conferir(argv[1], argv[2], argv[4:])
-    err("uso: wrapper_util.py montar PEDIDO PROMPT_SAIDA [opções] -- [args do preflight] | foto DIR ARQ | conferir DIR ARQ -- GLOB...")
+    err("uso: wrapper_util.py montar PEDIDO PROMPT_SAIDA [opções] -- [args do preflight] | foto DIR ARQ [--opcional] | conferir DIR ARQ -- [GLOB]...")
     return 64
 
 

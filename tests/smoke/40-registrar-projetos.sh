@@ -7,12 +7,12 @@ tail -n 1 "$ST/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.re
 [ "$(licoes)" = "$L0" ]; t $? "sucesso_citando_erro não gera lição [auto]"
 
 FAKE_MODO=timeout_agy; L0=$(licoes); run --nivel barato
-[ $RC -eq 1 ]; t $? "timeout_agy deve sair 1 (rc=$RC)"
+[ $RC -eq 124 ]; t $? "timeout_agy deve sair 124 (rc=$RC)"
 tail -n 1 "$ST/uso.jsonl" | grep -q "tempo esgotado"; t $? "timeout_agy registra tempo esgotado"
 [ "$(licoes)" -gt "$L0" ]; t $? "timeout_agy gera lição [auto]"
 
 FAKE_MODO=headless_negou; L0=$(licoes); run --nivel barato
-[ $RC -eq 1 ]; t $? "headless_negou deve sair 1 (rc=$RC)"
+[ $RC -eq 69 ]; t $? "headless_negou deve sair 69 (rc=$RC)"
 tail -n 1 "$ST/uso.jsonl" | grep -q "headless negou"; t $? "headless_negou registra problema específico"
 [ "$(licoes)" -gt "$L0" ]; t $? "headless_negou gera lição [auto]"
 

@@ -33,7 +33,7 @@ python "$REF/projetos.py" contexto p-fim > "$T/pfim.out" 2>/dev/null
 printf '%s' '{"conversation_id":"ok-1","status":"TIMEOUT","response":""}' > "$T/rinv.json"; : > "$T/rinv.err"
 rm -f "$T/rinv.out"
 python "$REF/registrar.py" "$T/rinv.json" "$T/rinv.err" "$T/rinv.out" m abc "" xyz nan "??" 0 "" >/dev/null 2>"$T/rinv.pyerr"; RC=$?
-[ $RC -eq 1 ] && [ -f "$T/rinv.out" ] && ! grep -q Traceback "$T/rinv.pyerr"; t $? "registrar.py com args numéricos inválidos grava saída sem Traceback"
+[ $RC -eq 124 ] && [ -f "$T/rinv.out" ] && ! grep -q Traceback "$T/rinv.pyerr"; t $? "registrar.py com args numéricos inválidos grava saída sem Traceback"
 tail -n 1 "$ST/uso.jsonl" | python -c 'import sys,json;d=json.loads(sys.stdin.read());assert d["segundos"]==0 and d["exit"]==0 and d["chars_pedido"]==0 and "(?s)" in (d.get("problema") or ""),d'; t $? "registrar.py converte numéricos inválidos para 0 e tempo '?'"
 
 printf '%s' '{"quando":"2026-01-01T00:00:00"}' > "$ST/uso.jsonl"
