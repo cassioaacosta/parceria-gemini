@@ -11,7 +11,7 @@ Para release, segurança, perda de dados e concorrência. O ganho vem de dois re
    - agy: `--nivel caro --modo adversarial --cego --projeto <nome> --add-dir <pasta do diff> --add-dir <pasta do código>`. O agy só lê o que você passar: sem a pasta do diff, ele não o abre. O `--cego` deixa de fora a conversa e o resumo do projeto, que trazem a sua opinião.
    - Claude: um subagente novo com o mesmo pedido, sem o cabeçalho, e com a ordem de só ler. Um fork não serve, porque herda a conversa. Se o ambiente não permitir subagentes, siga só com o agy e diga isso no relato.
 4. Junte os achados numa lista, inclusive os que só um viu. Rode o exemplo de cada bloqueador na versão nova e na anterior: assim você separa defeito, piora e alarme falso. Guarde como teste o que se confirmar.
-5. Segunda rodada: com `--resume` no mesmo revisor, mande só as correções e os achados que você recusou, com a evidência. Depois dela, decida ou leve ao usuário.
+5. Segunda rodada: com `--resume <id>` e sem `--cego` (o wrapper lembra que a conversa é da revisão cega e não a mistura à do projeto), mande ao mesmo revisor só as correções e os achados que você recusou, com a evidência. Depois dela, decida ou leve ao usuário.
 
 ```
 [CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: completa

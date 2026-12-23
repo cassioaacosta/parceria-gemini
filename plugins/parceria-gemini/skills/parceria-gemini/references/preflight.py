@@ -12,7 +12,7 @@ Exit: 0 ok; 67 bloqueado (segredo, arquivo sensível, pasta/link proibido ou var
 liberados no stderr e grava tipos, arquivos e motivo em --log.
 Regex ancoradas por formato de chave real: citar ".env" ou "token" em texto não dispara; um arquivo chamado .env no --add-dir/-f sim.
 """
-import bisect, datetime, json, os, re, sys, unicodedata
+import base64, bisect, datetime, json, os, re, sys, unicodedata
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -34,12 +34,12 @@ PADROES = [
     ("token de acesso do Google", re.compile(_B + r"ya29\.(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_live_[0-9A-Za-z]{20,}")),
     ("segredo de webhook do Stripe", re.compile(_B + r"whsec_(?![xX]{6})[A-Za-z0-9+/=]{24,}")),
-    ("chave do SendGrid", re.compile(_B + r"SG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}(?![A-Za-z0-9_-])")),
+    ("chave do SendGrid", re.compile(_B + r"SG\.(?![xX]{6})[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}(?![A-Za-z0-9_-])")),
     ("token da DigitalOcean", re.compile(_B + r"do[opr]_v1_[a-f0-9]{64}(?![a-f0-9])")),
-    ("chave de conta do Azure", re.compile(r"(?i)\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}")),
-    ("webhook do Slack", re.compile(r"hooks\.slack\.com/(?:services|workflows)/T[A-Z0-9]{5,}/[A-Z0-9]{5,}/[A-Za-z0-9/]{16,}")),
-    ("webhook do Discord", re.compile(r"discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d{15,}/[A-Za-z0-9_-]{40,}")),
-    ("token de bot do Telegram", re.compile(_B + r"\d{8,10}:AA[A-Za-z0-9_-]{32,34}(?![A-Za-z0-9_-])")),
+    ("chave de conta do Azure", re.compile(r"(?i)\bAccountKey=(?:[A-Za-z0-9+/]|\\/){40,}={0,2}")),
+    ("webhook do Slack", re.compile(r"hooks\.slack\.com/(?:services|workflows|triggers)/T[A-Z0-9]{5,}/[A-Za-z0-9]{5,}/(?:[A-Za-z0-9]+/)?(?![xX]{6})[A-Za-z0-9]{16,}")),
+    ("webhook do Discord", re.compile(r"discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d{15,}/(?![xX]{6})[A-Za-z0-9_-]{40,}")),
+    ("token de bot do Telegram", re.compile(_B + r"(?:bot)?\d{8,10}:AA[A-Za-z0-9_-]{32,34}(?![A-Za-z0-9_-])")),
     ("JWT", re.compile(_B + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
 ]
 # Valores de exemplo que não contam: <...>, $VAR, ${...}, ***, "your...", "example", "changeme"...
@@ -65,6 +65,16 @@ def _uri_real(_s, m):
     return not (m["h"].lower() in ("localhost", "127.0.0.1") and (m["u"].lower(), m["p"]) in PARES_PADRAO)
 
 
+def _basic_real(_s, m):
+    """Basic leva usuário:senha em base64; "Basic authentication" num texto não."""
+    v = m["b"].rstrip("=")
+    try:
+        t = base64.b64decode(v + "=" * (-len(v) % 4)).decode("utf-8")
+    except ValueError:
+        return False
+    return ":" in t and t.isprintable()
+
+
 # --- atribuições (NOME=valor, nome: valor, "nome": "valor", $env:NOME = "valor", nome := "valor") ---
 # Regra: valor entre aspas dado a um nome sensível é segredo, a não ser que o próprio valor seja reconhecível como exemplo, modelo,
 # referência, rótulo ou nome de variável. As isenções olham o valor inteiro: uma palavra de rótulo no meio de uma senha não isenta.
@@ -88,7 +98,8 @@ _MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_
                          r"|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")
 # Nomes que também são comuns em código (token, pwd, private_key): só contam com valor que tenha cara de senha ou chave
 _AMBIGUO = re.compile(r"(?:^|_)(?:TOKEN|PWD|PASSPHRASE|(?:ENCRYPTION|SIGNING|PRIVATE|MASTER|SERVICE_ROLE|ACCOUNT|SESSION)_?KEY)"
-                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LIVE|OLD|NEW|\d+))*$")
+                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LOCAL|LIVE|OLD|NEW|PRIMARY|SECONDARY|VALUE|B64|BASE|HEX|PEM|V|\d+))*$")
+_CAMINHO_AMB = re.compile(r"~?/[^/]+/|~/|\.{1,2}[\\/]|\\\\|[A-Za-z]:[\\/]|#[0-9a-fA-F]{3,8}$")  # PWD=/home/user1/projeto, color_token = "#1a2b3c"
 _NUNCA = re.compile(r"_(?:HASH|FILE|PATH|HEADER|NAME)$")
 # Sufixos de configuração: o valor só conta se tiver cara de senha (SECRET_KEY_TTL=3600 não, SECRET_VERSION="<senha>" sim)
 _SO_FORTE = re.compile(r"_(?:DIR|ROUTE|ENDPOINT|URL|URI|LENGTH|MIN|MAX|TTL|EXPIRES(?:_IN|_AT)?|EXPIRY|EXPIRATION|LABEL|PLACEHOLDER|HINT|TITLE"
@@ -144,10 +155,10 @@ def _misturado(v):
 
 
 def _chave_longa(v):
-    """Chave em base64 com poucos dígitos espalhados, que _misturado não vê. Termina em "=" ou tem um trecho longo com maiúscula, minúscula e dígito."""
+    """Chave em base64 com poucos dígitos espalhados, que _misturado não vê. Nome de classe ou pasta é feito de palavras: tem trechos longos em minúsculas."""
     if len(v) < 32 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", v) or not re.search(r"[A-Z]", v) or not re.search(r"[a-z]", v):
         return False
-    return v.endswith("=") or any(all(re.search(c, x) for c in ("[A-Z]", "[a-z]", r"\d")) for x in re.findall(r"[A-Za-z0-9+]{20,}", v))
+    return v.endswith("=") or 3 * sum(map(len, re.findall(r"[a-z]{4,}", v))) < len(v)
 
 
 def _forte(v):
@@ -157,6 +168,8 @@ def _forte(v):
         return False
     if v.isdigit() or _misturado(v):
         return True
+    if re.fullmatch(r"[A-Za-z0-9][\w!@#$%^&*+-]*", v) and all(re.search(c, v) for c in ("[A-Z]", "[a-z]", r"\d", "[!@#$%^&*]")):
+        return True  # StrongPass9!
     return bool(re.search(r"[A-Za-z0-9][!@#$%^&][A-Za-z0-9]", v) and re.search(r"\d|[a-z].*[A-Z]|[A-Z].*[a-z]", v) and "#" not in v)
 
 
@@ -223,7 +236,7 @@ def _atribuicao(s, m):
         op = rx.match(s, m.end())
         v = op and _valor(s, op, maiusc, ini)
         longa = v and ambiguo and _chave_longa(v)
-        if v and ambiguo and not longa and re.match(r"~?/|\.{1,2}/|[A-Za-z]:[\\/]", v):  # PWD=/home/user1/projeto
+        if v and ambiguo and not longa and _CAMINHO_AMB.match(v):
             continue
         if v and (not so_forte or longa or (_forte(v) and not v.isdigit())):
             return True
@@ -261,7 +274,8 @@ def _valor(s, op, maiusc, ini):
     mv = _SEM_ASPAS.match(s, pos)
     if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
         return None
-    v = mv.group().rstrip(".:*!?")
+    v = mv.group().rstrip(".:*?")
+    v = v if _forte(v) else v.rstrip(".:*!?")
     return v if (_forte(v) or _chave_longa(v)) and not _inofensivo(v) else None
 
 
@@ -271,7 +285,8 @@ PADROES += [
         r"(?i)\b[a-z][a-z0-9+.-]{1,20}://(?P<u>[^\s:/@'\"<>]{0,64}):" + _PH +
         r"(?!(?:pass|password|senha|secret|pwd)@)(?P<p>[^\s/@'\"<>]{3,})@(?P<h>[A-Za-z0-9.-]+)"), _uri_real)),
     ("cabeçalho Authorization: Bearer", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?(?:Bearer|Token)\s+" + _PH + r"[A-Za-z0-9._~+/=-]{20,}")),
-    ("cabeçalho Authorization: Basic", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?Basic\s+" + _PH + r"[A-Za-z0-9+/]{12,}={0,2}(?![A-Za-z0-9+/])")),
+    ("cabeçalho Authorization: Basic", _Filtrado(re.compile(
+        r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?Basic\s+(?P<b>[A-Za-z0-9+/]{6,}={0,2})(?![A-Za-z0-9+/=])"), _basic_real)),
 ]
 
 

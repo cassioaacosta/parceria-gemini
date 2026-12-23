@@ -51,7 +51,8 @@ def proximo_passo_tempo(conv, seg, limite, parcial):
     l = [f"tempo esgotado depois de {seg}s: " + ("RESPOSTA tem só uma parte, marcada PARCIAL na 1ª linha; não use como completa."
                                                 if parcial else "nenhuma resposta aproveitável.")]
     if conv:
-        l.append(f"próximo passo: na mesma conversa, mande só um pedido curto (\"continue de onde parou\"), sem reenviar o original: --resume {conv} {mais}")
+        l.append(f"próximo passo: na mesma conversa, mande só um pedido curto (\"continue de onde parou\"), sem reenviar o original: --resume {conv} {mais}"
+                 + (" (sem repetir o --cego: a conversa já é a da revisão cega)" if os.environ.get("AGY_REG_CEGO") == "1" else ""))
         l.append("ou divida a tarefa em pedidos menores (só nesse caso use --novo). O pedido inteiro com --novo recomeça do zero e perde o que o agy já fez.")
     else:
         l.append(f"próximo passo: divida a tarefa (com --novo se mantiver o --projeto) ou aumente o tempo ({mais}). Não repita a mesma chamada sem mudar nada.")
@@ -171,9 +172,7 @@ def main():
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
-            # revisão cega não vira a conversa do projeto: a próxima chamada normal continua a de antes
-            cego = os.environ.get("AGY_REG_CEGO") == "1"
-            projetos.registrar_uso(projeto, novo == "1", sessao, dict(reg, conversation_id=None) if cego else reg)
+            projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1")
         licao = extrair_licao(resposta) if rc == 0 else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")

@@ -252,6 +252,7 @@ def _ignorar(arq):
 
 
 def foto(raiz, arq, opcional=False):
+    estado = None
     try:
         estado = _git_estado(raiz)
         r = subprocess.run(["git", "-C", raiz, "status", "--porcelain"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -268,10 +269,30 @@ def foto(raiz, arq, opcional=False):
     except (OSError, RuntimeError) as e:
         if opcional:
             err("aviso: não consegui fotografar o worktree (%s); confira você se o agy alterou algum arquivo." % e)
+            try:  # sem os arquivos, mas ainda dá para ver commit e troca de branch
+                if estado:
+                    with open(arq, "w", encoding="ascii") as fh:
+                        json.dump({"git": estado, "arquivos": None, "limpo": False}, fh)
+            except OSError:
+                pass
             return 0
         err("erro: não consegui fotografar o worktree para o --allow (%s); agy não chamado." % e)
         return 64
     return 0
+
+
+def _avisos_git(raiz, antes):
+    head, ramo = antes
+    try:
+        head2, ramo2 = _git_estado(raiz)
+    except RuntimeError as e:
+        return [str(e)]
+    avisos = []
+    if head2 != head:
+        avisos.append("HEAD mudou de %s para %s (o agy criou ou moveu commit)" % (head[:12], head2[:12]))
+    if ramo2 != ramo:
+        avisos.append("a branch mudou de %s para %s" % (ramo or "HEAD solto", ramo2 or "HEAD solto"))
+    return avisos
 
 
 def conferir(raiz, arq, globs):
@@ -281,19 +302,16 @@ def conferir(raiz, arq, globs):
         from preflight import conferir_allow
         with open(arq, encoding="ascii") as fh:
             antes = json.load(fh)
-        velhos, (head, ramo) = antes["arquivos"], antes["git"]
+        velhos, avisos = antes["arquivos"], _avisos_git(raiz, antes["git"])
+        if not globs:  # antes da varredura, que pode falhar. Nada aqui é violação, mas um commit do agy some do git status: tem que aparecer
+            for x in avisos:
+                err("aviso: " + "".join(c if c.isprintable() else "?" for c in x)
+                    + ("; o git status não mostra isso. Veja tudo com: git diff " + antes["git"][0][:12] if x.startswith("HEAD") else ""))
+            if velhos is None:
+                return 0
         novos = _varrer_wt(raiz, _ignorar(arq))
         mudou = [rel for rel in velhos.keys() | novos.keys() if not _igual(raiz, rel, velhos.get(rel), novos.get(rel))]
         fora = conferir_allow(globs, mudou) if globs else []
-        avisos = []
-        try:
-            head2, ramo2 = _git_estado(raiz)
-            if head2 != head:
-                avisos.append("HEAD mudou de %s para %s (o agy criou ou moveu commit)" % (head[:12], head2[:12]))
-            if ramo2 != ramo:
-                avisos.append("a branch mudou de %s para %s" % (ramo or "HEAD solto", ramo2 or "HEAD solto"))
-        except RuntimeError as e:
-            avisos.append(str(e))
     except Exception as e:  # qualquer falha aqui significa "não conferido"
         if not globs:
             err("aviso: não consegui conferir o worktree (%s: %s); confira você se o agy alterou algum arquivo." % (type(e).__name__, e))
@@ -302,11 +320,7 @@ def conferir(raiz, arq, globs):
         return 68
     if not mudou and not avisos and antes.get("limpo"):
         print("IGUAL")
-    if not globs:  # sem --allow nada é violação, mas um commit do agy some do git status: tem que aparecer
-        for x in avisos:
-            err("aviso: " + "".join(c if c.isprintable() else "?" for c in x) + "; o git status não mostra isso. Veja tudo com: git diff " + head[:12])
-        return 0
-    if not fora and not avisos:
+    if not globs or (not fora and not avisos):
         return 0
     err("erro: o agy fez alterações fora de --allow (nada foi revertido; revise o worktree; ignorados pelo git também contam):")
     for x in avisos + fora:

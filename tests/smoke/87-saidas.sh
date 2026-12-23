@@ -42,6 +42,8 @@ for x in "" --novo; do
   [ $RC -eq 0 ] && grep -qF -- "$AVC" "$T/args.log" && ! grep -q "opiniao-do-claude" "$T/args.log" && ! grep -qx "ARG:-r" "$T/args.log"; t $? "1.17.1: --cego $x não leva o resumo nem retoma a conversa (rc=$RC)"
   [ -n "$C1" ] && [ "$(conv87)" = "$C1" ]; t $? "1.17.1: --cego $x não troca a conversa do projeto"
 done
+nova; FAKE_CONV=conv-cega run --projeto cego-usado --resume conv-cega
+[ $RC -eq 0 ] && grep -qx "ARG:conv-cega" "$T/args.log" && [ "$(conv87)" = "$C1" ]; t $? "1.17.1: a 2ª rodada da revisão cega não troca a conversa do projeto (rc=$RC)"
 nova; run --projeto cego-usado; grep -qx "ARG:$C1" "$T/args.log"; t $? "1.17.1: a chamada normal seguinte retoma a conversa do projeto"
 
 # --editar sem alteração (worktree próprio, para rodar também no modo rápido)
