@@ -7,7 +7,7 @@
 # Com --projeto, retoma sozinho a conversa do projeto (projetos/NOME.json); --novo abre thread limpa.
 # Sempre --mode plan e --output-format json; stderr separado. Exceção: --editar DIR (worktree git linkado de branch auto/*) usa --mode accept-edits, --add-dir DIR e roda o agy com cwd=DIR; nunca usa --dangerously-skip-permissions. Só o agy oficial, sem modificar; nunca toca em credenciais.
 # (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso o lançador é em bash; a lógica pura de montagem do pedido fica em wrapper_util.py.)
-set -u
+set -u; unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL  # herdadas, quebrariam os caminhos passados ao Python; quem precisa define na própria linha
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 LC_COLLATE=C  # intervalos [A-Za-z0-9] só ASCII (não exportado)
 # Python: AGY_PYTHON > python > python3 (Linux sem o alias python)
@@ -117,10 +117,10 @@ if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
   head -c 200001 > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
   [ "$(wc -c < "$TMP/$ID.stdin")" -le 200000 ] || { echo "erro: pedido na entrada padrão passa de 200000 bytes (teto real é 32767 caracteres)" >&2; exit 65; }
-  grep -q '[^[:space:]]' "$TMP/$ID.stdin" || { echo "erro: pedido vazio na entrada padrão" >&2; exit 64; }
   PEDIDO="$TMP/$ID.stdin"
 fi
 [ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
+grep -q '[^[:space:]]' < "$PEDIDO" || { echo "erro: pedido vazio" >&2; exit 64; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
 SECO=0; EDITAR_SET=0; PF_DIRS=(); PERMITIR=""; PERMITIR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
 ARQS=(); STAGED=0; DIFF_BASE=""; PRESET=""; CEGO=0; SUJO=0; ALLOW=()
@@ -208,9 +208,8 @@ while [ ! -e "$_ANC" ] && [ ! -L "$_ANC" ]; do
 done
 [ -d "$_ANC" ] || { echo "erro: pasta-mãe de RESPOSTA não é uma pasta: $_SAIDA_DIR" >&2; exit 64; }
 [ -w "$_ANC" ] || { echo "erro: sem permissão de escrita na pasta de RESPOSTA: $_ANC" >&2; exit 64; }
-if [ -e "$SAIDA" ] && [ ! -w "$SAIDA" ]; then
-  echo "erro: RESPOSTA sem permissão de escrita: $SAIDA" >&2; exit 64
-fi
+[ ! -e "$SAIDA" ] || [ -w "$SAIDA" ] || { echo "erro: RESPOSTA sem permissão de escrita: $SAIDA" >&2; exit 64; }
+for _a in "$PEDIDO" ${ARQS[@]+"${ARQS[@]}"}; do [ ! "$_a" -ef "$SAIDA" ] || { echo "erro: RESPOSTA apagaria um arquivo de entrada ($_a); use outro nome" >&2; exit 64; }; done
 { [ "${#ALLOW[@]}" -eq 0 ] && [ "$SUJO" -eq 0 ]; } || [ -n "$EDITAR" ] || { echo "erro: --allow/--permitir-sujo só valem com --editar" >&2; exit 64; }
 # --editar: só em worktree git linkado cuja branch comece com auto/ (o agy edita arquivos só ali)
 if [ -n "$EDITAR" ]; then
@@ -383,7 +382,7 @@ SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then
   MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})" || FORA="${#ALLOW[@]}"
 fi
-env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" \
+env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" AGY_REG_FORA="$FORA" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # grava em $TMP/$ID.out e move para $SAIDA só após registrar.py concluir (evita sobrescrever o destino pela metade)

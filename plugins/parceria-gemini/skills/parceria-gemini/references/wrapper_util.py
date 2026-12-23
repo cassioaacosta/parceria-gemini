@@ -144,7 +144,7 @@ def montar(argv):
             return rc
         if rc != 0:
             err("erro: preflight.py falhou ao checar -f (exit %d)" % rc); return 64
-    dados = ""
+    dados, vazios, cheios = "", [], 0
     for rot_, cam in arqs:
         try:
             with open(cam, "rb") as fh:
@@ -169,12 +169,22 @@ def montar(argv):
             d = diff_git("--cached")
             if d is None:
                 err("erro: git diff --cached falhou"); return 64
-            dados += "--- git diff --cached ---\n%s\n" % subst(d[0]); nomes += d[1]
+            if d[0].strip():
+                dados += "--- git diff --cached ---\n%s\n" % subst(d[0]); nomes += d[1]; cheios += 1
+            else:
+                vazios.append("--staged: nada no stage (rode git add ou use --diff-base REF)")
         if base:
             d = diff_git(base + "...HEAD", "--")
             if d is None:
                 err("erro: git diff %s...HEAD falhou (ref existe?)" % base); return 64
-            dados += "--- git diff %s...HEAD ---\n%s\n" % (base, subst(d[0])); nomes += d[1]
+            if d[0].strip():
+                dados += "--- git diff %s...HEAD ---\n%s\n" % (base, subst(d[0])); nomes += d[1]; cheios += 1
+            else:
+                vazios.append("--diff-base %s: nenhum commit com mudança desde essa ref (o que não foi commitado não entra)" % base)
+        if vazios and not cheios:  # sem diff o Gemini aprovaria o nada
+            err("erro: diff vazio, agy não chamado. " + "; ".join(vazios)); return 64
+        for v in vazios:
+            err("aviso: " + v)
         with open(saida + ".nomes", "wb") as fh:
             fh.write(nomes)
     if dados:

@@ -321,15 +321,14 @@ class Conteudo(ComPastas):
         self.assertEqual(self.rodar("--dir", self.proj), 67)
         self.assertIn("config", self.err)
 
-    def test_texto_grande_avisa_em_uma_linha(self):
-        for n in ("a.log", "b.log"):
-            (self.proj / n).write_text("x" * (preflight.MAX_ARQ_CONTEUDO + 1), encoding="utf-8")
-        (self.proj / "img.bin").write_bytes(b"\0" * (preflight.MAX_ARQ_CONTEUDO + 1))
-        self.assertEqual(self.rodar("--dir", self.proj), 0)
-        linhas = [x for x in self.err.splitlines() if "256 KB" in x]
-        self.assertEqual(len(linhas), 1, self.err)
-        self.assertIn("2 arquivo", linhas[0])
-        self.assertNotIn("img.bin", self.err)
+    def test_texto_grande_e_varrido(self):  # até a v1.17.1 só avisava
+        (self.proj / "a.log").write_text("x" * (preflight.BLOCO + 1), encoding="utf-8")
+        (self.proj / "img.bin").write_bytes(b"\0" * (preflight.BLOCO + 1))
+        self.assertEqual((self.rodar("--dir", self.proj), self.err), (0, ""))
+        with (self.proj / "a.log").open("a", encoding="utf-8") as h:
+            h.write("\nDB_PASSWORD=" + F + "\n")
+        self.assertEqual(self.rodar("--dir", self.proj), 67)
+        self.assertIn("a.log", self.err)
 
     def test_liberacao_lista_arquivos_sem_valores(self):
         (self.proj / ".env").write_text("X=1\n", encoding="utf-8")

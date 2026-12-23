@@ -335,14 +335,14 @@ def capsula(n):
                       "ÚLTIMOS FEEDBACKS:", *(fb or ["(nenhum)"])])
 
 
-def registrar_uso(n, novo, sc, u, cego=False):
+def registrar_uso(n, novo, sc, u, cego=False, recusa=False):
     with trava(f"proj-{slug(n)}"):
-        d = _registrar_uso(n, novo, sc, u, cego)
+        d = _registrar_uso(n, novo, sc, u, cego, recusa)
     if d["trocas"] >= LIMITE:
         print(f"AVISO: projeto {n} chegou a {d['trocas']} trocas; reescreva o RESUMO (projetos.py resumir {n} \"...\") antes da próxima chamada: ela abrirá thread limpa com a cápsula.", file=sys.stderr)
 
 
-def _registrar_uso(n, novo, sc, u, cego=False):
+def _registrar_uso(n, novo, sc, u, cego=False, recusa=False):
     hoje = datetime.date.today().strftime("%Y-%m-%d")
     d = carregar(n)
     d["usos"] += 1
@@ -354,6 +354,8 @@ def _registrar_uso(n, novo, sc, u, cego=False):
     if cego and cid and cid not in cegas:
         d["cegas"] = cegas = (cegas + [cid])[-20:]
     if cego or cid in cegas:  # revisão cega, ou a 2ª rodada dela com --resume: não vira a conversa do projeto
+        cid = sc = None
+    if recusa and cid != d["conversation_id"]:  # conversa nova que nasceu recusada: a próxima chamada não a retoma
         cid = sc = None
     if cid:
         if novo or cid != d["conversation_id"]:

@@ -1,6 +1,6 @@
 {
   "name": "parceria-gemini",
-  "version": "1.17.1",
+  "version": "1.17.2",
   "description": "Claude e Gemini em dupla: no Claude Code o parceiro é o Antigravity CLI (agy), com projetos unificados, cápsula de contexto, níveis de custo e autoaprimoramento a cada uso.",
   "author": { "name": "Cássio Acosta" },
   "keywords": ["gemini", "antigravity", "agy", "parceria", "autoaprimoramento"]

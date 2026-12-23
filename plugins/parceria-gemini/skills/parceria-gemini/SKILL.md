@@ -3,7 +3,7 @@ name: parceria-gemini
 description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião" de outro modelo, revisão crítica ou pesquisa web pelo Gemini, #retro e [GEMINI→CLAUDE]; a web do Gemini só para apps Google, Deep Research e imagens. Não use para perguntas factuais simples, código trivial ou enviar segredos.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.17.1
+# Parceria Claude ⇄ Gemini — v1.17.2
 
 Você coordena, executa e decide. O Gemini entra com o que você não tem: um olhar que não viu o seu raciocínio, pesquisa web feita por outro modelo e, pela web dele, os apps Google. Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`).
 
@@ -92,5 +92,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.17.1 (23/12/2026): **segurança:** o preflight reconhece `*_TOKEN`, `ENCRYPTION_KEY`, `PRIVATE_KEY`, `PWD`, `Authorization: Basic` e chaves de SendGrid, DigitalOcean, Azure, Telegram e webhooks, que antes passavam; `--cego` isola em vez de só avisar; commit feito pelo agy no `--editar` sempre avisa.
+- v1.17.2 (23/12/2026): **segurança:** o preflight reconhece senha em par `name`/`value` (Kubernetes), XML, `curl -u` e SQL, nomes como `SENHA_PROD`, e lê textos grandes, que antes só geravam aviso. RESPOSTA não apaga mais arquivo de entrada; pedido ou diff vazio dá 64; recusa e `--allow` violado são registrados direito.
 Anteriores: `references/changelog.md`.

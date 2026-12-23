@@ -16,6 +16,7 @@ from wrapper_util import tempo_esgotado
 
 REF = projetos.dir_estado()  # estado (AGY_STATE_DIR), separado do código
 RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
+CITADO = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|«[^»\n]*»|`[^`\n]*`")
 VAZIO_LICAO = {"", "-", "—", "nenhuma", "nenhum", "omitida", "omitido", "n/a", "na", "sem lição"}
 
 
@@ -42,6 +43,17 @@ def ler(p):
         return Path(p).read_text(encoding="utf-8", errors="replace")
     except Exception:
         return ""
+
+
+def recusou(resposta):
+    """Recusa de verdade: não conta a frase citada entre aspas nem um parecer que dá VEREDITO."""
+    cabecalho = "[GEMINI→CLAUDE]" in resposta[:200]
+    if cabecalho and (len(resposta.strip()) >= 500 or re.search(r"\bVEREDITO: *(?:APROVADO|REPROVADO|BLOQUEADO)", resposta[:400])):
+        return False
+    texto = resposta[:400]
+    if cabecalho:
+        texto = CITADO.sub(" ", texto)
+    return bool(RECUSA.search(texto))
 
 
 def proximo_passo_tempo(conv, seg, limite, parcial):
@@ -142,13 +154,17 @@ def main():
         problema = f"tempo esgotado ({tempo_s}s) com {modelo}: aumentar --timeout ou dividir a tarefa."
     elif falhou:
         problema = f"falha (status={status}, exit={cod_i}): {err.strip()[:160] or ('' if resposta.strip() else 'resposta vazia')}"
-    elif RECUSA.search(resposta[:400]) and ("[GEMINI→CLAUDE]" not in resposta[:200] or len(resposta.strip()) < 500):
+    elif recusou(resposta):
         rc = 3
         problema = f"{modelo} recusou o pedido; tentar gemini-4-carbon-high."
     elif "[GEMINI→CLAUDE]" not in resposta[:200]:
         problema = "resposta sem o cabeçalho [GEMINI→CLAUDE]: reforçar o FORMATO no pedido."
     else:
         problema = None
+
+    fora = os.environ.get("AGY_REG_FORA", "0") not in ("", "0")
+    if fora:
+        problema = "edição fora do --allow, ou não conferida (saída 68): revisar o worktree." + (f" Também: {problema}" if problema else "")
 
     # grava SEMPRE o arquivo de saída e a linha de uso.jsonl antes de qualquer efeito colateral
     parcial = rc == 124 and bool(resposta.strip())
@@ -165,6 +181,8 @@ def main():
            "segundos": seg_i, "status": status, "exit": cod_i,
            "conversation_id": conv, "chars_pedido": chars_i, "chars_resposta": len(resposta),
            "problema": problema, "usage": usage}
+    if fora:
+        reg["fora_allow"] = True
     _append_linha(REF / "uso.jsonl", json.dumps(reg, ensure_ascii=False))
     try:
         if problema:
@@ -172,8 +190,8 @@ def main():
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
-            projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1")
-        licao = extrair_licao(resposta) if rc == 0 else None  # resposta que falhou pode estar cortada
+            projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1", rc == 3)
+        licao = extrair_licao(resposta) if rc == 0 and not fora else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             _append_licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
@@ -184,6 +202,8 @@ def main():
     print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
     if rc == 124:
         print(proximo_passo_tempo(conv, seg_i, _int(tempo), parcial), file=sys.stderr)
+    elif rc == 3 and projeto:
+        print("a conversa recusada não virou a do projeto; se ela já era a do projeto, reformule com --novo.", file=sys.stderr)
     elif rc == 69:
         print(PASSO_NEGADA + aviso_edicao(), file=sys.stderr)
     if projetos.slug(projeto or "x") != "autoaprimoramento":

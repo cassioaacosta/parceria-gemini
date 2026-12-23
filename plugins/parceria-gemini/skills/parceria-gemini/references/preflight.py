@@ -26,13 +26,15 @@ PADROES = [
     ("chave de conta de serviço GCP", re.compile(r"\"private_key_id\"\s*:\s*\"[0-9a-f]{40}\"")),
     ("chave de API do Google", re.compile(_B + r"AIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")),
     ("token do GitHub", re.compile(_B + r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
-    ("chave de IA", re.compile(_B + r"(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,})")),
+    ("chave de IA", re.compile(_B + r"(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?(?=[A-Za-z0-9_-]{0,200}[0-9])(?=[A-Za-z0-9_-]{0,200}[A-Z])[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,})")),
     ("token do Slack", re.compile(_B + r"xox[abposr]-[A-Za-z0-9-]{10,}")),
     ("token do GitLab", re.compile(_B + r"glpat-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
     ("token do npm", re.compile(_B + r"npm_(?![xX]{6})[A-Za-z0-9]{36}(?![A-Za-z0-9])")),
     ("segredo de cliente OAuth do Google", re.compile(_B + r"GOCSPX-(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("token de acesso do Google", re.compile(_B + r"ya29\.(?![xX]{6})[A-Za-z0-9_-]{20,}")),
-    ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_live_[0-9A-Za-z]{20,}")),
+    ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{20,}")),
+    ("token do Shopify", re.compile(_B + r"shp(?:at|ss|ca|pa)_[a-fA-F0-9]{32}")),
+    ("token do PyPI", re.compile(_B + r"pypi-AgE[A-Za-z0-9_-]{50,}")),
     ("segredo de webhook do Stripe", re.compile(_B + r"whsec_(?![xX]{6})[A-Za-z0-9+/=]{24,}")),
     ("chave do SendGrid", re.compile(_B + r"SG\.(?![xX]{6})[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}(?![A-Za-z0-9_-])")),
     ("token da DigitalOcean", re.compile(_B + r"do[opr]_v1_[a-f0-9]{64}(?![a-f0-9])")),
@@ -80,25 +82,31 @@ def _basic_real(_s, m):
 # referência, rótulo ou nome de variável. As isenções olham o valor inteiro: uma palavra de rótulo no meio de uma senha não isenta.
 # Sem aspas, NOME=valor no início da linha segue a mesma regra; nos demais casos (código, YAML, texto) o valor precisa ter cara de senha.
 # A regex só acha o nome; quem decide é _atribuicao.
-_NOME_RX = re.compile(r"(?i)(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key"
-                      r"|token|pwd|passphrase|(?:encryption|signing|private|master|service[_-]?role|account|session)[_-]?key)[\w-]*")
+_SUF = (r"(?:_(?:KEY|VALUE|PROD|PRODUCTION|PRODUCAO|DEV|DEVELOPMENT|HML|HOMOLOG|HOMOLOGACAO|STAGING|STAGE|STG|QA|UAT|TESTE?|LOCAL|LIVE|SANDBOX|MASTER"
+        r"|MAIN|ADMIN|ROOT|OLD|NEW|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")  # ambiente ou cópia no fim do nome: DB_PASS_PROD, SENHA_2
+_MARCA = (r"gemini|openai|anthropic|claude|google|aws|azure|stripe|sendgrid|maps|supabase|firebase|mistral|groq|deepseek|huggingface|hf|twilio|mailgun"
+          r"|resend|cloudflare|github|llm|jwt|hmac|aes|app")
+# O (?=[...]) só poupa tempo: letras com que os nomes abaixo começam (ſ equivale a s).
+_NOME_RX = re.compile(r"(?=[A-HJLMOPRSTa-hjlmoprstſ])(?i:(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key"
+                      r"|token|pwd|passphrase|(?:encryption|signing|private|master|service[_-]?role|account|session|" + _MARCA + r")[_-]?key)[\w-]*)")
 _FECHA = r"\\?[\"'`]?\]?\*{0,2}[ \t]*"  # fecha "nome", \"nome\", ["nome"] ou **nome**
 _OPS = (re.compile(_FECHA + r"(?:=>|:=|=(?![=>~])|:(?!:)(?:\*\*)?)(?P<esp>\s{0,80})"),
         re.compile(_FECHA + r":[ \t]*[A-Za-z_][\w.\[\]|?, ]{0,40}?=(?![=>~])(?P<esp>\s{0,80})"))  # com tipo: password: str = "..."
 _ABRE_ASPAS = re.compile(r"[rRbBuUfF]{0,2}(\\?)([\"'`])")
-_SEM_ASPAS_ENV = re.compile(r"[^\s'\"]+")
-_SEM_ASPAS = re.compile(r"(?:[^\s\"'`;,&|<>(){}\[\]\\]|&(?![\w.%\[\]-]+=|&))+")  # & não separa, salvo ?a=1&b=2 e a && b
+_SEM_ASPAS_ENV = re.compile(r"[^\s'\"]{1,4000}")  # tetos: arquivo sem quebra de linha não pode custar tempo quadrático
+_CORPO = {q: re.compile(r"(?:\\[^\n]|[^\\\n" + q + r"]){0,4000}") for q in "\"'`"}
+_CORPO_ESC = {q: re.compile(r"[^\n]{0,4000}?(?=\\" + q + ")") for q in "\"'`"}
+_LINHA = re.compile(r"[^\n]{0,4000}")
+_SEM_ASPAS = re.compile(r"(?:[^\s\"'`;,&|<>(){}\[\]\\]|&(?![\w.%\[\]-]{1,80}=|&)){1,4000}")  # & não separa, salvo ?a=1&b=2 e a && b
 _INI_LINHA = re.compile(r"[+-]?[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+|\$env:)?$", re.I)  # +/- de diff, item de lista YAML
-_MAIUSC_SENS = re.compile(r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)(?:PASS|SENHA)$")
+_MAIUSC_SENS = re.compile(r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)(?:PASS|SENHA)" + _SUF)
 # minúsculas/camelCase: palavra inteira (não secretary). No fim ou com sufixo de ambiente vale a regra geral; com outro sufixo
 # (secretDate, SecretHeaderNotFound, api_keys) o valor precisa ter cara de senha
-_MINUSC_SENS = re.compile(r"(?:PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY|(?:^|_)SENHA)S?(?:_|$)|(?:^|_)PASS$")
-_MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY)(?:_(?:KEY|VALUE|PROD|PRODUCTION|PRODUCAO"
-                         r"|DEV|DEVELOPMENT|HML|HOMOLOG|HOMOLOGACAO|STAGING|STAGE|STG|QA|UAT|TESTE?|LOCAL|LIVE|SANDBOX|MASTER|MAIN|ADMIN|ROOT|OLD|NEW"
-                         r"|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")
+_MINUSC_SENS = re.compile(r"(?:PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY|(?:^|_)SENHA)S?(?:_|$)|(?:^|_)PASS" + _SUF)
+_MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY)" + _SUF)
 # Nomes que também são comuns em código (token, pwd, private_key): só contam com valor que tenha cara de senha ou chave
-_AMBIGUO = re.compile(r"(?:^|_)(?:TOKEN|PWD|PASSPHRASE|(?:ENCRYPTION|SIGNING|PRIVATE|MASTER|SERVICE_ROLE|ACCOUNT|SESSION)_?KEY)"
-                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LOCAL|LIVE|OLD|NEW|PRIMARY|SECONDARY|VALUE|B64|BASE(?:64)?|HEX|PEM|V\d*|\d+))*$")
+_AMBIGUO = re.compile(r"(?:^|_)(?:TOKEN|PWD|PASSPHRASE|(?:ENCRYPTION|SIGNING|PRIVATE|MASTER|SERVICE_ROLE|ACCOUNT|SESSION|" + _MARCA.upper() + r")_?KEY)"
+                      r"(?:_(?:B64|BASE(?:64)?|HEX|PEM|V\d*))*" + _SUF)
 _CAMINHO_AMB = re.compile(r"~?/[^/]+/|~/|\.{1,2}[\\/]|\\\\|[A-Za-z]:[\\/]|#[0-9a-fA-F]{3,8}$")  # PWD=/home/user1/projeto, color_token = "#1a2b3c"
 _NUNCA = re.compile(r"_(?:HASH|FILE|PATH|HEADER|NAME)$")
 # Sufixos de configuração: o valor só conta se tiver cara de senha (SECRET_KEY_TTL=3600 não, SECRET_VERSION="<senha>" sim)
@@ -107,7 +115,7 @@ _SO_FORTE = re.compile(r"_(?:DIR|ROUTE|ENDPOINT|URL|URI|LENGTH|MIN|MAX|TTL|EXPIR
                        r"|REF|VERSION|INPUT|SELECTOR|CONFIRMATION|STRENGTH|VALIDATOR|VALIDATION|MANAGER|PROVIDER|SOURCE|SCOPE|CLASS|ID|COUNT)$")
 _EXPR = re.compile(r"os\.environ|os\.getenv|getenv|environ\.|process\.env|self\.|config\.|settings\.")
 # Partes preenchidas em tempo de execução: ${X}, {{ x }}, {x}, $(cmd), %(x)s, %s, $VAR, %VAR%, <sua chave>
-_MODELO = re.compile(r"\$?\{\{.*?\}\}|\$\{[^{}]*\}|\$\([^()]+\)|^\$\([^()]*$|\{\w*\}|%\(\w+\)s|(?<![A-Za-z0-9])%s|(?<![A-Za-z0-9])\$[A-Z_]{3,}(?![a-z0-9])|%[A-Z_]{3,}%|(?<![A-Za-z0-9])<[^<>]*>")
+_MODELO = re.compile(r"\$?\{\{(?:(?!\{\{|\}\}).)*\}\}|\$\{[^{}]*\}|\$\([^()]+\)|^\$\([^()]*$|\{\w*\}|%\(\w+\)s|(?<![A-Za-z0-9])%s|(?<![A-Za-z0-9])\$[A-Z_]{3,}(?![a-z0-9])|%[A-Z_]{3,}%|(?<![A-Za-z0-9])<[^<>]*>")
 _VARIAVEL = re.compile(r"\$(?:\d|\w+(?:(?:->|::|\.)\w+|\[[^\]]*\])*)|\[[\w=, -]*\]")
 _REGEX = re.compile(r"\(\?[:=!<iP]|\\[wdsbWDSB][+*{\]?]|^\^(?=.*(?:\\[wdsbWDSB]|\[[^\]]+\][*+{?$]|\.[*+]|\)\{\d)).*\$$")
 _MASCARA = re.compile(r"[*xX.•·#=+_/-]+|\.\.\.\w{0,6}")
@@ -223,6 +231,36 @@ def _inofensivo(v):
     return bool(_CAMINHO.match(v) or _VARIAVEL.fullmatch(v)) and not _misturado(v)
 
 
+def _classe(nome):
+    """(sensível, ambíguo, só vale valor forte) do nome de uma variável."""
+    maiusc = nome == nome.upper()
+    n = nome.replace("-", "_") if maiusc else "_".join(_segmentos(nome)).upper()
+    ambiguo = not (_MAIUSC_SENS if maiusc else _MINUSC_SENS).search(n)
+    if (ambiguo and not _AMBIGUO.search(n)) or _NUNCA.search(n) or (not maiusc and n.endswith("KEY_ID")):
+        return False, False, True
+    return True, ambiguo, bool(ambiguo or _SO_FORTE.search(n) or not (maiusc or _MINUSC_FIM.search(n)))
+
+
+def _senha_solta(v, so_forte=False):
+    """O valor, isolado, é segredo? Usado onde não há NOME=valor: par name/value, XML, curl -u, SQL, setPassword()."""
+    if len(v) < 8 or _inofensivo(v) or _rotulo(v) or (re.search(r"\s", v) and _mensagem(v)):
+        return False
+    return not so_forte or (_forte(v) and not v.isdigit()) or _chave_longa(v)
+
+
+def _par(s, m):
+    """name: DB_PASSWORD + value: ... (Kubernetes, ECS, XML de configuração), em qualquer ordem."""
+    nome = m["n"].strip("-.")
+    sensivel, ambiguo, so_forte = _classe(nome.replace(".", "_"))
+    if not sensivel:
+        return False
+    x = _PAR_DEPOIS.match(s, m.end()) or _PAR_ANTES.search(s[max(0, m.start() - 600):m.start()])
+    v = x and (x["a"] or x["b"] or x["c"])
+    if not v or (ambiguo and not _chave_longa(v) and _CAMINHO_AMB.match(v)):
+        return False
+    return _senha_solta(v, so_forte or nome != nome.upper())
+
+
 def _atribuicao(s, m):
     ini = m.start()
     while ini > 0 and m.start() - ini < 64 and (s[ini - 1].isalnum() or s[ini - 1] in "_-"):
@@ -230,15 +268,14 @@ def _atribuicao(s, m):
     nome = s[ini:m.end()]
     ini += len(nome) - len(nome.lstrip("-"))  # --password=... e linha "-" de diff
     nome = nome.strip("-")
-    maiusc = nome == nome.upper()
-    n = nome.replace("-", "_") if maiusc else "_".join(_segmentos(nome)).upper()
-    ambiguo = not (_MAIUSC_SENS if maiusc else _MINUSC_SENS).search(n)
-    if (ambiguo and not _AMBIGUO.search(n)) or _NUNCA.search(n) or (not maiusc and n.endswith("KEY_ID")):
+    maiusc, ops = nome == nome.upper(), [op for op in (rx.match(s, m.end()) for rx in _OPS) if op]
+    if not ops:  # o mais comum em código: poupa a análise do nome
         return False
-    so_forte = ambiguo or _SO_FORTE.search(n) or not (maiusc or _MINUSC_FIM.search(n))
-    for rx in _OPS:
-        op = rx.match(s, m.end())
-        v = op and _valor(s, op, maiusc, ini)
+    sensivel, ambiguo, so_forte = _classe(nome)
+    if not sensivel:
+        return False
+    for op in ops:
+        v = _valor(s, op, maiusc, ini)
         longa = v and ambiguo and _chave_longa(v)
         if v and ambiguo and not longa and _CAMINHO_AMB.match(v):
             continue
@@ -253,9 +290,11 @@ def _valor(s, op, maiusc, ini):
     aspas = _ABRE_ASPAS.match(s, pos)
     if aspas:
         q, a = aspas[2], aspas.end()
-        corpo = re.compile(r"[^\n]*?(?=\\" + q + ")" if aspas[1] else r"(?:\\[^\n]|[^\\\n" + q + r"])*(?=" + q + ")").match(s, a)
+        corpo = (_CORPO_ESC if aspas[1] else _CORPO)[q].match(s, a)
+        if corpo and not aspas[1] and s[corpo.end():corpo.end() + 1] != q and len(corpo.group()) < 4000:  # aspas sem fechar
+            corpo = None
         if not corpo and maiusc:  # .env com aspas sem fechar
-            corpo = re.compile(r"[^\n]*").match(s, a)
+            corpo = _LINHA.match(s, a)
         v = corpo.group().rstrip("\r") if corpo else ""
         if len(v) < 8 or (v[0] in " +,;)&|.\"'" and v[-1] in " +,;(&|.=\"'" and not (_forte(v) or _misturado(v))):  # sobra de "a='" + b + "'"
             return None
@@ -283,8 +322,26 @@ def _valor(s, op, maiusc, ini):
     return v if (_forte(v) or _chave_longa(v)) and not _inofensivo(v) else None
 
 
+# Nome e valor em campos separados: name: DB_PASSWORD + value: ... (YAML, JSON, XML, Terraform), com aspas escapadas ou não
+_VAL = (r"(?:\\?\"(?P<a>[^\"\n\\]{1,4000})\\?\"|\\?'(?P<b>[^'\n\\]{1,4000})\\?'|(?P<c>[^\s\"',}<>\\]{1,4000}))")
+_CHAVE_VALOR = r"(?:\\?[\"'])?value(?:\\?[\"'])?[ \t]*[:=][ \t]*" + _VAL
+_PAR_NOME = re.compile(r"(?i)(?<![\w-])(?:name|key)(?:\\?[\"'])?[ \t]*[:=][ \t]*(?:\\?[\"'])?(?P<n>[A-Za-z][\w.-]{2,80})(?:\\?[\"'])?")
+_PAR_DEPOIS = re.compile(r"(?i)[\s,+-]{1,200}" + _CHAVE_VALOR)
+_PAR_ANTES = re.compile(r"(?i)(?<![\w-])" + _CHAVE_VALOR + r"[\s,+-]{1,200}(?:\\?[\"'])?$")
+_XML = re.compile(r"<(?P<n>[A-Za-z][\w.:-]{2,64})(?:\s[^<>]{0,200})?>\s{0,80}(?P<v>[^<>\s]{8,400})\s{0,80}</(?P=n)>")
+_CURL = re.compile(r"\bcurl\b(?:[^\n\\]|\\\r?\n|\\.){0,400}?\s(?:-u|--user)[ =]{0,3}[\"']?[^\s:\"']{1,64}:(?P<v>[^\s\"']{8,200})")
+_SQL = re.compile(r"(?i)\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE)\s[^;'\"]{1,200}?PASSWORD)"
+                  r"\s{1,9}(?:PASSWORD\s{1,9})?(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
+_SETTER = re.compile(r"(?i)set_?(?:password|passwd|senha|secret|api_?key|token)\(\s{0,9}(?P<q>[\"'])(?P<v>[^\"'\n]{8,400})(?P=q)")
+
+
 PADROES += [
     ("atribuição de segredo (.env, código, JSON ou YAML)", _Filtrado(_NOME_RX, _atribuicao)),
+    ("segredo em par name/value", _Filtrado(_PAR_NOME, _par)),
+    ("segredo em elemento XML", _Filtrado(_XML, lambda _s, m: _classe(m["n"].split(":")[-1].replace(".", "_"))[0] and _senha_solta(m["v"], True))),
+    ("senha em curl -u", _Filtrado(_CURL, lambda _s, m: _senha_solta(m["v"]))),
+    ("senha em comando SQL", _Filtrado(_SQL, lambda _s, m: _senha_solta(m["v"]))),
+    ("senha em chamada setPassword()", _Filtrado(_SETTER, lambda _s, m: _senha_solta(m["v"], True))),
     ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
         r"(?i)\b[a-z][a-z0-9+.-]{1,20}://(?P<u>[^\s:/@'\"<>]{0,64}):" + _PH +
         r"(?!(?:pass|password|senha|secret|pwd)@)(?P<p>[^\s/@'\"<>]{3,})@(?P<h>[A-Za-z0-9.-]+)"), _uri_real)),
@@ -306,12 +363,22 @@ def achar_todos(texto):
     return [(tipo, m.start()) for tipo, rx in PADROES for m in rx.finditer(texto)]
 
 
+def achar_em_blocos(texto):
+    """achar para texto grande, em blocos sobrepostos: uma linha de vários MB não pode custar tempo quadrático."""
+    tipos = {}
+    for i in range(0, max(1, len(texto) - SOBRA), BLOCO):
+        for tipo, pos in achar(texto[i:i + BLOCO + SOBRA]):
+            tipos.setdefault(tipo, i + pos)
+    return list(tipos.items())
+
+
 EXC_NOME = (".example", ".sample", ".template")
 PULAR = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_cache"}
 # Pastas de build: nomes são checados, mas não contam para o limite nem têm o conteúdo lido.
 BUILD = {"dist", "build", "target", ".next", "vendor"}
 MAX_ENTRADAS = 20000
-MAX_ARQ_CONTEUDO = 256 * 1024
+BLOCO = 256 * 1024  # texto maior é varrido em blocos sobrepostos
+SOBRA = 8 * 1024
 MAX_BYTES_CONTEUDO = 20 * 1024 * 1024
 MAX_ARQ_F = 100 * 1024  # teto pré-leitura de -f (32767 UTF-16 <= 98301 bytes UTF-8)
 CREDENCIAIS = {".ssh", ".aws", ".gnupg", ".kube"}  # bloqueio duro em qualquer lugar
@@ -413,10 +480,10 @@ def _decodificar(dados):
 
 def varrer(d, home="", agy_dir="", conteudo=True):
     """Percorre d seguindo links com realpath, sem laços. Devolve dict:
-    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape), limite (texto se estourou) e
-    grandes (textos acima do teto, não lidos). Estourar um limite só desliga a leitura de conteúdo: nomes, links e
+    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape), limite (texto se estourou).
+    Estourar um limite só desliga a leitura de conteúdo: nomes, links e
     pastas proibidas são conferidos até o fim, porque o limite é liberável e a pasta proibida não."""
-    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None, "grandes": []}
+    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None}
     try:
         raiz0 = os.path.realpath(d)
     except OSError:
@@ -483,25 +550,24 @@ def varrer(d, home="", agy_dir="", conteudo=True):
                     dados = h.read(8192)
                     if _decodificar(dados) is None:
                         continue
-                    if tam > MAX_ARQ_CONTEUDO:
-                        r["grandes"].append(rel)
-                        continue
-                    dados += h.read(MAX_ARQ_CONTEUDO - len(dados)) if len(dados) == 8192 else b""
+                    if total + max(tam, len(dados)) <= MAX_BYTES_CONTEUDO:
+                        dados += h.read(MAX_BYTES_CONTEUDO - total + 1 - len(dados)) if len(dados) == 8192 else b""
+                        tam = len(dados)
             except OSError:
                 continue
-            total += len(dados)
+            total += tam
             if total > MAX_BYTES_CONTEUDO:
-                r["limite"] = f"mais de {MAX_BYTES_CONTEUDO} bytes de texto a varrer em {d}"
+                r["limite"] = f"mais de {MAX_BYTES_CONTEUDO} bytes de texto a varrer em {d}, ao chegar em {rel}"
                 conteudo = False
                 continue
-            r["conteudo"] += [(rel, t) for t, _ in achar(_decodificar(dados))]
+            r["conteudo"] += [(rel, t) for t, _ in achar_em_blocos(_decodificar(dados))]
     return r
 
 
 def _achados_em(caminho):
     try:
         with open(caminho, "rb") as h:
-            return [t for t, _ in achar(_decodificar(h.read(MAX_ARQ_CONTEUDO)) or "")]
+            return [t for t, _ in achar_em_blocos(_decodificar(h.read(MAX_BYTES_CONTEUDO)) or "")]
     except OSError:
         return []
 
@@ -800,7 +866,6 @@ def main(argv):
             return 67
     onde = _localizador(s)
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
-    grandes = []
     for d in dirs:
         r = varrer(d, home, agy_dir)
         if r["duro"]:
@@ -809,12 +874,8 @@ def main(argv):
             return 67
         arq_nomes += [f"{d}: {x}" for x in r["nomes"]]
         arq_conteudo += [f"{d}: {x} (conteúdo: {t})" for x, t in r["conteudo"]]
-        grandes += [f"{d}: {x}" for x in r["grandes"]]
         if r["limite"]:
             limites.append(r["limite"])
-    if grandes:
-        print(f"AVISO: {len(grandes)} arquivo(s) de texto acima de {MAX_ARQ_CONTEUDO // 1024} KB sem conteúdo varrido: "
-              + ", ".join(_nome_exibivel(x) for x in grandes[:3]) + ("…" if len(grandes) > 3 else ""), file=sys.stderr)
     arqs = [_nome_exibivel(a) for a in dict.fromkeys(arq_nomes + arq_conteudo)]
     if permitir is None and (limites or achados or arqs):
         for m in limites:

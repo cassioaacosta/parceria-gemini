@@ -228,7 +228,7 @@ def resumo(usos):
             f"modelos {por_modelo}{extra}; problemas: {probs or 'nenhum'}")
 
 
-USO_CLI = ("uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y|--descartar vX.Y|--fila|--sincronizado"
+USO_CLI = ("uso: python autoaprimorar.py [--check|--force|--status [--curto]|--marcar vX.Y [--todas]|--descartar vX.Y [--todas]|--fila|--sincronizado"
            "|--arquivar-local|--confirmar PEDIDO] [--embutir]")
 
 
@@ -315,7 +315,7 @@ def confirmar(pedido):
 
 def main():
     args = sys.argv[1:]
-    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto", "--fila", "--sincronizado", "--arquivar-local"}
+    flags_simples = {"--check", "--force", "--embutir", "--status", "--curto", "--fila", "--sincronizado", "--arquivar-local", "--todas"}
     flags_valor = {"--marcar", "--descartar", "--confirmar"}
     i = 0
     while i < len(args):
@@ -362,7 +362,12 @@ def main():
             versao = args[idx]
             with projetos.trava("estado"):  # lista confirmada mais recente (gravada por --confirmar)
                 est = estado()
-            incluidas = est.get("incluidas")  # lições levadas ao último pedido; sem o campo, marca todas as pendentes
+            # lições levadas ao último pedido; sem o campo, ou com --todas, marca todas as pendentes
+            incluidas = None if "--todas" in args else est.get("incluidas")
+            if "--todas" not in args and "versao" in est and "pedido_em" not in est:  # repetido: o fechamento apaga pedido_em
+                print(f"nada a marcar: o último pedido já foi fechado; {len(pend)} continuam pendentes. "
+                      f"Para marcar também as que ninguém revisou: {flag} {versao} --todas")
+                return 0
             inc = None if incluidas is None else {x.strip() for x in incluidas}
             alvo = lambda l: eh_pendente(l) and (inc is None or l.strip() in inc)
             with projetos.trava("licoes"):  # mesma trava do registrar.py e do feedback: nenhuma lição nova se perde
