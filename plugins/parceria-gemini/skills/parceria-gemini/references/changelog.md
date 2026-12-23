@@ -1,7 +1,7 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.
-  - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 65% mais lenta (27 MB: 11 s para 18 s).
+  - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, `mysql -p`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `SENHA_BANCO`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 60% mais lenta (27 MB: 13 s para 20 s).
   - **Entradas:** RESPOSTA igual ao PEDIDO ou a um `-f` dá 64 (antes o arquivo era apagado). Pedido vazio e `--staged`/`--diff-base` sem mudanças dão 64 (antes o Gemini podia aprovar o nada).
   - **Registro:** `--allow` violado (68) entra em `uso.jsonl` como problema; conversa nova recusada (3) não vira a do projeto; frase de recusa citada entre aspas ou num parecer com VEREDITO não conta como recusa.
   - **Autoaprimoramento:** repetir `--marcar`/`--descartar` não consome lições que ninguém revisou; `--todas` faz isso de propósito.

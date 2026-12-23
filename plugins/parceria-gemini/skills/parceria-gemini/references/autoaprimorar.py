@@ -239,7 +239,7 @@ def gatilho_atingido(pend=None, usos=None):
     if usos is None:
         usos = usos_desde(estado()["ultima"])
     auto = [p for p in pend if "[auto" in canal_licao(p) and eh_auto_relevante(p)]
-    auto_gatilho = [p for p in auto if "tempo esgotado" not in p.lower()]  # timeout é custo/rede, não defeito da skill
+    auto_gatilho = [p for p in auto if "tempo esgotado" not in p.lower() or "fora do --allow" in p.lower()]  # timeout é custo/rede, não defeito da skill
     return len(pend) >= 5 or len(usos) >= 10 or len(auto_gatilho) >= 3
 
 
@@ -333,6 +333,9 @@ def main():
             print(USO_CLI, file=sys.stderr)
             return 64
 
+    if "--todas" in args and not {"--marcar", "--descartar"} & set(args):
+        print("erro: --todas só vale com --marcar ou --descartar.", file=sys.stderr)
+        return 64
     if "--confirmar" in args:
         return confirmar(args[args.index("--confirmar") + 1])
     if "--arquivar-local" in args:
@@ -365,8 +368,8 @@ def main():
             # lições levadas ao último pedido; sem o campo, ou com --todas, marca todas as pendentes
             incluidas = None if "--todas" in args else est.get("incluidas")
             if "--todas" not in args and "versao" in est and "pedido_em" not in est:  # repetido: o fechamento apaga pedido_em
-                print(f"nada a marcar: o último pedido já foi fechado; {len(pend)} continuam pendentes. "
-                      f"Para marcar também as que ninguém revisou: {flag} {versao} --todas")
+                print(f"nada a {flag[2:]}: o último pedido já foi fechado; {len(pend)} continuam pendentes. "
+                      f"Para {flag[2:]} também as que ninguém revisou: {flag} {versao} --todas")
                 return 0
             inc = None if incluidas is None else {x.strip() for x in incluidas}
             alvo = lambda l: eh_pendente(l) and (inc is None or l.strip() in inc)
@@ -377,7 +380,7 @@ def main():
                 projetos.escrever_atomico(LICOES, "\n".join(linhas) + "\n")
             agora = datetime.datetime.now().isoformat(timespec="seconds")
             with projetos.trava("estado"):
-                projetos.escrever_atomico(ESTADO, json.dumps({"ultima": est.get("pedido_em") or agora, "versao": versao}))
+                projetos.escrever_atomico(ESTADO, json.dumps({"ultima": agora if "--todas" in args else est.get("pedido_em") or agora, "versao": versao}))
             restam = len(pendentes())
             print(f"{marcadas} lições marcadas como [{tag} {versao}]; {restam} continuam pendentes; contador zerado.")
             return 0

@@ -16,7 +16,8 @@ from wrapper_util import tempo_esgotado
 
 REF = projetos.dir_estado()  # estado (AGY_STATE_DIR), separado do código
 RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
-CITADO = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|«[^»\n]*»|`[^`\n]*`")
+CITADO = re.compile(r"```.*?```|(?<!\w)'[^'\n]*'(?!\w)|\"[^\"\n]*\"|“[^”\n]*”|«[^»\n]*»|`[^`\n]*`", re.S)
+VEREDITO = re.compile(r"^(?:\[GEMINI→CLAUDE\][ \t]*)?[*_#> \t]{0,4}VEREDITO[*_]{0,2}:[*_ \t]{0,4}(?:APROVADO|REPROVADO|BLOQUEADO)", re.I | re.M)
 VAZIO_LICAO = {"", "-", "—", "nenhuma", "nenhum", "omitida", "omitido", "n/a", "na", "sem lição"}
 
 
@@ -48,12 +49,10 @@ def ler(p):
 def recusou(resposta):
     """Recusa de verdade: não conta a frase citada entre aspas nem um parecer que dá VEREDITO."""
     cabecalho = "[GEMINI→CLAUDE]" in resposta[:200]
-    if cabecalho and (len(resposta.strip()) >= 500 or re.search(r"\bVEREDITO: *(?:APROVADO|REPROVADO|BLOQUEADO)", resposta[:400])):
+    if cabecalho and (len(resposta.strip()) >= 500 or VEREDITO.search(resposta[:400])):
         return False
-    texto = resposta[:400]
-    if cabecalho:
-        texto = CITADO.sub(" ", texto)
-    return bool(RECUSA.search(texto))
+    texto = CITADO.sub(" ", resposta) if cabecalho else resposta  # antes de cortar: a citação pode terminar depois
+    return bool(RECUSA.search(texto[:400]))
 
 
 def proximo_passo_tempo(conv, seg, limite, parcial):

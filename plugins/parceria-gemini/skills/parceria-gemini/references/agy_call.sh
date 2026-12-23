@@ -119,7 +119,7 @@ if [ "$PEDIDO" = "-" ]; then
   [ "$(wc -c < "$TMP/$ID.stdin")" -le 200000 ] || { echo "erro: pedido na entrada padrão passa de 200000 bytes (teto real é 32767 caracteres)" >&2; exit 65; }
   PEDIDO="$TMP/$ID.stdin"
 fi
-[ -f "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado: $PEDIDO" >&2; exit 66; }
+[ -f "$PEDIDO" ] && [ -r "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado ou sem permissão de leitura: $PEDIDO" >&2; exit 66; }
 grep -q '[^[:space:]]' < "$PEDIDO" || { echo "erro: pedido vazio" >&2; exit 64; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
 SECO=0; EDITAR_SET=0; PF_DIRS=(); PERMITIR=""; PERMITIR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
