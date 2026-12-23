@@ -32,14 +32,17 @@ U0=$(usos); FAKE_MODO=print_timeout bash "$REF/autoaprimorar.sh" --force >"$T/au
 [ $RC -eq 1 ] && [ "$(usos)" = "$((U0+1))" ] && ! grep -q "^PROPOSTA: " "$T/auto.out" && grep -qi "incompleta" "$T/auto.out"; t $? "1.17: autoaprimorar com resposta parcial não refaz nem anuncia proposta (rc=$RC)"
 
 # --cego
-AVC="aviso: --cego"
-run --seco --cego; ! grep -qF -- "$AVC" "$T/err.txt"; t $? "1.17: --cego sem contexto não avisa"
-run --seco --cego --projeto cego-novo; ! grep -qF -- "$AVC" "$T/err.txt"; t $? "1.17: --cego com projeto novo não avisa"
-run --seco --cego --resume abc-1; grep -F -- "$AVC" "$T/err.txt" | grep -q -- "--projeto"; t $? "1.17: --cego com --resume avisa e diz como fazer"
-run --projeto cego-usado; run --seco --cego --projeto cego-usado; grep -qF -- "$AVC" "$T/err.txt"; t $? "1.17: --cego com thread do projeto avisa"
-python "$REF/projetos.py" resumir cego-usado "opinião do Claude" >/dev/null 2>&1
-run --seco --cego --novo --projeto cego-usado; grep -qF -- "$AVC" "$T/err.txt"; t $? "1.17: --cego --novo com cápsula avisa"
-run --seco --novo --projeto cego-usado; ! grep -qF -- "$AVC" "$T/err.txt"; t $? "1.17: sem --cego não avisa"
+# (v1.17.1) com --projeto, o --cego isola sozinho: não retoma a conversa, não leva a cápsula e não vira a conversa do projeto
+AVC="REVISÃO CEGA"; PJ="$ST/projetos/cego-usado.json"; conv87() { python -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['conversation_id'])" "$(cpm "$PJ")"; }
+run --cego; [ $RC -eq 0 ]; t $? "1.17.1: --cego sem projeto funciona (rc=$RC)"
+nova; run --cego --resume abc-1; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q -- "--cego" "$T/err.txt"; t $? "1.17.1: --cego com --resume é recusado sem chamar o agy (rc=$RC)"
+FAKE_CONV=conv-antiga run --projeto cego-usado; python "$REF/projetos.py" resumir cego-usado "opiniao-do-claude" >/dev/null 2>&1; C1="$(conv87)"
+for x in "" --novo; do
+  nova; FAKE_CONV=conv-cega run --cego --projeto cego-usado $x
+  [ $RC -eq 0 ] && grep -qF -- "$AVC" "$T/args.log" && ! grep -q "opiniao-do-claude" "$T/args.log" && ! grep -qx "ARG:-r" "$T/args.log"; t $? "1.17.1: --cego $x não leva o resumo nem retoma a conversa (rc=$RC)"
+  [ -n "$C1" ] && [ "$(conv87)" = "$C1" ]; t $? "1.17.1: --cego $x não troca a conversa do projeto"
+done
+nova; run --projeto cego-usado; grep -qx "ARG:$C1" "$T/args.log"; t $? "1.17.1: a chamada normal seguinte retoma a conversa do projeto"
 
 # --editar sem alteração (worktree próprio, para rodar também no modo rápido)
 R87="$T/repo87"; W87="$T/wt87"; AVE="sem alterar nenhum arquivo"
@@ -54,6 +57,8 @@ FAKE_LOG="$T/args.log" bash "$W" "$T/pedido.md" "$W87/resposta.txt" --editar "$W
 for c in 'echo x > novo.txt' 'echo b > a.txt' 'rm a.txt' 'echo x > z.ign' 'git -c user.name=t -c user.email=t@t commit -q --allow-empty -m x'; do
   FAKE_CMD="$c" FAKE_MODO=roda ed87; [ $RC -eq 0 ] && ! grep -q "$AVE" "$T/err.txt"; t $? "1.17: --editar com '$c' não avisa (rc=$RC)"; limpa87
 done
+H87="$(git -C "$W87" rev-parse --short=12 HEAD)"; FAKE_CMD='echo x > c.txt; git add c.txt; git -c user.name=t -c user.email=t@t commit -q -m x' FAKE_MODO=roda ed87
+[ $RC -eq 0 ] && grep -q "HEAD mudou" "$T/err.txt" && grep -q "git diff $H87" "$T/err.txt"; t $? "1.17.1: commit do agy sem --allow avisa e diz como ver (rc=$RC)"; limpa87
 printf 'pendente\n' > "$W87/antes.txt"; ed87 --permitir-sujo; [ $RC -eq 0 ] && ! grep -q "$AVE" "$T/err.txt"; t $? "1.17: alterações anteriores à chamada: não avisa (rc=$RC)"; limpa87
 FAKE_MODO=recusa ed87; [ $RC -eq 3 ] && ! grep -q "$AVE" "$T/err.txt"; t $? "1.17: em falha vale o código, sem o aviso extra (rc=$RC)"
 FAKE_MODO=print_timeout ed87; [ $RC -eq 124 ] && grep -q -- "--permitir-sujo" "$T/err.txt"; t $? "1.17: 124 no --editar lembra do --permitir-sujo (rc=$RC)"

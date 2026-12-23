@@ -33,6 +33,13 @@ PADROES = [
     ("segredo de cliente OAuth do Google", re.compile(_B + r"GOCSPX-(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("token de acesso do Google", re.compile(_B + r"ya29\.(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("chave do Stripe", re.compile(_B + r"(?:sk|rk)_live_[0-9A-Za-z]{20,}")),
+    ("segredo de webhook do Stripe", re.compile(_B + r"whsec_(?![xX]{6})[A-Za-z0-9+/=]{24,}")),
+    ("chave do SendGrid", re.compile(_B + r"SG\.[A-Za-z0-9_-]{16,32}\.[A-Za-z0-9_-]{32,64}(?![A-Za-z0-9_-])")),
+    ("token da DigitalOcean", re.compile(_B + r"do[opr]_v1_[a-f0-9]{64}(?![a-f0-9])")),
+    ("chave de conta do Azure", re.compile(r"(?i)\bAccountKey=[A-Za-z0-9+/]{40,}={0,2}")),
+    ("webhook do Slack", re.compile(r"hooks\.slack\.com/(?:services|workflows)/T[A-Z0-9]{5,}/[A-Z0-9]{5,}/[A-Za-z0-9/]{16,}")),
+    ("webhook do Discord", re.compile(r"discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d{15,}/[A-Za-z0-9_-]{40,}")),
+    ("token de bot do Telegram", re.compile(_B + r"\d{8,10}:AA[A-Za-z0-9_-]{32,34}(?![A-Za-z0-9_-])")),
     ("JWT", re.compile(_B + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
 ]
 # Valores de exemplo que não contam: <...>, $VAR, ${...}, ***, "your...", "example", "changeme"...
@@ -63,7 +70,8 @@ def _uri_real(_s, m):
 # referência, rótulo ou nome de variável. As isenções olham o valor inteiro: uma palavra de rótulo no meio de uma senha não isenta.
 # Sem aspas, NOME=valor no início da linha segue a mesma regra; nos demais casos (código, YAML, texto) o valor precisa ter cara de senha.
 # A regex só acha o nome; quem decide é _atribuicao.
-_NOME_RX = re.compile(r"(?i)(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key)[\w-]*")
+_NOME_RX = re.compile(r"(?i)(?:passw(?:or)?d|pass|senha|secret|api[_-]?key|(?:access|auth)[_-]?token|access[_-]?key"
+                      r"|token|pwd|passphrase|(?:encryption|signing|private|master|service[_-]?role|account|session)[_-]?key)[\w-]*")
 _FECHA = r"\\?[\"'`]?\]?\*{0,2}[ \t]*"  # fecha "nome", \"nome\", ["nome"] ou **nome**
 _OPS = (re.compile(_FECHA + r"(?:=>|:=|=(?![=>~])|:(?!:)(?:\*\*)?)(?P<esp>\s{0,80})"),
         re.compile(_FECHA + r":[ \t]*[A-Za-z_][\w.\[\]|?, ]{0,40}?=(?![=>~])(?P<esp>\s{0,80})"))  # com tipo: password: str = "..."
@@ -78,6 +86,9 @@ _MINUSC_SENS = re.compile(r"(?:PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_?TOKEN|AUT
 _MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|ACCESS_?KEY)(?:_(?:KEY|VALUE|PROD|PRODUCTION|PRODUCAO"
                          r"|DEV|DEVELOPMENT|HML|HOMOLOG|HOMOLOGACAO|STAGING|STAGE|STG|QA|UAT|TESTE?|LOCAL|LIVE|SANDBOX|MASTER|MAIN|ADMIN|ROOT|OLD|NEW"
                          r"|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")
+# Nomes que também são comuns em código (token, pwd, private_key): só contam com valor que tenha cara de senha ou chave
+_AMBIGUO = re.compile(r"(?:^|_)(?:TOKEN|PWD|PASSPHRASE|(?:ENCRYPTION|SIGNING|PRIVATE|MASTER|SERVICE_ROLE|ACCOUNT|SESSION)_?KEY)"
+                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LIVE|OLD|NEW|\d+))*$")
 _NUNCA = re.compile(r"_(?:HASH|FILE|PATH|HEADER|NAME)$")
 # Sufixos de configuração: o valor só conta se tiver cara de senha (SECRET_KEY_TTL=3600 não, SECRET_VERSION="<senha>" sim)
 _SO_FORTE = re.compile(r"_(?:DIR|ROUTE|ENDPOINT|URL|URI|LENGTH|MIN|MAX|TTL|EXPIRES(?:_IN|_AT)?|EXPIRY|EXPIRATION|LABEL|PLACEHOLDER|HINT|TITLE"
@@ -197,12 +208,15 @@ def _atribuicao(s, m):
     nome = nome.strip("-")
     maiusc = nome == nome.upper()
     n = nome.replace("-", "_") if maiusc else "_".join(_segmentos(nome)).upper()
-    if not (_MAIUSC_SENS if maiusc else _MINUSC_SENS).search(n) or _NUNCA.search(n) or (not maiusc and n.endswith("KEY_ID")):
+    ambiguo = not (_MAIUSC_SENS if maiusc else _MINUSC_SENS).search(n)
+    if (ambiguo and not _AMBIGUO.search(n)) or _NUNCA.search(n) or (not maiusc and n.endswith("KEY_ID")):
         return False
-    so_forte = _SO_FORTE.search(n) or not (maiusc or _MINUSC_FIM.search(n))
+    so_forte = ambiguo or _SO_FORTE.search(n) or not (maiusc or _MINUSC_FIM.search(n))
     for rx in _OPS:
         op = rx.match(s, m.end())
         v = op and _valor(s, op, maiusc, ini)
+        if v and ambiguo and re.match(r"~?/|\.{1,2}/|[A-Za-z]:[\\/]", v):  # PWD=/home/user1/projeto
+            continue
         if v and (not so_forte or (_forte(v) and not v.isdigit())):
             return True
     return False
@@ -248,7 +262,8 @@ PADROES += [
     ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
         r"(?i)\b[a-z][a-z0-9+.-]{1,20}://(?P<u>[^\s:/@'\"<>]{0,64}):" + _PH +
         r"(?!(?:pass|password|senha|secret|pwd)@)(?P<p>[^\s/@'\"<>]{3,})@(?P<h>[A-Za-z0-9.-]+)"), _uri_real)),
-    ("cabeçalho Authorization: Bearer", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?Bearer\s+" + _PH + r"[A-Za-z0-9._~+/=-]{20,}")),
+    ("cabeçalho Authorization: Bearer", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?(?:Bearer|Token)\s+" + _PH + r"[A-Za-z0-9._~+/=-]{20,}")),
+    ("cabeçalho Authorization: Basic", re.compile(r"(?i)\bAuthorization[\"']?\s*:\s*[\"']?Basic\s+" + _PH + r"[A-Za-z0-9+/]{12,}={0,2}(?![A-Za-z0-9+/])")),
 ]
 
 

@@ -44,7 +44,7 @@ Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-hi
 PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sair); vazio dá exit 64; todas as demais checagens valem.
 --permitir-segredo MOTIVO: libera um possível segredo no pedido, arquivo .env*/.pem/.key ou pasta .gemini/.docker de projeto (nunca HOME, raiz, .ssh/.aws/.gnupg/.kube, .gemini/.docker de HOME nem a pasta do agy); a lista do que foi liberado e o motivo vão para seguranca.jsonl no estado.
 -f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler); os nomes de arquivo do diff passam pelas mesmas checagens. Fora de repositório git, --staged/--diff-base dão 64.
---modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude".
+--modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude" e isola a chamada: com --projeto, não retoma a conversa, não leva a cápsula e não vira a conversa do projeto; com --resume dá 64.
 --editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) compara o worktree antes e depois da chamada (inclusive ignorados pelo git, HEAD e branch; falha fechado) e dá exit 68 com a lista se algo ficar fora (nada é revertido).
 Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-*) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
@@ -250,8 +250,9 @@ case "$FALLBACK" in
   ''|-*|*[!A-Za-z0-9._:/-]*) echo "erro: AGY_MODELO_RESERVA inválido: $FALLBACK (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;;
   *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos em AGY_MODELO_RESERVA: $FALLBACK" >&2; exit 64;;
 esac
-ROTACIONADA=0; CAPSULA=""
-if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
+ROTACIONADA=0; CAPSULA=""  # --cego isola: sem conversa retomada nem cápsula, que levam a opinião anterior
+[ "$CEGO" -eq 0 ] || [ -z "$RESUME" ] || { echo "erro: --cego não combina com --resume: a conversa retomada traz a opinião anterior" >&2; exit 64; }
+if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ "$CEGO" -eq 0 ]; then
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
   INICIO="$(env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
   case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
@@ -276,7 +277,6 @@ if [ -n "$RESUME" ]; then
   esac
   EXTRA+=(-r "$RESUME")
 fi
-[ "$CEGO" -eq 1 ] && [ -n "$RESUME$CAPSULA" ] && echo "aviso: --cego não é cego aqui: a thread retomada ou a cápsula do projeto leva o contexto anterior; use um nome de --projeto novo (ou nenhum) e sem --resume" >&2
 # preflight: contexto comum (home, pasta do agy, --permitir)
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -- "$1"; else printf '%s' "$1"; fi; }
 PF_ENV=(); PF_F=()
@@ -288,7 +288,7 @@ for _a in ${ARQS[@]+"${ARQS[@]}"}; do PF_F+=(--file "$(to_m "$_a")"); done
 # wrapper_util.py montar (lógica pura, sem tocar no agy): cápsula do projeto, --modo/--cego, pré-checagem de -f no preflight,
 # bloco "=== DADOS DO REPO ===" de -f/--staged/--diff-base, avisos da 1ª linha e prefixo neutro; grava $TMP/$ID.prompt
 MT=(montar "$(to_m "$PEDIDO")" "$(to_m "$TMP/$ID.prompt")" --pwd "$(pwd)")
-if [ -z "$RESUME" ] && [ -n "$PROJETO" ]; then
+if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ "$CEGO" -eq 0 ]; then
   printf '%s' "$CAPSULA" > "$TMP/$ID.cap"; MT+=(--injetar "$(to_m "$TMP/$ID.cap")"); [ $ROTACIONADA -eq 1 ] && MT+=(--rotacionada)
 fi
 [ -n "$PRESET" ] && MT+=(--modo "$PRESET"); [ "$CEGO" -eq 1 ] && MT+=(--cego)
@@ -383,7 +383,7 @@ SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then
   MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})" || FORA="${#ALLOW[@]}"
 fi
-env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" \
+env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?
 # grava em $TMP/$ID.out e move para $SAIDA só após registrar.py concluir (evita sobrescrever o destino pela metade)

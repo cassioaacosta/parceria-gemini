@@ -302,7 +302,11 @@ def conferir(raiz, arq, globs):
         return 68
     if not mudou and not avisos and antes.get("limpo"):
         print("IGUAL")
-    if not globs or (not fora and not avisos):
+    if not globs:  # sem --allow nada é violação, mas um commit do agy some do git status: tem que aparecer
+        for x in avisos:
+            err("aviso: " + "".join(c if c.isprintable() else "?" for c in x) + "; o git status não mostra isso. Veja tudo com: git diff " + head[:12])
+        return 0
+    if not fora and not avisos:
         return 0
     err("erro: o agy fez alterações fora de --allow (nada foi revertido; revise o worktree; ignorados pelo git também contam):")
     for x in avisos + fora:

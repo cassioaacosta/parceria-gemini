@@ -11,7 +11,7 @@ import unittest  # noqa: E402
 POSITIVOS = ["AKIA" + "Z" * 16, "ghp_" + "a1B2" * 9, "github_pat_" + "x1" * 12, "sk-ant-" + "api03" * 5,
              "sk-" + "Ab1" * 12, "AIza" + "S" * 35, "xoxp-" + "1" * 12, "rk_live_" + "9" * 22,
              "eyJ" + "a" * 10 + ".eyJ" + "b" * 10 + "." + "c" * 10, "-----BEGIN OPENSSH PRIVATE" + " KEY-----",
-             "export GITHUB_ACCESS_" + "TOKEN=abcdefgh1234", '"private_key_id": "' + "a" * 40 + '"']
+             "export GITHUB_ACCESS_TOK" + "EN=abcdefgh1234", '"private_key_id": "' + "a" * 40 + '"']
 NEGATIVOS = ["nunca mande .env nem tokens", "API_KEY=$VALOR", "SECRET=<seu valor>", "sk-curto", "a chave AKIA é da AWS",
              "this-is-a-very-long-kebab-case-identifier-name", "xAKIA" + "Z" * 16 + "Q", "password: use o gerenciador"]
 

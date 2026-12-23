@@ -171,7 +171,9 @@ def main():
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
-            projetos.registrar_uso(projeto, novo == "1", sessao, reg)
+            # revisão cega não vira a conversa do projeto: a próxima chamada normal continua a de antes
+            cego = os.environ.get("AGY_REG_CEGO") == "1"
+            projetos.registrar_uso(projeto, novo == "1", sessao, dict(reg, conversation_id=None) if cego else reg)
         licao = extrair_licao(resposta) if rc == 0 else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")

@@ -1,5 +1,9 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.17.1 (22/12/2026), detalhes: só segurança, a partir das notas independentes da v1.17.0 (8,2 e 8,2).
+  - **Preflight:** até a v1.17.0, `REFRESH_TOKEN`, `AWS_SESSION_TOKEN`, `BOT_TOKEN`, `ENCRYPTION_KEY`, `Pwd=` e outros iam para o Gemini sem bloqueio fora de um `.env`; quem enviou arquivos com eles deve trocá-los. Nomes que também são comuns em código só contam se o valor tiver cara de senha ou chave: em 9.148 arquivos de código público, 28 bloqueados contra 25 antes.
+  - **`--cego`:** com `--projeto`, não retoma a conversa, não leva o resumo e não passa a ser a conversa do projeto; com `--resume`, 64. Não é mais preciso inventar um nome de projeto.
+  - **`--editar` sem `--allow`:** commit ou troca de branch feitos pelo agy geram aviso com o `git diff` a rodar; antes passavam calados.
 - v1.17.0 (22/12/2026), detalhes: texto revisto com a orientação oficial para o Opus 5.6 e com os registros de uso (o nível caro tinha virado hábito).
   - Tabela única para delegar e escolher nível; `padrao` na dúvida. Subir de nível não resolve timeout.
   - "Bloqueador objetivo → acate" virou "confirme antes": o Opus 5.6 tende a tratar aviso de outro agente como regra. Risco grave confirmado continua sendo motivo para parar e avisar.

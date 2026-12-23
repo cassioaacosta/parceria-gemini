@@ -3,7 +3,7 @@ name: parceria-gemini
 description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião" de outro modelo, revisão crítica ou pesquisa web pelo Gemini, #retro e [GEMINI→CLAUDE]; a web do Gemini só para apps Google, Deep Research e imagens. Não use para perguntas factuais simples, código trivial ou enviar segredos.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.17.0
+# Parceria Claude ⇄ Gemini — v1.17.1
 
 Você coordena, executa e decide. O Gemini entra com o que você não tem: um olhar que não viu o seu raciocínio, pesquisa web feita por outro modelo e, pela web dele, os apps Google. Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`).
 
@@ -42,7 +42,7 @@ K="${CLAUDE_SKILL_DIR}/references"; [ -f "$K/agy_call.sh" ] || K=~/.claude/skill
 bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 ```
 - **Contexto:** arquivos certos com `-f ARQ` (repetível); mudanças com `--staged` ou `--diff-base REF`; pasta a explorar com `--add-dir "D:/pasta"` (repetível). O agy não roda comandos: cole no pedido as saídas de que ele precisa e escreva "NÃO rode comandos nem use subagentes".
-- **Revisão:** `--modo adversarial|precommit|challenge|seguranca`. `--cego` pede um `--projeto` novo ou nenhum, sem `--resume`: a conversa retomada e o resumo do projeto trazem a opinião anterior.
+- **Revisão:** `--modo adversarial|precommit|challenge|seguranca`. `--cego` isola a chamada: não leva a conversa nem o resumo do projeto, que trazem a opinião anterior; por isso não aceita `--resume`.
 - **Edição:** `--editar DIR`, com `--allow GLOB` para limitar os arquivos (repetível, relativo ao worktree; `**` alcança subpastas).
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
 - **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s): passe `timeout: 300000`. `caro` (600 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
@@ -92,5 +92,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.17.0 (22/12/2026): adaptação ao Claude Opus 5.6 sem instruções por modelo: tabela "Quem faz o quê", ação para cada código de saída, alerta do Gemini conferido em vez de acatado, regras com o motivo, `references/delegacao.md` (revisão às cegas e edição pelo agy), `K` por `${CLAUDE_SKILL_DIR}`; wrapper com exit 124 e 69.
+- v1.17.1 (22/12/2026): **segurança:** o preflight reconhece `*_TOKEN`, `ENCRYPTION_KEY`, `PRIVATE_KEY`, `PWD`, `Authorization: Basic` e chaves de SendGrid, DigitalOcean, Azure, Telegram e webhooks, que antes passavam; `--cego` isola em vez de só avisar; commit feito pelo agy no `--editar` sempre avisa.
 Anteriores: `references/changelog.md`.

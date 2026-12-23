@@ -12,7 +12,7 @@ if [ -n "${FAKE_SEQ:-}" ] && [ -s "$FAKE_SEQ" ]; then
 fi
 case "$MODO" in
   ok)
-    printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok\nCONFIANÇA: alta","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
+    printf '%s' '{"conversation_id":"'"${FAKE_CONV:-fake-1}"'","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok\nCONFIANÇA: alta","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   recusa)
     printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"Sou um modelo de linguagem e não posso ajudar com isso","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   timeout) sleep 5;;
