@@ -143,6 +143,13 @@ def _misturado(v):
     return False
 
 
+def _chave_longa(v):
+    """Chave em base64 com poucos dígitos espalhados, que _misturado não vê. Termina em "=" ou tem um trecho longo com maiúscula, minúscula e dígito."""
+    if len(v) < 32 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", v) or not re.search(r"[A-Z]", v) or not re.search(r"[a-z]", v):
+        return False
+    return v.endswith("=") or any(all(re.search(c, x) for c in ("[A-Z]", "[a-z]", r"\d")) for x in re.findall(r"[A-Za-z0-9+]{20,}", v))
+
+
 def _forte(v):
     """Evidência no próprio valor, exigida quando nome e sintaxe não bastam (valor sem aspas em código, YAML ou texto)."""
     v = re.sub(r"[!?]\.", ".", v)  # this.campo!.value
@@ -215,9 +222,10 @@ def _atribuicao(s, m):
     for rx in _OPS:
         op = rx.match(s, m.end())
         v = op and _valor(s, op, maiusc, ini)
-        if v and ambiguo and re.match(r"~?/|\.{1,2}/|[A-Za-z]:[\\/]", v):  # PWD=/home/user1/projeto
+        longa = v and ambiguo and _chave_longa(v)
+        if v and ambiguo and not longa and re.match(r"~?/|\.{1,2}/|[A-Za-z]:[\\/]", v):  # PWD=/home/user1/projeto
             continue
-        if v and (not so_forte or (_forte(v) and not v.isdigit())):
+        if v and (not so_forte or longa or (_forte(v) and not v.isdigit())):
             return True
     return False
 
@@ -254,7 +262,7 @@ def _valor(s, op, maiusc, ini):
     if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
         return None
     v = mv.group().rstrip(".:*!?")
-    return v if _forte(v) and not _inofensivo(v) else None
+    return v if (_forte(v) or _chave_longa(v)) and not _inofensivo(v) else None
 
 
 PADROES += [

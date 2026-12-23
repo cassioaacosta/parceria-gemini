@@ -2,7 +2,7 @@
 
 Segredos falsos são montados em tempo de execução: varrer este repositório não pode disparar o próprio preflight.
 """
-import random, string, sys, unittest
+import base64, random, string, sys, unittest
 from base import SKILL
 
 sys.path.insert(0, str(SKILL / "references"))
@@ -31,7 +31,7 @@ FORMATOS = {
     "SQL Server": "Server=db.interno;Database=loja;User Id=app;Pwd=" + "Tr0ub4dor3x" + ";",
 }
 COMUM = ('token = get_token(user)', 'const token = req.headers.authorization', 'token: str', 'token = tokens[i]', '"token": "Token"', 'max_token = 4096', 'next_token = lexer.next()',
-         'PWD=/home/user1/proj2024x', 'cd "$PWD"', 'PWD=$(pwd)', 'OLDPWD=/var/www/site2024v1', 'csrf_token = csrf.generate()', 'token = "abc"', 'token_type: "bearer"', 'token = secrets.token_hex(32)',
+         'PWD=/home/user1/proj2024x', 'cd "$PWD"', 'PWD=$(pwd)', 'PRIVATE_KEY=/etc/ssl/Empresa/chaves2024/servidor_principal_app1', 'SIGNING_KEY=/home/user1/Projetos/loja2024x/chaves/assinatura', 'OLDPWD=/var/www/site2024v1', 'csrf_token = csrf.generate()', 'token = "abc"', 'token_type: "bearer"', 'token = secrets.token_hex(32)',
          'primary_key = "id_cliente"', 'foreign_key = "cliente_id2024x"', 'cache_key = "user:1234:profile"', 'sort_key = "created_at_2024x"', 'public_key = load("chave.pub")', 'PRIVATE_KEY_PATH=/etc/ssl/app1.pem',
          'private_key = rsa.generate_private_key(65537, 2048)', 'ENCRYPTION_KEY=${ENCRYPTION_KEY}', 'REFRESH_TOKEN=your-refresh-token-here', 'token = os.environ["BOT_TOKEN"]',
          'TOKEN_URL=https://auth.empresa.com/oauth2/token', 'refresh_token_expires_in: 86400000', 'token: ${{ secrets.GITHUB_TOKEN }}', 'Authorization: Basic <base64>', 'Authorization: Basic $CREDENCIAIS', 'self.token = token1 or token2',
@@ -64,6 +64,15 @@ class Scanner(unittest.TestCase):
         for _ in range(1500):
             v = "".join(sorte.choice(string.ascii_letters + string.digits) for _ in range(sorte.randint(20, 48))) + "7x91"
             passou += [s for s in (f"REFRESH_TOKEN={v}", f'"sessionToken": "{v}"', f'ENCRYPTION_KEY="{v}"') if not acha(s)]
+        self.assertEqual(passou, [])
+
+    def test_chaves_base64(self):
+        """Sem dígitos forçados no fim, e também começando com "/", que parece caminho."""
+        sorte, passou = random.Random(32), []
+        for inicio in ("", "/"):
+            for _ in range(400):
+                v = inicio + base64.b64encode(bytes(sorte.randrange(256) for _ in range(32))).decode()[len(inicio):]
+                passou += [s for s in (f"ENCRYPTION_KEY={v}", f'"sessionToken": "{v}"', f"signing_key: {v}") if not acha("x\n" + s + "\ny")]
         self.assertEqual(passou, [])
 
 
