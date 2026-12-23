@@ -333,14 +333,15 @@ _VAL = (r"(?:\\\"(?P<e>[^\"\n]{0,4000}?)\\\"|\\'(?P<f>[^'\n]{0,4000}?)\\'|\"(?P<
         r"|[|>][+-]?[ \t]{0,20}\r?\n[+-]?[ \t]{1,80}(?P<d>[^\s\"']{1,4000})|(?P<c>[^\s\"',}<>\\]{1,4000}))")
 _CHAVE_VALOR = _ASP + r"value" + _ASP + r"[ \t]{0,40}[:=][ \t]{0,40}" + _VAL
 _ENTRE = r"[ \t]{0,40}(?:,[ \t]{0,40})?(?:#[^\n]{0,200})?(?:\r?\n%s(?:#[^\n]{0,200})?){0,3}"  # %s: começo de linha, com ou sem + e - de diff
-_DEPOIS = _ENTRE % r"(?:\+?[ \t]{0,80}|-[ \t]{2,80})"
+_DEPOIS = _ENTRE % r"(?:\+?[ \t]{0,80}|-(?:[ \t]{2,80})?)"
 _OUTRO = (r"(?!" + _ASP + r"(?:name|key|value)\b)" + _ASP + r"[A-Za-z][\w.-]{0,40}" + _ASP + r"[ \t]{0,9}[:=][ \t]{0,9}"
           r"(?:\\?\"[^\"\n]{0,200}\"|\\?'[^'\n]{0,200}'|[^\s\"',{}\[\]<>]{1,200})")  # campo no meio: "type":"x"
-_PAR_NOME = re.compile(r"(?i)(?<![\w-])(?:name|key)" + _ASP + r"[ \t]{0,40}[:=][ \t]{0,40}" + _ASP + r"/?(?:[\w.-]{1,40}/){0,6}(?P<n>[A-Za-z][\w.-]{2,80})" + _ASP)
-_PAR_DEPOIS = re.compile(r"(?i)" + _DEPOIS + r"(?:" + _OUTRO + _DEPOIS + r"){0,4}(?<![\w-])" + _CHAVE_VALOR)
+_INI = r"(?:(?<![\w-])|(?m:(?<=^-)))"  # começo de palavra, também logo após o "-" de linha removida no diff
+_PAR_NOME = re.compile(r"(?i)" + _INI + r"(?:name|key)" + _ASP + r"[ \t]{0,40}[:=][ \t]{0,40}" + _ASP + r"/?(?:[\w.-]{1,40}/){0,6}(?P<n>[A-Za-z][\w.-]{2,80})" + _ASP)
+_PAR_DEPOIS = re.compile(r"(?i)" + _DEPOIS + r"(?:" + _OUTRO + _DEPOIS + r"){0,4}" + _INI + _CHAVE_VALOR)
 _PAR_ANTES = re.compile(r"(?i)(?<![\w-])" + _CHAVE_VALOR + _ENTRE % r"\+?[ \t]{0,80}" + _ASP + r"$")
-_XML = re.compile(r"<(?P<n>[A-Za-z][\w.:-]{2,64})(?:\s[^<>]{0,200})?>\s{0,80}(?:<!\[CDATA\[\s{0,9}(?P<w>[^\]\s]{8,400})\s{0,9}\]\]>|(?P<v>[^<>\s]{8,400}))\s{0,80}</(?P=n)>")
-_CURL = re.compile(r"\bcurl\b(?:[^\n\\]|\\\r?\n|\\.){0,800}?\s(?:-[A-Za-z]{0,8}u[ =]{0,3}|--user[ =]{1,3})" + _ASP + r"[^\s:\"']{0,64}:(?P<v>[^\s\"'\\]{8,200})")
+_XML = re.compile(r"<(?P<n>[A-Za-z][\w.:-]{2,64})(?:\s[^<>]{0,200})?>\s{0,80}(?:<!\[CDATA\[\s{0,9}(?P<w>(?:(?!\]\]>)\S){8,400})\s{0,9}\]\]>|(?P<v>[^<>\s]{8,400}))\s{0,80}</(?P=n)>")
+_CURL = re.compile(r"\bcurl\b(?:(?!&&|\|)[^\n\\]|\\\r?\n|\\.){0,800}?\s(?:-[A-Za-z]{0,8}u[ =]{0,3}|--user[ =]{1,3})" + _ASP + r"[^\s:\"']{0,64}:(?P<v>(?:[^\s\"'\\]|\\(?![\"'\r\n])){8,200})")
 _MYSQL = re.compile(r"\b(?:mysql(?:dump|admin)?|mariadb(?:-dump)?)\b[^\n|;&]{0,200}?\s-p[\"']?(?P<v>[^\s\"'-][^\s\"']{7,200})")
 _SQL = re.compile(r"(?i)\b(?:(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE|LOGIN)|GRANT\s[^;\n]{1,200}?\sTO)\s(?:[^;'\"`]|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|`[^`\n]{0,80}`){1,200}?"
                   r"\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|PASSWORD)\s{0,9}(?:=|PASSWORD\b)?\s{0,9}(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
@@ -359,7 +360,7 @@ PADROES += [
     ("senha em curl -u", _Filtrado(_CURL, lambda _s, m: _senha_solta(m["v"]))),
     ("senha em mysql -p", _Filtrado(_MYSQL, lambda _s, m: _senha_solta(m["v"], True))),
     ("senha em comando SQL", _Filtrado(_SQL, lambda _s, m: _senha_solta(m["v"]))),
-    ("senha em chamada setPassword()", _Filtrado(_SETTER, lambda _s, m: not _CAMINHO_AMB.match(m["v"]) and _senha_solta(m["v"], True))),
+    ("senha em chamada setPassword()", _Filtrado(_SETTER, lambda _s, m: (_chave_longa(m["v"]) or not _CAMINHO_AMB.match(m["v"])) and _senha_solta(m["v"], True))),
     ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
         r"(?i)\b[a-z][a-z0-9+.-]{1,20}://(?P<u>[^\s:/@'\"<>]{0,64}):" + _PH +
         r"(?!(?:pass|password|senha|secret|pwd)@)(?P<p>[^\s/@'\"<>]{3,})@(?P<h>[A-Za-z0-9.-]+)"), _uri_real)),

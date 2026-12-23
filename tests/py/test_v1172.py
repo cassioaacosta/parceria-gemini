@@ -43,7 +43,9 @@ SEGREDOS = {
     "curl com opções juntas": "curl -fsSu admin:<F> https://api.empresa.com", "mysql -p": "mysql -u root -p<F> loja",
     "barra no valor": '{"name":"DB_PASSWORD","value":"<B>"}', "caminho no nome": 'name  = "/prod/db/password"\ntype = "SecureString"\nvalue = "<F>"',
     "bloco YAML": "- name: DB_PASSWORD\n  value: |\n    <F>\n", "comentário no meio": "- name: DB_PASSWORD # banco\n  # troca mensal\n  value: <F>\n",
-    "campo no meio": '{"name":"DB_PASSWORD","type":"x","value":"<F>"}', "CDATA": "<password><![CDATA[" + "Ab12&Cd34]]></password>", "setter com nome": 'setAuthToken("<F>")',
+    "campo no meio": '{"name":"DB_PASSWORD","type":"x","value":"<F>"}', "CDATA": "<password><![CDATA[" + "Ab12&Cd34]]></password>", "barra invertida no curl": "curl -u 'admin:<B>' https://api.empresa.com",
+    "chave com barra no setter": 'setApiKey("/' + "Ab12" * 4 + "/" + "Cd34" * 5 + '==")', "linhas removidas no diff": '-name = "DB_PASSWORD"\n-value = "<F>"',
+    "colchete no CDATA": "<password><![CDATA[" + "Ab12]Cd34]]></password>", "curl com ; no cabeçalho": "curl -H 'Accept: text/html; q=0.9' -u admin:<F> https://x.com", "setter com nome": 'setAuthToken("<F>")',
 }
 SEGREDOS = {k: v.replace("<F>", F).replace("<S>", S).replace("<B>", "Ab12" + r"\\Cd34Ef") for k, v in SEGREDOS.items()}
 COMUM = (
@@ -64,6 +66,7 @@ COMUM = (
     'Each record is identified by "customer_id" in the table.', "identified by 'parceria-gemini'", "curl --user-agent=https://github.com/org/repo https://api.github.com",
     "<color_token>#ff1a2b3c</color_token>", "<pwd>/home/proj2025/app</pwd>", 'setToken("#ff1a2b3c")', "sk_" + "test_" + "x" * 24,
     'PASS_1 = "normalize"', 'RENDER_PASS_MAIN = "geometry"', 'pass_default = "standard"', "mysql -u root -p loja_producao",
+    "curl -s https://api.github.com/health && docker run -u appuser:appgroupname alpine", "- name: DB_PASSWORD\n- value: a1b2c3d4e5f6",
 )
 
 
