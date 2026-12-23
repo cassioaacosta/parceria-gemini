@@ -1,6 +1,6 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
-- v1.17.1 (22/12/2026), detalhes: só segurança, a partir das notas independentes da v1.17.0 (8,2 e 8,2).
+- v1.17.1 (23/12/2026), detalhes: só segurança, a partir das notas independentes da v1.17.0 (8,2 e 8,2).
   - **Preflight:** até a v1.17.0, `REFRESH_TOKEN`, `AWS_SESSION_TOKEN`, `BOT_TOKEN`, `ENCRYPTION_KEY`, `Pwd=` e outros iam para o Gemini sem bloqueio fora de um `.env`; quem enviou arquivos com eles deve trocá-los. Nomes que também são comuns em código só contam se o valor tiver cara de senha ou chave: em 2.076 arquivos de repositórios públicos, 22 bloqueados contra 18 na v1.17.0. A checagem do conteúdo ficou cerca de 70% mais lenta.
   - **`--cego`:** com `--projeto`, não retoma a conversa, não leva o resumo e não passa a ser a conversa do projeto; com `--resume`, 64. A continuação com `--resume <id>` também fica separada. Não é mais preciso inventar um nome de projeto.
   - **`--editar` sem `--allow`:** commit ou troca de branch feitos pelo agy geram aviso com o `git diff` a rodar; antes passavam calados.

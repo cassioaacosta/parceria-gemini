@@ -92,5 +92,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.17.1 (22/12/2026): **segurança:** o preflight reconhece `*_TOKEN`, `ENCRYPTION_KEY`, `PRIVATE_KEY`, `PWD`, `Authorization: Basic` e chaves de SendGrid, DigitalOcean, Azure, Telegram e webhooks, que antes passavam; `--cego` isola em vez de só avisar; commit feito pelo agy no `--editar` sempre avisa.
+- v1.17.1 (23/12/2026): **segurança:** o preflight reconhece `*_TOKEN`, `ENCRYPTION_KEY`, `PRIVATE_KEY`, `PWD`, `Authorization: Basic` e chaves de SendGrid, DigitalOcean, Azure, Telegram e webhooks, que antes passavam; `--cego` isola em vez de só avisar; commit feito pelo agy no `--editar` sempre avisa.
 Anteriores: `references/changelog.md`.

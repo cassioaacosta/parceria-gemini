@@ -104,7 +104,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
-- v1.17.1 (22/12/2026): alinhada à v1.17.1 do Claude Code (correções de segurança do wrapper; sem mudança no chat).
+- v1.17.1 (23/12/2026): alinhada à v1.17.1 do Claude Code (correções de segurança do wrapper; sem mudança no chat).
 - v1.17.0 (22/12/2026): alerta do Gemini é conferido antes de acatado; relato separa sugerido, confirmado e descartado; description aponta a skill do agy no Claude Code.
 - v1.16.2 (22/12/2026): alinhada à v1.16.2 do Claude Code (correções de segurança do wrapper, instalador e estado; sem mudança no chat).
 - v1.16.1 (21/12/2026): alinhada à v1.16.1 do Claude Code (correções internas do wrapper; sem mudança no chat).

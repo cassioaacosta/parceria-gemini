@@ -98,7 +98,7 @@ _MINUSC_FIM = re.compile(r"(?:PASSWORD|PASSWD|PASS|SENHA|SECRET|API_?KEY|ACCESS_
                          r"|PRIMARY|SECONDARY|BACKUP|DEFAULT|\d+|[A-Z]))*$")
 # Nomes que também são comuns em código (token, pwd, private_key): só contam com valor que tenha cara de senha ou chave
 _AMBIGUO = re.compile(r"(?:^|_)(?:TOKEN|PWD|PASSPHRASE|(?:ENCRYPTION|SIGNING|PRIVATE|MASTER|SERVICE_ROLE|ACCOUNT|SESSION)_?KEY)"
-                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LOCAL|LIVE|OLD|NEW|PRIMARY|SECONDARY|VALUE|B64|BASE|HEX|PEM|V|\d+))*$")
+                      r"(?:_(?:PROD|PRODUCTION|PRODUCAO|DEV|HML|STAGING|STG|QA|TESTE?|LOCAL|LIVE|OLD|NEW|PRIMARY|SECONDARY|VALUE|B64|BASE(?:64)?|HEX|PEM|V\d*|\d+))*$")
 _CAMINHO_AMB = re.compile(r"~?/[^/]+/|~/|\.{1,2}[\\/]|\\\\|[A-Za-z]:[\\/]|#[0-9a-fA-F]{3,8}$")  # PWD=/home/user1/projeto, color_token = "#1a2b3c"
 _NUNCA = re.compile(r"_(?:HASH|FILE|PATH|HEADER|NAME)$")
 # Sufixos de configuração: o valor só conta se tiver cara de senha (SECRET_KEY_TTL=3600 não, SECRET_VERSION="<senha>" sim)
@@ -156,9 +156,13 @@ def _misturado(v):
 
 def _chave_longa(v):
     """Chave em base64 com poucos dígitos espalhados, que _misturado não vê. Nome de classe ou pasta é feito de palavras: tem trechos longos em minúsculas."""
-    if len(v) < 32 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", v) or not re.search(r"[A-Z]", v) or not re.search(r"[a-z]", v):
+    if len(v) < 32 or not re.fullmatch(r"[A-Za-z0-9+/_-]+={0,2}", v) or not re.search(r"[A-Z]", v) or len(re.findall(r"[a-z]", v)) < 4:
         return False
-    return v.endswith("=") or 3 * sum(map(len, re.findall(r"[a-z]{4,}", v))) < len(v)
+    if v.endswith("="):
+        return True
+    if not re.search(r"\d", v) or (v.count("/") > 3 and max(map(len, v.split("/"))) <= 12):
+        return False
+    return 3 * sum(map(len, re.findall(r"[a-z]{4,}", v))) < len(v)
 
 
 def _forte(v):
