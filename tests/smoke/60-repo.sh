@@ -42,7 +42,7 @@ for frase in "sempre em \`--mode plan\`" "só em worktrees \`auto/\*\`" "Nada de
 done
 ! grep -q "docs\.google\.com/document/d/" "$SKILL/SKILL.md"; t $? "v1.15.1: SKILL.md não traz URL de Doc (nem com SEU_DOC_ID); sync detecta instalações antigas pela URL real"
 B=$(wc -c < "$SKILL/SKILL.md" | tr -d ' \r'); [ "$B" -lt 17838 ]; t $? "SKILL.md abaixo de 17838 bytes (tem $B)"
-for f in agy-detalhes delegacao web-ritual autoaprimoramento changelog; do grep -q "references/$f.md" "$SKILL/SKILL.md" && [ -f "$SKILL/references/$f.md" ]; t $? "SKILL.md aponta references/$f.md existente"; done
+for f in agy-detalhes delegacao web-ritual notebook autoaprimoramento changelog; do grep -q "references/$f.md" "$SKILL/SKILL.md" && [ -f "$SKILL/references/$f.md" ]; t $? "SKILL.md aponta references/$f.md existente"; done
 
 V1=$(sed -n 's/^# Parceria Claude ⇄ Gemini — \(v[0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); V2=$(sed -n '/^## Changelog/{n;s/^- \(v[0-9.]*\) .*/\1/p;}' "$SKILL/SKILL.md"); [ -n "$V1" ] && [ "$V1" = "$V2" ]; t $? "título do SKILL.md ($V1) bate com a 1ª entrada do changelog ($V2)"
 # v1.14.1 (D2): nenhum caminho pessoal/local fora do repositório nos arquivos versionados (regex literal, sem falso positivo)

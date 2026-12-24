@@ -2,7 +2,7 @@
 # Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
 # Uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR] [--permitir-segredo MOTIVO] [-f ARQ]... [--staged] [--diff-base REF] [--modo M] [--cego] [--permitir-sujo] [--allow GLOB]... (detalhes em agy-detalhes.md)
 # --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
-# --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 120 s (pesquisa web leva ~50 s), salvo --timeout explícito.
+# --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 240 s (pesquisa web leva de 50 s a mais de 2 min), salvo --timeout explícito.
 # Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
 # Com --projeto, retoma sozinho a conversa do projeto (projetos/NOME.json); --novo abre thread limpa.
 # Sempre --mode plan e --output-format json; stderr separado. Exceção: --editar DIR (worktree git linkado de branch auto/*) usa --mode accept-edits, --add-dir DIR e roda o agy com cwd=DIR; nunca usa --dangerously-skip-permissions. Só o agy oficial, sem modificar; nunca toca em credenciais.
@@ -37,7 +37,7 @@ if [ "$V_HELP" -eq 1 ]; then
 $USO_TXT
 
 Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-high, 240 s; caro (sinônimo: completa) = neon-xhigh, 600 s.
---model e --timeout explícitos prevalecem sobre --nivel. --web garante timeout mínimo de 120 s.
+--model e --timeout explícitos prevalecem sobre --nivel. --web garante timeout mínimo de 240 s.
 --projeto NOME retoma a conversa do projeto; --novo abre thread limpa. --resume ID só aceita [A-Za-z0-9-] sem começar por "-".
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
@@ -119,8 +119,8 @@ if [ "$PEDIDO" = "-" ]; then
   [ "$(wc -c < "$TMP/$ID.stdin")" -le 200000 ] || { echo "erro: pedido na entrada padrão passa de 200000 bytes (teto real é 32767 caracteres)" >&2; exit 65; }
   PEDIDO="$TMP/$ID.stdin"
 fi
-[ -f "$PEDIDO" ] && [ -r "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado ou sem permissão de leitura: $PEDIDO" >&2; exit 66; }
-grep -q '[^[:space:]]' < "$PEDIDO" || { echo "erro: pedido vazio" >&2; exit 64; }
+[ -f "$PEDIDO" ] && [ -r "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado ou sem permissão de leitura: $PEDIDO. Grave o pedido nesse caminho antes, use o caminho completo ou passe - para ler da entrada padrão." >&2; exit 66; }
+grep -q '[^[:space:]]' < "$PEDIDO" || { echo "erro: pedido vazio, agy não chamado. Escreva o pedido (TAREFA, CONTEXTO, FORMATO, PRONTO QUANDO) em $PEDIDO e repita." >&2; exit 64; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
 SECO=0; EDITAR_SET=0; PF_DIRS=(); PERMITIR=""; PERMITIR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
 ARQS=(); STAGED=0; DIFF_BASE=""; PRESET=""; CEGO=0; SUJO=0; ALLOW=()
@@ -139,7 +139,7 @@ while [ $# -gt 0 ]; do
     --add-dir)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
       DIR="$2"
-      [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR" >&2; exit 66; }
+      [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR. Confira o caminho e use o completo (ex.: D:/pasta)." >&2; exit 66; }
       DIR="$(cd -P -- "$DIR" && pwd -P)" || { echo "erro: não consegui acessar --add-dir: $2" >&2; exit 64; }
       command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
       ADD_DIR_EXPL=1; PF_DIRS+=("$DIR")
@@ -175,7 +175,7 @@ while [ $# -gt 0 ]; do
       PROJETO="$2"; shift 2;;
     -f)
       [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
-      [ -f "$2" ] || { echo "erro: arquivo -f não encontrado: $2" >&2; exit 66; }
+      [ -f "$2" ] || { echo "erro: arquivo -f não encontrado: $2. Confira o caminho e use o completo (ex.: D:/pasta/arquivo.md)." >&2; exit 66; }
       ARQS+=("$2"); shift 2;;
     --staged) STAGED=1; shift;;
     --diff-base)
@@ -240,8 +240,8 @@ case "$NIVEL" in
   padrao) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-high; [ $TEMPO_EXPL -eq 0 ] && TEMPO=240;;
   caro) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-xhigh; [ $TEMPO_EXPL -eq 0 ] && TEMPO=600;;
 esac
-# --web: pesquisa na web leva ~50 s; timeout mínimo de 120 s, a menos que --timeout seja explícito
-if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 120 ]; then TEMPO=120; fi
+# --web: uma pesquisa real passou de 2 min; timeout mínimo de 240 s, a menos que --timeout seja explícito
+if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 240 ]; then TEMPO=240; fi
 # decisão do usuário: nada de modelos Claude na parceria (nem no modelo de reserva)
 case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
 FALLBACK="${AGY_MODELO_RESERVA:-gemini-4-carbon-high}"

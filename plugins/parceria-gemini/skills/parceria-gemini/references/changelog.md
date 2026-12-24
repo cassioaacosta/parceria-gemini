@@ -1,5 +1,11 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.18.0 (24/12/2026), detalhes: a partir do teste da v1.17.2 com o Gemini Notebook.
+  - **Gemini Notebook:** rota nova em `references/notebook.md`, pelo site e pelo navegador interno. O wrapper não participa: a trava de segredos não atua ali.
+  - **Preflight:** PDF, imagem, Office e outros binários de `--add-dir`/`--editar` passavam calados; agora saem listados num aviso. Continuam sendo enviados.
+  - **`--web`:** mínimo de 120 s para 240 s (uma pesquisa real levou 128 s).
+  - **Mensagens:** pedido vazio, arquivo ou pasta não encontrados e binário no `-f` dizem o próximo passo; a saída 69 mostra a mensagem do agy sobre a ferramenta negada.
+  - **Textos:** `-f` só aceita texto; `AGY_MARGEM` aceita 0; como ligar o Google Doc do zero; plugin do agy pela URL.
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.
   - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, `mysql -p`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `SENHA_BANCO`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 60% mais lenta (27 MB: 13 s para 20 s).
   - **Entradas:** RESPOSTA igual ao PEDIDO ou a um `-f` dá 64 (antes o arquivo era apagado). Pedido vazio e `--staged`/`--diff-base` sem mudanças dão 64 (antes o Gemini podia aprovar o nada).

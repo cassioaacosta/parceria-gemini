@@ -2,6 +2,8 @@
 
 Movido do SKILL.md na v1.14.
 
+Cadernos do Gemini Notebook (antigo NotebookLM) têm ritual próprio: `references/notebook.md`.
+
 Fora do Claude Code:
 1. **Navegador interno do app:** `mcp__Claude_Browser__*`, `preview_start` com `https://gemini.google.com/app` (conta já logada).
 2. **Claude in Chrome:** mesmo fluxo com `mcp__claude-in-chrome__*`.

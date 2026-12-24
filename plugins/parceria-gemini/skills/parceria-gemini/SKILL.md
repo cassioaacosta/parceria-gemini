@@ -1,9 +1,9 @@
 ---
 name: parceria-gemini
-description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião" de outro modelo, revisão crítica ou pesquisa web pelo Gemini, #retro e [GEMINI→CLAUDE]; a web do Gemini só para apps Google, Deep Research e imagens. Não use para perguntas factuais simples, código trivial ou enviar segredos.'
+description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão ou pesquisa web pelo Gemini, caderno do "NotebookLM" (Gemini Notebook), #retro e [GEMINI→CLAUDE]; a web do Gemini só para apps Google, Deep Research e imagens. Não use para fatos simples, código trivial ou segredos.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.17.2
+# Parceria Claude ⇄ Gemini — v1.18.0
 
 Você coordena, executa e decide. O Gemini entra com o que você não tem: um olhar que não viu o seu raciocínio, pesquisa web feita por outro modelo e, pela web dele, os apps Google. Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`).
 
@@ -29,23 +29,25 @@ Faça direto por padrão. Chame o Gemini quando o usuário pedir ou quando um ol
 | Pergunta curta cuja resposta você confere num passo | agy | `--nivel barato` |
 | Segunda opinião, revisão de um diff ou documento, pesquisa atual | agy | `--nivel padrao` (com `--web` na pesquisa); **na dúvida, este** |
 | Release, segurança, migração de dados, arquitetura difícil de desfazer; o usuário pediu esforço máximo; ou o `padrao` voltou raso no ponto que decide | agy | `--nivel caro`; em revisão, siga o par às cegas de `references/delegacao.md` |
+| Perguntar a um conjunto de documentos com citação, ou gerar áudio, slides ou mapa mental deles; o usuário citou NotebookLM | Gemini Notebook | navegador, com `references/notebook.md` |
 | Edição fechada, com a lista de arquivos conhecida | agy | `--editar`, com o pedido de `references/delegacao.md`; você roda os testes e revisa o diff |
 
 Subagentes do Claude servem para busca ampla da qual só importa a conclusão ou para partes que não dividem arquivos, quando o ambiente permitir abri-los. Uma chamada por vez em cada `--projeto`.
 
 ## Canal
-No Claude Code o parceiro é o **Antigravity (`agy`)**, sempre pelo wrapper `agy_call.sh`; não use `gemini_ask`. O navegador (`gemini.google.com`) só entra, avisando o usuário em 1 linha, para: apps Google (Drive, Gmail, Docs, Sheets, Calendar, YouTube, Maps), Deep Research, imagens, Canvas, habilidades do Gemini, pedido explícito ou agy indisponível (exit 127, ou cota esgotada também no modelo reserva). Fora do Claude Code: navegador interno, Claude in Chrome ou bloco para o usuário colar.
+No Claude Code o parceiro é o **Antigravity (`agy`)**, sempre pelo wrapper `agy_call.sh`; não use `gemini_ask`. O navegador (`gemini.google.com`) só entra, avisando o usuário em 1 linha, para: apps Google (Drive, Gmail, Docs, Sheets, Calendar, YouTube, Maps), Deep Research, imagens, Canvas, habilidades do Gemini, cadernos do Gemini Notebook (antigo NotebookLM, em `notebook.google.com`: leia antes `references/notebook.md`), pedido explícito ou agy indisponível (exit 127, ou cota esgotada também no modelo reserva). Fora do Claude Code: navegador interno, Claude in Chrome ou bloco para o usuário colar.
 
 ```bash
 # Defina K em toda chamada do Bash: variáveis não passam de uma chamada para outra.
 K="${CLAUDE_SKILL_DIR}/references"; [ -f "$K/agy_call.sh" ] || K=~/.claude/skills/parceria-gemini/references
 bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 ```
-- **Contexto:** arquivos certos com `-f ARQ` (repetível); mudanças com `--staged` ou `--diff-base REF`; pasta a explorar com `--add-dir "D:/pasta"` (repetível). O agy não roda comandos: cole no pedido as saídas de que ele precisa e escreva "NÃO rode comandos nem use subagentes".
+- **Contexto:** arquivos de texto certos com `-f ARQ` (repetível; PDF e imagem não, vão por `--add-dir`); mudanças com `--staged` ou `--diff-base REF`; pasta a explorar com `--add-dir "D:/pasta"` (repetível). O agy não roda comandos: cole no pedido as saídas de que ele precisa e escreva "NÃO rode comandos nem use subagentes".
+- **PDF, imagem e Office na pasta:** o preflight não lê o conteúdo e só avisa no stderr, quando o envio já segue. Abra-os antes ou rode com `--seco` para ver a lista.
 - **Revisão:** `--modo adversarial|precommit|challenge|seguranca`. `--cego` isola a chamada: não leva a conversa nem o resumo do projeto, que trazem a opinião anterior; por isso não aceita `--resume`.
 - **Edição:** `--editar DIR`, com `--allow GLOB` para limitar os arquivos (repetível, relativo ao worktree; `**` alcança subpastas).
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
-- **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s): passe `timeout: 300000`. `caro` (600 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
+- **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s, também o mínimo do `--web`): passe `timeout: 300000`. `caro` (600 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
 
 Leia o código de saída antes da resposta; o stderr diz o próximo passo. `status=SUCCESS` com `--editar` não prova que houve edição.
 
@@ -60,7 +62,7 @@ Leia o código de saída antes da resposta; o stderr diz o próximo passo. `stat
 | 124 | acabou o tempo, e a resposta marcada `[RESPOSTA PARCIAL` está incompleta: retome com o `--resume` impresso e um pedido curto ("continue de onde parou"), ou divida em pedidos menores, cada um com `--novo`. Reenviar o pedido inteiro, mesmo com `--novo` ou outro nível, recomeça do zero e gasta a cota de novo |
 | 70, 127 | erro interno do wrapper; agy ausente: conte ao usuário |
 
-Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Plugin do agy: `agy plugin install <raiz do repo>/plugins/parceiro-do-claude-antigravity`. Abra os arquivos de `references/` só no caso indicado.
+Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Cadernos: `references/notebook.md`. Plugin do agy: `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity`. Abra os arquivos de `references/` só no caso indicado.
 
 ## Protocolo de mensagem
 ```
@@ -75,6 +77,7 @@ O Gemini só sabe o que está no pedido: seja breve, mas não corte restrição,
 ## Usar a resposta
 - **Verification Pass obrigatório:** antes de reportar ou aplicar, confira cada `arquivo:linha` e símbolo citado pelo Gemini contra o código real. Aprovação ou nota dele também não é prova.
 - **Alerta do Gemini é algo a conferir, não ordem de parar.** Confirme reproduzindo, lendo o código ou na fonte. Confirmado: corrija, ou pare e avise o usuário se for risco grave ou fora do que ele pediu. Não confirmado: siga com a tarefa e cite o alerta no relato.
+- **Abra cada link de FONTES antes de citar ou usar**, mesmo com CONFIANÇA alta: numa pesquisa real, 7 de 10 não levavam à fonte. Link que não abre ou cai na página inicial não é fonte: ache a página certa ou diga que não confirmou. Vale também para "não existe": confira no próprio serviço.
 - Fato que decide a resposta (preço, versão, data, API, lei) ou CONFIANÇA baixa: verifique na fonte; o resto da pesquisa não precisa ser refeito.
 - Desempate: trade-off → você decide e diz por quê; produto → usuário. Máx. 2 rodadas no mesmo ponto.
 - No relato, separe o que o Gemini sugeriu, o que você confirmou e o que descartou, com o motivo.
@@ -92,5 +95,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.17.2 (23/12/2026): **segurança:** o preflight reconhece senha em par `name`/`value` (Kubernetes), XML, `curl -u` e SQL, nomes como `SENHA_PROD`, e lê textos grandes, que antes só geravam aviso. RESPOSTA não apaga mais arquivo de entrada; pedido ou diff vazio dá 64; recusa e `--allow` violado são registrados direito.
+- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo.
 Anteriores: `references/changelog.md`.

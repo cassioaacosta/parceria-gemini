@@ -14,7 +14,7 @@
                                              não vazia: grava em .estado.json as lições desse pedido (lidas pelo --marcar)
 
 Gatilho: 5+ lições pendentes OU 10+ usos do agy desde a última consolidação OU 3+ problemas [auto] (timeouts "tempo esgotado" ficam registrados mas não contam; usos e problemas [auto] de teste-*, sondagem e autoaprimoramento não contam nos respectivos gatilhos).
-Pedido: por padrão (staging) copia 7 arquivos (SKILL.md, habilidade, agy-detalhes, delegacao, web-ritual, autoaprimoramento, empacotar) para
+Pedido: por padrão (staging) copia 8 arquivos (SKILL.md, habilidade, agy-detalhes, delegacao, web-ritual, notebook, autoaprimoramento, empacotar) para
 propostas/revisao-atual/ e manda o Gemini lê-los com --add-dir (DIR:); com --embutir cola só SKILL.md e a habilidade no pedido (abaixo do teto) (cópia compactada sem perda: LF, sem espaços finais nem linhas vazias repetidas).
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
 """
@@ -32,7 +32,7 @@ GEM = REF / "gem-parceiro-do-claude.md"
 # staging: (rótulo, origem); o --embutir leva só os 2 primeiros para caber no teto da linha de comando
 STAGING = [("SKILL.md", SKILL), ("INSTRUÇÕES DA HABILIDADE DO GEMINI", GEM),
            ("references/agy-detalhes.md", REF / "agy-detalhes.md"), ("references/delegacao.md", REF / "delegacao.md"),
-           ("references/web-ritual.md", REF / "web-ritual.md"),
+           ("references/web-ritual.md", REF / "web-ritual.md"), ("references/notebook.md", REF / "notebook.md"),
            ("references/autoaprimoramento.md", REF / "autoaprimoramento.md"), ("references/empacotar.md", REF / "empacotar.md")]
 ST = projetos.dir_estado()  # estado (AGY_STATE_DIR): lições, uso, propostas; o código fica em REF
 LICOES = ST / "licoes.md"  # não cria no import: comandos de leitura não podem gerar o modelo vazio antes da migração

@@ -82,6 +82,14 @@ PASSO_NEGADA = ("próximo passo: não repita a mesma chamada. Rode você os coma
                 "--diff-base (ou dê leitura com --add-dir, fora do --editar) e escreva \"NÃO rode comandos\".")
 
 
+def detalhe_negada(erros):
+    """A linha em que o agy fala da permissão, para saber qual ferramenta foi negada."""
+    for l in erros.splitlines():
+        if "permission" in l.lower() and l.strip():
+            return "o agy disse: " + projetos.limpar(l.strip()[:300]) + "\n"
+    return ""
+
+
 def _int(v, default=0):
     try:
         return int(str(v).strip())
@@ -204,7 +212,7 @@ def main():
     elif rc == 3 and projeto:
         print("a conversa recusada não virou a do projeto; se ela já era a do projeto, reformule com --novo.", file=sys.stderr)
     elif rc == 69:
-        print(PASSO_NEGADA + aviso_edicao(), file=sys.stderr)
+        print(detalhe_negada(erros) + PASSO_NEGADA + aviso_edicao(), file=sys.stderr)
     if projetos.slug(projeto or "x") != "autoaprimoramento":
         try:  # o fechamento passa a vir do próprio wrapper: o Claude não precisa rodar --check à mão
             import autoaprimorar

@@ -38,7 +38,7 @@ nova; run --nivel barato; grep -qx "ARG:gemini-4-neon-low" "$T/args.log" && grep
 nova; run --nivel barato --timeout 33; grep -qx "ARG:33s" "$T/args.log"; t $? "--timeout explícito vence --nivel"
 
 # --web
-nova; run --nivel barato --web; grep -qx "ARG:120s" "$T/args.log"; t $? "--web eleva para >=120s"
+nova; run --nivel barato --web; grep -qx "ARG:240s" "$T/args.log"; t $? "--web eleva para >=240s"
 nova; run --nivel caro --web; grep -qx "ARG:600s" "$T/args.log"; t $? "--web não reduz timeout maior"
 nova; run --nivel barato --web --timeout 50; grep -qx "ARG:50s" "$T/args.log"; t $? "--web com --timeout explícito respeita o explícito"
 

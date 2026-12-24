@@ -409,6 +409,8 @@ PULAR = {".git", "node_modules", ".venv", "venv", "__pycache__", ".tox", ".mypy_
 # Pastas de build: nomes são checados, mas não contam para o limite nem têm o conteúdo lido.
 BUILD = {"dist", "build", "target", ".next", "vendor"}
 MAX_ENTRADAS = 20000
+DOCUMENTOS = (".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt", ".odt", ".ods", ".zip", ".7z", ".rar", ".db", ".sqlite",
+              ".png", ".jpg", ".jpeg", ".webp", ".heic", ".tif", ".tiff")
 BLOCO = 256 * 1024  # texto maior é varrido em blocos sobrepostos
 SOBRA = 12 * 1024
 MAX_BYTES_CONTEUDO = 20 * 1024 * 1024
@@ -512,10 +514,11 @@ def _decodificar(dados):
 
 def varrer(d, home="", agy_dir="", conteudo=True):
     """Percorre d seguindo links com realpath, sem laços. Devolve dict:
-    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape), limite (texto se estourou).
+    nomes (sensíveis por nome), conteudo [(arq, tipo)], duro (bloqueio sem escape), limite (texto se estourou),
+    binarios (conteúdo que não dá para ler: só avisa).
     Estourar um limite só desliga a leitura de conteúdo: nomes, links e
     pastas proibidas são conferidos até o fim, porque o limite é liberável e a pasta proibida não."""
-    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None}
+    r = {"nomes": [], "conteudo": [], "duro": None, "limite": None, "binarios": []}
     try:
         raiz0 = os.path.realpath(d)
     except OSError:
@@ -580,7 +583,10 @@ def varrer(d, home="", agy_dir="", conteudo=True):
                     continue
                 with open(cam, "rb") as h:
                     dados = h.read(8192)
-                    if _decodificar(dados) is None:
+                    binario = _decodificar(dados) is None
+                    if binario or dados[:5] == b"%PDF-" or e.name.lower().endswith(DOCUMENTOS):  # PDF comprimido pode parecer texto
+                        r["binarios"].append(rel)
+                    if binario:
                         continue
                     if total + max(tam, len(dados)) <= MAX_BYTES_CONTEUDO:
                         dados += h.read(MAX_BYTES_CONTEUDO - total + 1 - len(dados)) if len(dados) == 8192 else b""
@@ -778,6 +784,19 @@ def _localizador(s):
     return onde
 
 
+def _avisar_binarios(arqs):
+    """PDF, imagem e Office vão junto sem ninguém ler o conteúdo: diz quais, documentos primeiro."""
+    if not arqs:
+        return
+    arqs = sorted(arqs, key=lambda a: (not a.lower().endswith(DOCUMENTOS), a))
+    print(f"AVISO: {len(arqs)} arquivo(s) da pasta enviada sem o conteúdo verificado (PDF, imagem, Office ou outro binário); "
+          "o preflight não procura segredo nem dado pessoal neles. Abra e confira; se houver, tire da pasta:", file=sys.stderr)
+    for a in arqs[:10]:
+        print(f"  não verificado: {_nome_exibivel(a)}", file=sys.stderr)
+    if len(arqs) > 10:
+        print(f"  … e mais {len(arqs) - 10}", file=sys.stderr)
+
+
 def _emitir_erros_arquivos(arqs):
     for a in arqs[:50]:
         onde = "em" if a.startswith(("-f: ", "diff: ")) else "na pasta enviada:"
@@ -858,7 +877,7 @@ def main(argv):
             print(f"erro: {cf['erro']}", file=sys.stderr)
             return 64
         if cf["ausente"]:
-            print(f"erro: arquivo -f não encontrado: {f}", file=sys.stderr)
+            print(f"erro: arquivo -f não encontrado: {f}. Confira o caminho e use o completo.", file=sys.stderr)
             return 66
         if cf["nome"] and permitir is None:
             continue
@@ -872,7 +891,7 @@ def main(argv):
                 n_cab = min(8192, MAX_ARQ_F)
                 cab = h.read(n_cab)
                 if cab and _decodificar(cab) is None:
-                    print(f"erro: arquivo binário em -f não suportado: {f}; passe um arquivo de texto ou use --add-dir.", file=sys.stderr)
+                    print(f"erro: arquivo binário em -f não suportado: {f}; passe um arquivo de texto ou ponha-o numa pasta só dele e use --add-dir (o conteúdo não é verificado: confira antes).", file=sys.stderr)
                     return 64
                 dados = cab + (h.read(MAX_ARQ_F - len(cab)) if len(cab) == n_cab and MAX_ARQ_F > n_cab else b"")
         except OSError as e:
@@ -897,6 +916,7 @@ def main(argv):
             print(f"erro: --add-dir/--editar bloqueado ({motivo}): {d}. Use a pasta mínima do trabalho.", file=sys.stderr)
             return 67
     onde = _localizador(s)
+    binarios = []
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     for d in dirs:
         r = varrer(d, home, agy_dir)
@@ -906,8 +926,10 @@ def main(argv):
             return 67
         arq_nomes += [f"{d}: {x}" for x in r["nomes"]]
         arq_conteudo += [f"{d}: {x} (conteúdo: {t})" for x, t in r["conteudo"]]
+        binarios += [f"{d}: {x}" for x in r["binarios"]]
         if r["limite"]:
             limites.append(r["limite"])
+    _avisar_binarios(binarios)
     arqs = [_nome_exibivel(a) for a in dict.fromkeys(arq_nomes + arq_conteudo)]
     if permitir is None and (limites or achados or arqs):
         for m in limites:

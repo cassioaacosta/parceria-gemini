@@ -324,7 +324,8 @@ class Conteudo(ComPastas):
     def test_texto_grande_e_varrido(self):  # até a v1.17.1 só avisava
         (self.proj / "a.log").write_text("x" * (preflight.BLOCO + 1), encoding="utf-8")
         (self.proj / "img.bin").write_bytes(b"\0" * (preflight.BLOCO + 1))
-        self.assertEqual((self.rodar("--dir", self.proj), self.err), (0, ""))
+        self.assertEqual(self.rodar("--dir", self.proj), 0)
+        self.assertNotIn("a.log", self.err)  # img.bin sai no aviso de binários (v1.18.0)
         with (self.proj / "a.log").open("a", encoding="utf-8") as h:
             h.write("\nDB_PASSWORD=" + F + "\n")
         self.assertEqual(self.rodar("--dir", self.proj), 67)
