@@ -414,6 +414,7 @@ DOCUMENTOS = (".pdf", ".docx", ".xlsx", ".pptx", ".doc", ".xls", ".ppt", ".odt",
 BLOCO = 256 * 1024  # texto maior é varrido em blocos sobrepostos
 SOBRA = 12 * 1024
 MAX_BYTES_CONTEUDO = 20 * 1024 * 1024
+MAX_BYTES_PDF = 4 * 1024 * 1024  # à parte: PDF sem byte nulo no começo não pode gastar a cota do texto nem bloquear
 MAX_ARQ_F = 100 * 1024  # teto pré-leitura de -f (32767 UTF-16 <= 98301 bytes UTF-8)
 CREDENCIAIS = {".ssh", ".aws", ".gnupg", ".kube"}  # bloqueio duro em qualquer lugar
 FERRAMENTAS = {".gemini", ".docker"}  # duro só como filhos diretos de HOME; num projeto, liberável
@@ -528,7 +529,7 @@ def varrer(d, home="", agy_dir="", conteudo=True):
     if _partes(norm(raiz0)) & FERRAMENTAS:
         r["nomes"].append(". (dentro de .gemini/.docker)")
     pilha = [(raiz0, False)]
-    n, total = 0, 0
+    n, total, total_pdf = 0, 0, 0
     while pilha:
         atual, em_build = pilha.pop()
         pai_real = norm(atual)
@@ -584,9 +585,16 @@ def varrer(d, home="", agy_dir="", conteudo=True):
                 with open(cam, "rb") as h:
                     dados = h.read(8192)
                     binario = _decodificar(dados) is None
-                    if binario or dados[:5] == b"%PDF-" or e.name.lower().endswith(DOCUMENTOS):  # PDF comprimido pode parecer texto
+                    pdf = dados[:5] == b"%PDF-"  # comprimido pode parecer texto: avisa sempre e lê só o que couber na cota à parte
+                    if binario or pdf or e.name.lower().endswith(DOCUMENTOS):
                         r["binarios"].append(rel)
                     if binario:
+                        continue
+                    if pdf:
+                        dados += h.read(max(0, MAX_BYTES_PDF - total_pdf - len(dados)))
+                        total_pdf += len(dados)
+                        if total_pdf <= MAX_BYTES_PDF:
+                            r["conteudo"] += [(rel, t) for t, _ in achar_em_blocos(_decodificar(dados))]
                         continue
                     if total + max(tam, len(dados)) <= MAX_BYTES_CONTEUDO:
                         dados += h.read(MAX_BYTES_CONTEUDO - total + 1 - len(dados)) if len(dados) == 8192 else b""
@@ -890,10 +898,11 @@ def main(argv):
             with open(f, "rb") as h:
                 n_cab = min(8192, MAX_ARQ_F)
                 cab = h.read(n_cab)
-                if cab and _decodificar(cab) is None:
+                dados = cab + (h.read(MAX_ARQ_F - len(cab)) if len(cab) == n_cab and MAX_ARQ_F > n_cab else b"")
+                utf16 = cab[:2] in (b"\xff\xfe", b"\xfe\xff")
+                if cab[:5] == b"%PDF-" or (b"\0" in dados and not utf16):
                     print(f"erro: arquivo binário em -f não suportado: {f}; passe um arquivo de texto ou ponha-o numa pasta só dele e use --add-dir (o conteúdo não é verificado: confira antes).", file=sys.stderr)
                     return 64
-                dados = cab + (h.read(MAX_ARQ_F - len(cab)) if len(cab) == n_cab and MAX_ARQ_F > n_cab else b"")
         except OSError as e:
             print(f"erro: não consegui ler {f}: {e}", file=sys.stderr)
             return 66
@@ -905,8 +914,8 @@ def main(argv):
             return 67
         return 0
     try:
-        with open(prompt, encoding="utf-8", errors="replace", newline="") as h:
-            s = h.read()
+        bruto = Path(prompt).read_bytes()  # UTF-16 com BOM: o que o PowerShell 5 grava com > e Out-File
+        s = bruto.decode("utf-16" if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
     except OSError as e:
         print(f"erro: preflight não leu o pedido: {e}", file=sys.stderr)
         return 64

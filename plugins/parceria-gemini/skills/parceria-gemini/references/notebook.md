@@ -5,7 +5,7 @@ Serve para perguntar a um conjunto fixo de documentos e receber a resposta com c
 **Use** quando o usuário citar NotebookLM, Gemini Notebook ou "caderno", ou aceitar a sua sugestão de usar um. **Não use** para revisar código ou diff, ler um arquivo só (leia direto ou mande ao agy) nem pesquisar na web aberta (`--web`).
 
 ## Antes de enviar
-- **A trava de segredos não atua no navegador.** Confira você cada fonte antes. Para texto que vai colar, salve num arquivo e rode `python "$K/preflight.py" texto.md`: `TAM=` é passe, saída 67 é segredo. PDF, imagem e Office ela não lê: abra e olhe.
+- **A trava de segredos não atua no navegador.** Confira você cada fonte antes. Para texto que vai colar, salve num arquivo e rode `python "$K/preflight.py" texto.md` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md): `TAM=` é passe, saída 67 é segredo. PDF, imagem e Office ela não lê: abra e olhe.
 - **Regra 6 vale aqui.** Prontuário, exame, ficha ou qualquer documento que identifique outra pessoa não entra; sem os dados que identificam, confirme com o usuário.
 - Avise em 1 linha que vai usar o navegador e em qual caderno. Mexa só no caderno que o usuário indicou ou que você criou para a tarefa; não abra os outros.
 - Criar caderno, pôr as fontes que o usuário indicou e perguntar fazem parte do pedido. **Peça um sim antes de** compartilhar, tornar público, apagar caderno ou fonte, ou aceitar aviso ou termo.
@@ -21,7 +21,7 @@ Navegador interno (`mcp__Claude_Browser__*`), `https://notebook.google.com` (o e
    - **Drive:** escolha só o arquivo que o usuário nomeou.
 3. Confira que o contador de fontes subiu e que nenhuma ficou com erro antes de perguntar.
 4. Pergunta: `find "Caixa de consulta"` → clicar → `type` → `key Return`. Numere os itens e escreva "se a fonte não disser, responda NÃO CONSTA". Digite em uma linha só (Enter envia). O protocolo `[CLAUDE→GEMINI]` é opcional, e o cabeçalho de volta não vem.
-5. Espere em ciclos de até 10 s (o normal é 10 a 40 s) e leia o fim da página (`javascript_tool` → `document.body.innerText.slice(-3000)`) até a resposta da **sua** pergunta estar completa; "Resposta pronta." aparece no fim. Passou de 2 min: recarregue a página e veja se a resposta foi salva antes de perguntar de novo.
+5. Espere em ciclos de até 10 s (o normal é 10 a 40 s) e leia a partir da sua pergunta (`javascript_tool` → `const t = document.body.innerText; t.slice(t.lastIndexOf('<trecho único da sua pergunta>'))`) até a resposta estar completa; "Resposta pronta." aparece no fim, mas pode ser de uma resposta anterior. Se o trecho não aparecer (-1), abra a aba Chat. Passou de 2 min: recarregue a página e veja se a resposta foi salva antes de perguntar de novo.
 6. Material do Studio (áudio, slides, mapa mental) gasta a cota da conta: gere só o que o usuário pediu.
 
 ## Usar a resposta

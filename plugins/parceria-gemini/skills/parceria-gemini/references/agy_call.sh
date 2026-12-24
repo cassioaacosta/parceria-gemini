@@ -117,6 +117,7 @@ if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
   head -c 200001 > "$TMP/$ID.stdin" || { echo "erro: não consegui ler o pedido da entrada padrão" >&2; exit 64; }
   [ "$(wc -c < "$TMP/$ID.stdin")" -le 200000 ] || { echo "erro: pedido na entrada padrão passa de 200000 bytes (teto real é 32767 caracteres)" >&2; exit 65; }
+  grep -q '[^[:space:]]' < "$TMP/$ID.stdin" || { echo "erro: pedido vazio na entrada padrão, agy não chamado. Mande o texto do pedido pela entrada padrão ou passe o caminho de um arquivo." >&2; exit 64; }
   PEDIDO="$TMP/$ID.stdin"
 fi
 [ -f "$PEDIDO" ] && [ -r "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado ou sem permissão de leitura: $PEDIDO. Grave o pedido nesse caminho antes, use o caminho completo ou passe - para ler da entrada padrão." >&2; exit 66; }

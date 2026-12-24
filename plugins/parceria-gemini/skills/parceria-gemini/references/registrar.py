@@ -84,10 +84,17 @@ PASSO_NEGADA = ("próximo passo: não repita a mesma chamada. Rode você os coma
 
 def detalhe_negada(erros):
     """A linha em que o agy fala da permissão, para saber qual ferramenta foi negada."""
+    linhas = []
     for l in erros.splitlines():
-        if "permission" in l.lower() and l.strip():
-            return "o agy disse: " + projetos.limpar(l.strip()[:300]) + "\n"
-    return ""
+        try:  # saída JSON do agy: a mensagem está em "error", depois de ids e contagens
+            d = json.loads(l)
+            l = str(d.get("error") or "") if isinstance(d, dict) else l
+        except ValueError:
+            pass
+        if "permission" in l.lower():
+            linhas.append(l)
+    linhas.sort(key=lambda l: "no output produced" not in l.lower())
+    return "o agy disse: " + projetos.limpar(linhas[0], 300) + "\n" if linhas else ""
 
 
 def _int(v, default=0):

@@ -9,3 +9,4 @@ w89 "$D89/nao.md" "$D89/r.md"; [ $RC -eq 66 ] && grep -q "Grave o pedido" "$T/er
 nova; run -f "$D89/nao.txt"; [ $RC -eq 66 ] && grep -q "Confira o caminho" "$T/err.txt"; t $? "1.18.0: -f ausente diz o que fazer (rc=$RC)"
 nova; run -f "$D89/pasta/laudo.pdf"; [ $RC -eq 64 ] && grep -q "pasta só dele" "$T/err.txt"; t $? "1.18.0: binário no -f diz o que fazer (rc=$RC)"
 FAKE_MODO=headless_negou run; [ $RC -eq 69 ] && grep -q "o agy disse: .*permission denied" "$T/err.txt"; t $? "1.18.0: 69 mostra a mensagem do agy (rc=$RC)"
+nova; printf '' | FAKE_LOG="$T/args.log" bash "$W" - "$D89/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 64 ] && grep -q "vazio na entrada padrão" "$T/err.txt" && ! grep -q "stdin e repita" "$T/err.txt"; t $? "1.18.0: entrada padrão vazia não manda editar o temporário (rc=$RC)"
