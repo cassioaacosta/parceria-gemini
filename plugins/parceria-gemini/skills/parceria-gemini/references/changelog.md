@@ -5,6 +5,7 @@
   - **Preflight:** PDF, imagem, Office e outros binários de `--add-dir`/`--editar` passavam calados; agora saem listados num aviso. Continuam sendo enviados.
   - **`--web`:** mínimo de 120 s para 240 s (uma pesquisa real levou 128 s).
   - **Mensagens:** pedido vazio, arquivo ou pasta não encontrados e binário no `-f` dizem o próximo passo; a saída 69 mostra a mensagem do agy sobre a ferramenta negada.
+  - **Código mais enxuto:** cerca de 200 linhas repetidas ou sem uso saíram dos scripts, sem mudar comportamento.
   - **Correções da rodada de notas (24/12/2026):**
     - Pedido salvo em UTF-16 é convertido antes da checagem: numa versão de teste da v1.18.0, a senha dentro dele passava.
     - Preflight reconhece chaves da Groq, OpenRouter, DeepSeek, xAI, Mercado Pago, Supabase, Notion, Meta e SAS do Azure, senha de URL que começa codificada (`%21…`), cofres (`.kdbx`, `.jks`, `.keystore`), `.pgpass`, `.htpasswd`, `.credentials.json` e a própria `~/.claude`. Até a v1.17.2 passavam sem bloqueio. Em 2.585 arquivos públicos, os mesmos 13 com achado de antes.

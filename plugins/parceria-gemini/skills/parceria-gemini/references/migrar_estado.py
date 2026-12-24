@@ -16,26 +16,17 @@ exceção: licoes.md no destino byte-idêntico ao template vazio é substituído
 se lá ainda não houver um doc_id válido (mesma regra de projetos.py e sync.sh; o modelo SEU_DOC_ID não conta).
 Saídas: 0 ok (ou nada a migrar), 1 config.json inválido (o erro nomeia o arquivo; nada é copiado), 64 uso inválido, 66 origem ausente.
 """
-import contextlib, datetime, json, os, re, shutil, sys, time
+import datetime, json, os, shutil, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from projetos import ConfigInvalido, doc_id_valido, docs_no_texto, ler_config  # regra única de doc_id/config.json
-
-for _s in (sys.stdout, sys.stderr):
-    if hasattr(_s, "reconfigure"):
-        _s.reconfigure(encoding="utf-8", errors="replace")
+import projetos  # trava, escrita atômica e regra única de doc_id/config.json
+from projetos import ConfigInvalido, doc_id_valido, docs_no_texto, ler_config
 
 ITENS = ["uso.jsonl", "licoes.md", ".estado.json", "projetos", "propostas"]
 MARCA = ".migrado.json"
 MODELO_LICOES = Path(__file__).resolve().parent / "licoes.md"
-ESPERA_TRAVA = 120
 TRAVAS_ITEM = {"licoes.md": "licoes", "uso.jsonl": "uso", ".estado.json": "estado"}
-
-
-def padrao_destino():
-    v = os.environ.get("AGY_STATE_DIR", "").strip()
-    return Path(v) if v else Path.home() / ".claude" / "state" / "parceria-gemini"
 
 
 def dentro(a, b):
@@ -54,76 +45,6 @@ def templates_licoes():
         lf = b.replace(b"\r\n", b"\n")
         res.update((b, lf, lf.replace(b"\n", b"\r\n")))
     return res
-
-
-@contextlib.contextmanager
-def _trava(destino, nome):
-    """Trava exclusiva em destino/.tmp/locks/<nome>.lock (mesmo protocolo de projetos.trava, sem tocar em ~/.claude)."""
-    d = Path(destino) / ".tmp" / "locks"
-    d.mkdir(parents=True, exist_ok=True)
-    h = open(d / (re.sub(r"[^\w.-]+", "-", nome) + ".lock"), "a+b")
-    fim = time.monotonic() + ESPERA_TRAVA
-    try:
-        if os.name == "nt":
-            import msvcrt
-            while True:
-                h.seek(0)
-                try:
-                    msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    if time.monotonic() > fim:
-                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
-                    time.sleep(0.02)
-        else:
-            import fcntl
-            while True:
-                try:
-                    fcntl.flock(h.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except OSError:
-                    if time.monotonic() > fim:
-                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
-                    time.sleep(0.02)
-        yield
-    finally:
-        try:
-            if os.name == "nt":
-                import msvcrt
-                h.seek(0)
-                msvcrt.locking(h.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(h.fileno(), fcntl.LOCK_UN)
-        except OSError:
-            pass
-        h.close()
-
-
-def _escrever_atomico(caminho, dados):
-    """Grava bytes em caminho via arquivo temporário único + fsync + os.replace (com retry de PermissionError no Windows)."""
-    caminho = Path(caminho)
-    caminho.parent.mkdir(parents=True, exist_ok=True)
-    tmp = caminho.parent / f".{caminho.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
-    try:
-        with open(tmp, "wb") as h:
-            h.write(dados)
-            h.flush()
-            os.fsync(h.fileno())
-        for i in range(50):
-            try:
-                os.replace(tmp, caminho)
-                return
-            except PermissionError:
-                if i == 49:
-                    raise
-                time.sleep(0.02 * (i + 1))
-    except BaseException:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
-        raise
 
 
 def _gravar_exclusivo(dst, dados, src_stat=None):
@@ -246,48 +167,25 @@ def _copiar_arquivo_seguro(src, destino, nome, ts, acao, tmpls):
     if acao == "conflito":
         return "conflito", _copiar_arquivo_conflito(src, destino, nome, ts, dados)
     dst = destino / nome
-    trava_ctx = _trava(destino, TRAVAS_ITEM[nome]) if nome in TRAVAS_ITEM else contextlib.nullcontext()
-    with trava_ctx:
-        if acao == "copiar":
-            try:
-                _gravar_exclusivo(dst, dados, src)
-                return "copiar", dst
-            except FileExistsError:
-                pass
-            if dst.is_file():
-                atual = dst.read_bytes()
-                if atual == dados:
-                    return "identico", dst
-                if nome == "licoes.md" and atual in tmpls:
-                    _escrever_atomico(dst, dados)
-                    try:
-                        shutil.copystat(src, dst)
-                    except OSError:
-                        pass
-                    return "substituir", dst
-            cand = _copiar_arquivo_conflito(src, destino, nome, ts, dados)
-            print(f"conflito (criado durante migração): {src} -> {cand}")
-            return "conflito", cand
-        # acao == "substituir" (licoes.md com template vazio no destino)
-        if not dst.exists():
-            try:
-                _gravar_exclusivo(dst, dados, src)
-                return "copiar", dst
-            except FileExistsError:
-                pass
+    with projetos.trava(TRAVAS_ITEM.get(nome, nome), destino):
+        try:
+            _gravar_exclusivo(dst, dados, src)
+            return "copiar", dst
+        except FileExistsError:
+            pass
         if dst.is_file():
             atual = dst.read_bytes()
             if atual == dados:
                 return "identico", dst
-            if atual in tmpls:
-                _escrever_atomico(dst, dados)
+            if nome == "licoes.md" and atual in tmpls:
+                projetos.escrever_atomico(dst, dados)
                 try:
                     shutil.copystat(src, dst)
                 except OSError:
                     pass
                 return "substituir", dst
         cand = _copiar_arquivo_conflito(src, destino, nome, ts, dados)
-        print(f"conflito (alterado durante migração): {src} -> {cand}")
+        print(f"conflito ({'criado' if acao == 'copiar' else 'alterado'} durante migração): {src} -> {cand}")
         return "conflito", cand
 
 
@@ -309,11 +207,11 @@ def _salvar_feitos(marca, ts, origem_res, novos):
         if chave not in lst:
             lst.append(chave)
     payload = json.dumps({"quando": ts, "origem": str(origem_res), "itens": feitos}, ensure_ascii=False, indent=1)
-    _escrever_atomico(marca, payload.encode("utf-8"))
+    projetos.escrever_atomico(marca, payload)
 
 
 def _gravar_config_doc(destino, cfg_f, doc):
-    with _trava(destino, "config"):
+    with projetos.trava("config", destino):
         if not cfg_f.exists():
             dados = json.dumps({"doc_id": doc}, ensure_ascii=False, indent=1).encode("utf-8")
             try:
@@ -324,7 +222,7 @@ def _gravar_config_doc(destino, cfg_f, doc):
         cfg_atual = ler_config(cfg_f)
         if not doc_id_valido(cfg_atual.get("doc_id")):
             cfg_atual["doc_id"] = doc
-            _escrever_atomico(cfg_f, json.dumps(cfg_atual, ensure_ascii=False, indent=1).encode("utf-8"))
+            projetos.escrever_atomico(cfg_f, json.dumps(cfg_atual, ensure_ascii=False, indent=1))
 
 
 def main(argv):
@@ -337,7 +235,7 @@ def main(argv):
 
 def _main(argv):
     origem = Path.home() / ".claude" / "skills" / "parceria-gemini" / "references"
-    destino, backup, seco = padrao_destino(), Path.home() / ".claude" / "skill-backups", False
+    destino, backup, seco = projetos.ESTADO_DIR, Path.home() / ".claude" / "skill-backups", False
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -415,7 +313,7 @@ def _main(argv):
         for nome in identicos:
             print(f"{rot_id}: {origem / nome} == {destino / nome}")
         if identicos and not seco:
-            with _trava(destino, "migrar"):
+            with projetos.trava("migrar", destino):
                 _salvar_feitos(marca, ts, origem_res, [(n, str(origem_res / n)) for n in identicos])
         print(f"nada a migrar (origem {origem} -> destino {destino})")
         if seco and identicos:
@@ -431,7 +329,7 @@ def _main(argv):
         print("seco: nada gravado")
         return 0
     destino_existia = destino.exists()
-    with _trava(destino, "migrar"):
+    with projetos.trava("migrar", destino):
         feitos_atual = _ler_feitos(marca)
         plano_exec = [(n, a, d) for n, a, d in plano if str(origem_res / n) not in feitos_atual.get(n, [])]
         identicos_exec = [n for n in identicos if str(origem_res / n) not in feitos_atual.get(n, [])]

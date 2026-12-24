@@ -19,14 +19,11 @@ propostas/revisao-atual/ e manda o Gemini lê-los com --add-dir (DIR:); com --em
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
 """
 import collections, datetime, json, os, re, shutil, sys, time
-for _s in (sys.stdout, sys.stderr):
-    if hasattr(_s, "reconfigure"):
-        _s.reconfigure(encoding="utf-8", errors="replace")
 from pathlib import Path
 
 REF = Path(__file__).resolve().parent
 sys.path.insert(0, str(REF))
-import projetos  # travas do SO e escrita atômica (mesmas do registrar.py)
+import projetos  # travas do SO, escrita atômica e UTF-8 no stdout/stderr
 SKILL = REF.parent / "SKILL.md"
 GEM = REF / "gem-parceiro-do-claude.md"
 # staging: (rótulo, origem); o --embutir leva só os 2 primeiros para caber no teto da linha de comando
@@ -62,15 +59,10 @@ def compactar(txt):
 
 
 def pendentes():
-    for i in range(50):  # lê sem trava: no Windows, o os.replace de outro processo dá PermissionError passageiro
-        try:
-            return [l for l in LICOES.read_text(encoding="utf-8").splitlines() if eh_pendente(l)]
-        except FileNotFoundError:
-            return []
-        except PermissionError:
-            if i == 49:
-                raise
-            time.sleep(0.02 * (i + 1))
+    try:
+        return [l for l in projetos.ler_texto(LICOES).splitlines() if eh_pendente(l)]
+    except FileNotFoundError:
+        return []
 
 
 def _inteiro(v):
@@ -123,18 +115,9 @@ def usos_desde(marco):
 
 def estado():
     """Lê .estado.json; se estiver corrompido, renomeia para .estado.corrompido-TS.json, avisa e segue com o padrão."""
-    if not ESTADO.exists():
-        return {"ultima": ""}
-    texto = None
-    for i in range(50):  # no Windows, ler durante o os.replace de outro processo dá PermissionError: é concorrência, não corrupção
-        try:
-            texto = ESTADO.read_text(encoding="utf-8")
-            break
-        except PermissionError:
-            time.sleep(0.02 * (i + 1))
-        except FileNotFoundError:
-            return {"ultima": ""}
-    if texto is None:
+    try:
+        texto = projetos.ler_texto(ESTADO)
+    except (FileNotFoundError, PermissionError):
         return {"ultima": ""}
     try:
         d = json.loads(texto)
@@ -167,16 +150,12 @@ def novo_pedido(pasta):
     raise RuntimeError("não consegui criar um nome único de pedido")
 
 
-def _texto_chave(v):
-    return str(v or "").strip() or "?"
-
-
 def sem_captura(d):
     """Registro anterior à captura de tokens: sem a chave 'usage' (nem 'tokens' no topo)."""
     return "usage" not in d and "tokens" not in d
 
 
-def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
+def resumo_grupos(campos=("nivel", "modo")):
     """Usos de uso.jsonl agrupados por campos; chaves ausentes ou só com espaços viram '?'. Linhas malformadas são puladas.
     Registros sem captura de tokens (sem 'usage') não entram nas contas; devolve (linhas, n_antigos)."""
     grupos, antigos = {}, 0
@@ -184,7 +163,7 @@ def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
         if sem_captura(d):
             antigos += 1
             continue
-        chave = tuple(_texto_chave(d.get(k)) for k in campos)
+        chave = tuple(str(d.get(k) or "").strip() or "?" for k in campos)
         g = grupos.setdefault(chave, {"usos": 0, "sem": 0, "tokens": None})
         g["usos"] += 1
         tok = d["_custo"]
@@ -192,7 +171,6 @@ def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
             g["sem"] += 1
         else:
             g["tokens"] = (g["tokens"] or 0) + tok
-    rotulos = rotulos or campos
     saida = []
     for chave, g in sorted(grupos.items()):
         if g["tokens"] is None:
@@ -201,7 +179,7 @@ def resumo_grupos(campos=("nivel", "modo"), rotulos=None):
             tok = f"{g['tokens']} tokens (parcial: {g['sem']} sem tokens)"
         else:
             tok = f"{g['tokens']} tokens"
-        rot = " ".join(f"{r}={v}" for r, v in zip(rotulos, chave))
+        rot = " ".join(f"{r}={v}" for r, v in zip(campos, chave))
         saida.append(f"  {rot}: {g['usos']} usos, {tok}")
     return saida, antigos
 
@@ -385,11 +363,7 @@ def main():
 
     for flag, tag in (("--marcar", "aplicada"), ("--descartar", "descartada")):
         if flag in args:
-            idx = args.index(flag) + 1
-            if idx >= len(args) or args[idx].startswith("-"):
-                print(f"erro: informe a versão após {flag} (ex.: {flag} v1.9).", file=sys.stderr)
-                return 1
-            versao = args[idx]
+            versao = args[args.index(flag) + 1]
             with projetos.trava("estado"):  # lista confirmada mais recente (gravada por --confirmar)
                 est = estado()
             # lições levadas ao último pedido; sem o campo, ou com --todas, marca todas as pendentes

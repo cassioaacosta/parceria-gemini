@@ -644,12 +644,6 @@ def _achados_em(caminho):
         return []
 
 
-def varrer_nomes(d):
-    """Compatível com a API antiga: (arquivos sensíveis por nome, subpastas de credenciais)."""
-    r = varrer(d, conteudo=False)
-    return r["nomes"], ([r["duro"]] if r["duro"] else [])
-
-
 def checar_arquivo(f, home="", agy_dir=""):
     """Valida caminho e metadados de um arquivo -f ARQ (sem ler o corpo inteiro)."""
     r = {"duro": None, "nome": None, "tamanho": 0, "erro": None, "ausente": False}
@@ -756,15 +750,7 @@ def glob_match(caminho, padrao):
 
 def conferir_allow(globs, caminhos):
     """Devolve lista ordenada dos caminhos que não casam com nenhum glob em globs."""
-    fora, vistos = [], set()
-    for linha in caminhos:
-        f = linha.strip("\r\n")
-        if not f or f in vistos:
-            continue
-        vistos.add(f)
-        if not any(glob_match(f, g) for g in globs):
-            fora.append(f)
-    return sorted(fora)
+    return sorted(c for c in caminhos if not any(glob_match(c, g) for g in globs))
 
 
 def eh_cota(ferr, fjson, cod=""):
@@ -942,11 +928,8 @@ def main(argv):
             return 65
         try:
             with open(f, "rb") as h:
-                n_cab = min(8192, MAX_ARQ_F)
-                cab = h.read(n_cab)
-                dados = cab + (h.read(MAX_ARQ_F - len(cab)) if len(cab) == n_cab and MAX_ARQ_F > n_cab else b"")
-                utf16 = cab[:2] in (b"\xff\xfe", b"\xfe\xff")
-                if cab[:5] == b"%PDF-" or (b"\0" in dados and not utf16):
+                dados = h.read(MAX_ARQ_F)
+                if dados[:5] == b"%PDF-" or (b"\0" in dados and dados[:2] not in (b"\xff\xfe", b"\xfe\xff")):
                     print(f"erro: arquivo binário em -f não suportado: {f}; passe um arquivo de texto ou ponha-o numa pasta só dele e use --add-dir (o conteúdo não é verificado: confira antes).", file=sys.stderr)
                     return 64
         except OSError as e:

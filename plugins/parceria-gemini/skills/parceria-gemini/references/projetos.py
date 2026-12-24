@@ -86,20 +86,27 @@ class ConfigInvalido(ValueError):
     """config.json existe, mas não dá para ler como objeto JSON. A mensagem nomeia o arquivo e nunca mostra o conteúdo."""
 
 
+def ler_texto(caminho, tentativas=50, encoding="utf-8"):
+    """Lê sem trava. No Windows, ler durante o os.replace de outro processo dá PermissionError passageiro: é concorrência, não corrupção."""
+    for i in range(tentativas):
+        try:
+            return Path(caminho).read_text(encoding=encoding)
+        except PermissionError:
+            if i == tentativas - 1:
+                raise
+            time.sleep(0.02 * (i + 1))
+
+
 def ler_config(caminho):
     """Objeto do config.json (UTF-8 com ou sem BOM); ausente = {}. Ilegível, JSON quebrado ou não-objeto = ConfigInvalido."""
-    for i in range(20):  # Windows: leitura concorrente com os.replace dá PermissionError passageiro
-        try:
-            d = json.loads(Path(caminho).read_text(encoding="utf-8-sig"))
-            break
-        except FileNotFoundError:
-            return {}
-        except PermissionError as e:
-            if i == 19:
-                raise ConfigInvalido(f"{caminho} ilegível ({e.strerror}); nada foi alterado nele.") from None
-            time.sleep(0.01 * (i + 1))
-        except (OSError, ValueError) as e:  # ValueError cobre JSON quebrado e bytes que não são UTF-8
-            raise ConfigInvalido(f"{caminho} inválido ({type(e).__name__}); corrija o JSON (UTF-8) ou apague o arquivo.") from None
+    try:
+        d = json.loads(ler_texto(caminho, 14, "utf-8-sig"))
+    except FileNotFoundError:
+        return {}
+    except PermissionError as e:
+        raise ConfigInvalido(f"{caminho} ilegível ({e.strerror}); nada foi alterado nele.") from None
+    except (OSError, ValueError) as e:  # ValueError cobre JSON quebrado e bytes que não são UTF-8
+        raise ConfigInvalido(f"{caminho} inválido ({type(e).__name__}); corrija o JSON (UTF-8) ou apague o arquivo.") from None
     if not isinstance(d, dict):
         raise ConfigInvalido(f"{caminho} inválido (não é um objeto JSON); use {{\"doc_id\": \"...\"}} ou apague o arquivo.")
     return d
@@ -127,71 +134,65 @@ def doc_id(estrito=False):
         return ""
 
 
+def _travar(h, travar=True):
+    """Trava ou solta o 1º byte do arquivo, sem esperar (OSError se estiver ocupado)."""
+    if os.name == "nt":
+        import msvcrt
+        h.seek(0)
+        msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK if travar else msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(h.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB if travar else fcntl.LOCK_UN)
+
+
 @contextlib.contextmanager
-def trava(nome):
-    """Trava exclusiva entre processos (msvcrt.locking no Windows, fcntl.flock fora dele). Nomes distintos não se aninham."""
-    d = dir_estado() / ".tmp" / "locks"
+def trava(nome, base=None):
+    """Trava exclusiva entre processos, em base (padrão: a pasta de estado). Nomes distintos não se aninham."""
+    d = Path(base or dir_estado()) / ".tmp" / "locks"
     d.mkdir(parents=True, exist_ok=True)
-    h = open(d / (re.sub(r"[^\w.-]+", "-", nome) + ".lock"), "a+b")
-    fim = time.monotonic() + ESPERA_TRAVA
-    try:
-        if os.name == "nt":
-            import msvcrt
-            while True:
-                h.seek(0)
-                try:
-                    msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    if time.monotonic() > fim:
-                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
-                    time.sleep(0.02)
-        else:
-            import fcntl
-            while True:
-                try:
-                    fcntl.flock(h.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except OSError:
-                    if time.monotonic() > fim:
-                        raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
-                    time.sleep(0.02)
-        yield
-    finally:
+    with open(d / (re.sub(r"[^\w.-]+", "-", nome) + ".lock"), "a+b") as h:
+        fim = time.monotonic() + ESPERA_TRAVA
+        while True:
+            try:
+                _travar(h)
+                break
+            except OSError:
+                if time.monotonic() > fim:
+                    raise TimeoutError(f"trava {nome} ocupada há mais de {ESPERA_TRAVA}s")
+                time.sleep(0.02)
         try:
-            if os.name == "nt":
-                import msvcrt
-                h.seek(0)
-                msvcrt.locking(h.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(h.fileno(), fcntl.LOCK_UN)
-        except OSError:
-            pass
-        h.close()
+            yield
+        finally:
+            try:
+                _travar(h, False)
+            except OSError:
+                pass
 
 
-def escrever_atomico(caminho, texto):
-    """Grava texto em caminho sem deixar arquivo pela metade: temporário + fsync + os.replace (repete se o Windows negar)."""
+def escrever_atomico(caminho, dados):
+    """Grava texto ou bytes sem deixar arquivo pela metade: temporário + fsync + os.replace (repete se o Windows negar)."""
     caminho = Path(caminho)
     caminho.parent.mkdir(parents=True, exist_ok=True)
     tmp = caminho.parent / f".{caminho.name}.{os.getpid()}.{time.monotonic_ns()}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as h:
-        h.write(texto)
-        h.flush()
-        os.fsync(h.fileno())
-    for i in range(50):
+    try:
+        with open(tmp, "wb") as h:
+            h.write(dados if isinstance(dados, bytes) else dados.encode("utf-8"))
+            h.flush()
+            os.fsync(h.fileno())
+        for i in range(50):
+            try:
+                os.replace(tmp, caminho)
+                return
+            except PermissionError:
+                if i == 49:
+                    raise
+                time.sleep(0.02 * (i + 1))
+    except BaseException:
         try:
-            os.replace(tmp, caminho)
-            return
-        except PermissionError:
-            if i == 49:
-                try:
-                    tmp.unlink()
-                except OSError:
-                    pass
-                raise
-            time.sleep(0.02 * (i + 1))
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def append_linha(caminho, linha):
@@ -230,13 +231,7 @@ def _padrao(n):
 
 
 def _neut_fim(txt):
-    linhas = []
-    for l in txt.splitlines():
-        if l.strip() == "=== FIM DO CONTEXTO ===":
-            linhas.append("--- FIM DO CONTEXTO ---")
-        else:
-            linhas.append(l.replace("=== FIM DO CONTEXTO ===", "--- FIM DO CONTEXTO ---"))
-    return "\n".join(linhas)
+    return txt.replace("=== FIM DO CONTEXTO ===", "--- FIM DO CONTEXTO ---")
 
 
 def limpar(txt, max_len=200):
@@ -256,15 +251,7 @@ def carregar(n):
     if not f.exists():
         return _padrao(n)
     try:
-        for _i in range(20):  # Windows: leitura concorrente com os.replace dá PermissionError passageiro
-            try:
-                txt = f.read_text(encoding="utf-8")
-                break
-            except PermissionError:
-                if _i == 19:
-                    raise
-                time.sleep(0.05 * (_i + 1))
-        d = json.loads(txt)
+        d = json.loads(ler_texto(f))
         if not isinstance(d, dict):
             raise ValueError("não é objeto JSON")
     except PermissionError:

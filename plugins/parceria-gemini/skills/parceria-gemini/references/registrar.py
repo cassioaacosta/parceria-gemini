@@ -6,11 +6,8 @@ Exit 0 se a resposta veio completa, 3 em recusa, 124 em tempo esgotado (parcial 
 uma ferramenta, 1 nas demais falhas. Em 124 e 69 o próximo passo sai no stderr. O código que o agy devolveu fica em uso.jsonl.
 """
 import datetime, json, os, re, sys
-for _s in (sys.stdout, sys.stderr):
-    if hasattr(_s, "reconfigure"):
-        _s.reconfigure(encoding="utf-8", errors="replace")
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import projetos
 from wrapper_util import tempo_esgotado
 
@@ -113,19 +110,6 @@ def _int(v, default=0):
         return default
 
 
-def _append_linha(caminho, linha):
-    """Acréscimo sob trava do SO (nome = arquivo): várias chamadas paralelas do agy não perdem nem misturam linhas."""
-    caminho = Path(caminho)
-    with projetos.trava("licoes" if caminho.name == "licoes.md" else caminho.stem):
-        projetos.append_linha(caminho, linha)
-
-
-def _append_licao(linha):
-    """Cria (se preciso) e acrescenta a licoes.md dentro da trava "licoes": o modelo e a 1ª lição não disputam."""
-    with projetos.trava("licoes"):
-        projetos.append_linha(projetos.licoes_path(), linha)
-
-
 def main():
     args = sys.argv[1:]
     if len(args) < 3:
@@ -194,10 +178,7 @@ def main():
     marca_parcial = "[RESPOSTA PARCIAL: o tempo esgotou antes do fim; não trate como resposta completa]\n\n" if parcial else ""
     Path(saida).write_text(marca_parcial + resposta, encoding="utf-8")
     if problema:
-        try:
-            problema = projetos.limpar(problema) or "erro não detalhado"
-        except Exception:
-            problema = str(problema)[:200] or "erro não detalhado"
+        problema = projetos.limpar(problema) or "erro não detalhado"
     reg = {"quando": datetime.datetime.now().isoformat(timespec="seconds"), "projeto": projeto,
            "modelo": modelo, "nivel": os.environ.get("AGY_REG_NIVEL", ""),
            "modo": os.environ.get("AGY_REG_MODO", ""), "editar": os.environ.get("AGY_REG_EDITAR", ""),
@@ -206,19 +187,20 @@ def main():
            "problema": problema, "usage": usage}
     if fora:
         reg["fora_allow"] = True
-    _append_linha(REF / "uso.jsonl", json.dumps(reg, ensure_ascii=False))
+    with projetos.trava("uso"):  # várias chamadas paralelas do agy não perdem nem misturam linhas
+        projetos.append_linha(REF / "uso.jsonl", json.dumps(reg, ensure_ascii=False))
     try:
         if problema:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
-            _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
+            projetos.licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1",
                                   rc in (1, 3, 69) or (rc == 124 and not resposta.strip()))
         licao = extrair_licao(resposta) if rc == 0 and not fora else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
-            _append_licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
+            projetos.licao(f"- {hoje} | gemini (agy) | {licao} | [pendente]")
             if projeto:
                 projetos.anotar(projeto, f"- {hoje} | lição do Gemini | {licao}")
     except Exception as e:

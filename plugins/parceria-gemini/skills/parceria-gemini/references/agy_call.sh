@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Chama o Gemini pelo Antigravity CLI (agy -p) e registra o uso automaticamente.
-# Uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|padrao|caro] [--web] [--editar DIR] [--permitir-segredo MOTIVO] [-f ARQ]... [--staged] [--diff-base REF] [--modo M] [--cego] [--permitir-sujo] [--allow GLOB]... (detalhes em agy-detalhes.md)
-# --nivel escolhe modelo e timeout pelo custo: barato (sin.: rapida)=neon-low/90 s (buscar, listar, renomear, formatar); padrao=neon-high/240 s; caro (sin.: completa)=neon-xhigh/600 s (só tarefas essenciais).
-# --model e --timeout explícitos prevalecem sobre --nivel, em qualquer ordem. --web garante timeout mínimo de 240 s (pesquisa web leva de 50 s a mais de 2 min), salvo --timeout explícito.
+# Uso, níveis e códigos de saída: --help (mais em agy-detalhes.md).
 # Teto real: mede a linha de comando inteira (caracteres UTF-16 do pedido com cápsula + 1 por " ou \ escapado + caminho do agy e demais argumentos + margem de 256); acima de 32767 (limite do Windows) aborta com exit 65, acima de 30000 avisa no stderr. Contexto grande: use --add-dir.
-# Com --projeto, retoma sozinho a conversa do projeto (projetos/NOME.json); --novo abre thread limpa.
 # Sempre --mode plan e --output-format json; stderr separado. Exceção: --editar DIR (worktree git linkado de branch auto/*) usa --mode accept-edits, --add-dir DIR e roda o agy com cwd=DIR; nunca usa --dangerously-skip-permissions. Só o agy oficial, sem modificar; nunca toca em credenciais.
 # (O Python deste PC é um app empacotado que não enxerga %LOCALAPPDATA%\agy, por isso o lançador é em bash; a lógica pura de montagem do pedido fica em wrapper_util.py.)
 set -u; unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL  # herdadas, quebrariam os caminhos passados ao Python; quem precisa define na própria linha
@@ -87,15 +84,12 @@ fi
 # --editar: o agy pode reescrever este wrapper; roda de uma cópia congelada no estado ($ST/.tmp, nunca dentro da skill,
 # que pode ser somente-leitura); o trap remove a cópia também no Ctrl-C/TERM. Registro segue indo para o REF original.
 if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
-  {
-    {
-      _D="$ST/.tmp/congelado-$$"
-      trap 'rm -rf -- "$_D"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
-      mkdir -p -- "$_D" || { echo "erro: não consegui criar a cópia congelada em $_D" >&2; exit 1; }
-      cp -- "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/preflight.py" "$REF/autoaprimorar.py" "$REF/wrapper_util.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
-      _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
-      env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; exit $?; }
-  }
+  _D="$ST/.tmp/congelado-$$"
+  trap 'rm -rf -- "$_D"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+  mkdir -p -- "$_D" || { echo "erro: não consegui criar a cópia congelada em $_D" >&2; exit 1; }
+  cp -- "$REF/agy_call.sh" "$REF/registrar.py" "$REF/projetos.py" "$REF/preflight.py" "$REF/autoaprimorar.py" "$REF/wrapper_util.py" "$_D/" || { echo "erro: não consegui criar a cópia congelada" >&2; exit 1; }
+  _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
+  env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; exit $?
 fi
 # agy: AGY_BIN > PATH > %LOCALAPPDATA%\agy\bin (instalação padrão no Windows)
 AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-}/agy/bin/agy.exe"
@@ -121,24 +115,24 @@ if [ "$PEDIDO" = "-" ]; then
   PEDIDO="$TMP/$ID.stdin"
 fi
 [ -f "$PEDIDO" ] && [ -r "$PEDIDO" ] || { echo "erro: arquivo de pedido não encontrado ou sem permissão de leitura: $PEDIDO. Grave o pedido nesse caminho antes, use o caminho completo ou passe - para ler da entrada padrão." >&2; exit 66; }
-grep -q '[^[:space:]]' < "$PEDIDO" || { echo "erro: pedido vazio, agy não chamado. Escreva o pedido (TAREFA, CONTEXTO, FORMATO, PRONTO QUANDO) em $PEDIDO e repita." >&2; exit 64; }
 MODELO="gemini-4-neon-high"; TEMPO=240; PROJETO=""; EXTRA=(); RESUME=""; NOVO=0
 SECO=0; EDITAR_SET=0; PF_DIRS=(); PERMITIR=""; PERMITIR_SET=0; NIVEL=""; MODEL_EXPL=0; TEMPO_EXPL=0; WEB=0; EDITAR=""; MODO=plan; ADD_DIR_EXPL=0
+com_valor() { [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }; }
 ARQS=(); STAGED=0; DIFF_BASE=""; PRESET=""; CEGO=0; SUJO=0; ALLOW=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --model)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
       case "$2" in -*|*[!A-Za-z0-9._:/-]*) echo "erro: nome de modelo inválido: $2 (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;; esac
       MODELO="$2"; MODEL_EXPL=1; shift 2;;
     --timeout)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       case "$2" in ''|*[!0-9]*) echo "timeout inválido: $2 (use segundos inteiros)" >&2; exit 64;; esac
       [ "$2" -gt 0 ] || { echo "timeout inválido: $2 (use inteiro > 0)" >&2; exit 64; }
       TEMPO="$2"; TEMPO_EXPL=1; shift 2;;
     --add-dir)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       DIR="$2"
       [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR. Confira o caminho e use o completo (ex.: D:/pasta)." >&2; exit 66; }
       DIR="$(cd -P -- "$DIR" && pwd -P)" || { echo "erro: não consegui acessar --add-dir: $2" >&2; exit 64; }
@@ -146,12 +140,12 @@ while [ $# -gt 0 ]; do
       ADD_DIR_EXPL=1; PF_DIRS+=("$DIR")
       EXTRA+=(--add-dir "$DIR"); shift 2;;
     --resume)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
       RESUME="$2"; shift 2;;
     --novo) NOVO=1; shift;;
     --nivel)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       case "$2" in
         barato|rapida|rápida) NIVEL=barato;;
         padrao|padrão) NIVEL=padrao;;
@@ -161,36 +155,36 @@ while [ $# -gt 0 ]; do
       shift 2;;
     --web) WEB=1; shift;;
     --editar)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
       [ "$EDITAR_SET" -eq 0 ] || { echo "erro: --editar repetido" >&2; exit 64; }
       EDITAR_SET=1; EDITAR="$2"; shift 2;;
     --seco) SECO=1; shift;;
     --permitir-segredo)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "${2//[[:space:]]/}" ] || { echo "erro: --permitir-segredo exige um motivo" >&2; exit 64; }
       PERMITIR="$2"; PERMITIR_SET=1; shift 2;;
     --projeto)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
       PROJETO="$2"; shift 2;;
     -f)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -f "$2" ] || { echo "erro: arquivo -f não encontrado: $2. Confira o caminho e use o completo (ex.: D:/pasta/arquivo.md)." >&2; exit 66; }
       ARQS+=("$2"); shift 2;;
     --staged) STAGED=1; shift;;
     --diff-base)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       case "$2" in ''|-*|*[!A-Za-z0-9._/~^@-]*) echo "erro: ref inválida para --diff-base: $2 (só [A-Za-z0-9._/~^@-], sem começar por -)" >&2; exit 64;; esac
       DIFF_BASE="$2"; shift 2;;
     --modo)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       case "$2" in adversarial|precommit|challenge|seguranca) PRESET="$2";; *) echo "modo inválido: $2 (use adversarial|precommit|challenge|seguranca)" >&2; exit 64;; esac
       shift 2;;
     --cego) CEGO=1; shift;;
     --permitir-sujo) SUJO=1; shift;;
     --allow)
-      [ $# -ge 2 ] || { echo "falta valor para $1" >&2; exit 64; }
+      com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
       ALLOW+=("$2"); shift 2;;
     *) echo "opção desconhecida: $1" >&2; exit 64;;
@@ -262,9 +256,6 @@ if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ "$CEGO" -eq 0 ]; then
   if [ $NOVO -eq 0 ]; then
     RESUME="$I_CONV"
     if [ -n "$RESUME" ]; then
-      case "$RESUME" in
-        -*|*[!A-Za-z0-9-]*) echo "erro: conversation_id do projeto inválido (use só [A-Za-z0-9-], sem começar por -)" >&2; exit 64;;
-      esac
       echo "retomando thread do projeto $PROJETO: $RESUME" >&2
     elif [ "$I_ROT" = "1" ]; then
       ROTACIONADA=1
@@ -310,9 +301,7 @@ ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeo
 # preflight.py (só stdlib): segredos no pedido (exit 67, sem ecoar o valor), .env*/.pem/.key por nome e pastas proibidas
 # (HOME, raiz, .ssh/.aws/.gnupg/.kube, .gemini/.docker de HOME, pasta do agy) no --add-dir/--editar/-f, e o tamanho real da linha de comando.
 # Roda também no --seco e na cópia congelada. --permitir-segredo MOTIVO libera só conteúdo/nome e grava em seguranca.jsonl.
-PF=()
-for _x in ${PF_ENV[@]+"${PF_ENV[@]}"}; do PF+=("$_x"); done
-for _x in ${PF_F[@]+"${PF_F[@]}"}; do PF+=("$_x"); done
+PF=(${PF_ENV[@]+"${PF_ENV[@]}"} ${PF_F[@]+"${PF_F[@]}"})
 for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
 if [ "$STAGED" -eq 1 ] || [ -n "$DIFF_BASE" ]; then PF+=(--nomes-diff "$(to_m "$TMP/$ID.prompt.nomes")"); fi  # nomes dos arquivos do diff
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
@@ -357,11 +346,7 @@ mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pas
 # cwd do agy: o worktree no --editar; senão uma pasta vazia do estado (o plan não lê o diretório de quem chama)
 [ -n "$EDITAR" ] || mkdir -p -- "$VAZIO" || { echo "erro: não consegui criar $VAZIO" >&2; exit 64; }
 chamar() {  # sem a entrada padrão nem o OLDPWD (que o cd acabou de apontar para a pasta de quem chama)
-  if [ -n "$EDITAR" ]; then
-    ( cd -P -- "$EDITAR" && unset OLDPWD && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) < /dev/null > "$TMP/$ID.json" 2> "$TMP/$ID.err"
-  else
-    ( cd -P -- "$VAZIO" && unset OLDPWD && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) < /dev/null > "$TMP/$ID.json" 2> "$TMP/$ID.err"
-  fi
+  ( cd -P -- "${EDITAR:-$VAZIO}" && unset OLDPWD && MSYS_NO_PATHCONV=1 timeout -k "$AGY_KILL" $((10#$TEMPO + AGY_MARGEM)) "${ARGS[@]}" "$PROMPT" ) < /dev/null > "$TMP/$ID.json" 2> "$TMP/$ID.err"
 }
 # --editar: foto do worktree antes e depois da chamada (wrapper_util.py), para o --allow e o aviso de "nada mudou"; a conferência
 # vem antes de registrar e de mover RESPOSTA. Sem --allow a foto é opcional: falha nela não barra a chamada.
@@ -375,8 +360,7 @@ if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FAL
    && "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")" "$COD"; then
   echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK." >&2
   printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null
-  MODELO="$FALLBACK"
-  ARGS=("$AGY" --model "$MODELO" --mode "$MODO" --output-format json --print-timeout "${TEMPO}s" "${EXTRA[@]}" -p)
+  MODELO="$FALLBACK"; ARGS[2]="$MODELO"  # ARGS: agy --model M ...
   chamar; COD=$?
 fi
 SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
