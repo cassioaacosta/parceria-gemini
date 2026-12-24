@@ -108,7 +108,8 @@ def usos_desde(marco):
         proj = str(d.get("projeto") or "").strip().lower()
         if proj == "autoaprimoramento" or proj.startswith("teste-") or proj.startswith("sondagem"):
             continue
-        if str(d.get("quando") or "") > marco:
+        quando = d.get("quando")
+        if isinstance(quando, str) and quando > marco:
             r.append(d)
     return r
 

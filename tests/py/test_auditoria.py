@@ -50,9 +50,9 @@ class Auditoria(CopiaSkill):
         self.assertEqual(self.py("autoaprimorar.py", "--check").returncode, 2)
 
     def test_linha_de_uso_com_tipos_errados_nao_derruba(self):
-        (self.st / "uso.jsonl").write_text('{"quando": 5, "projeto": 3}\n', encoding="utf-8")
+        (self.st / "uso.jsonl").write_text('{"quando": 5, "projeto": 3}\n' * 50, encoding="utf-8")
         r = self.py("autoaprimorar.py", "--check")
-        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.returncode, 0, "linha sem data válida não conta como uso: " + r.stderr)
 
     def test_ler_texto_espera_a_troca_do_arquivo(self):
         import sys
