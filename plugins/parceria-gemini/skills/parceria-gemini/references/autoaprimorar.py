@@ -18,7 +18,7 @@ Pedido: por padrão (staging) copia 8 arquivos (SKILL.md, habilidade, agy-detalh
 propostas/revisao-atual/ e manda o Gemini lê-los com --add-dir (DIR:); com --embutir cola só SKILL.md e a habilidade no pedido (abaixo do teto) (cópia compactada sem perda: LF, sem espaços finais nem linhas vazias repetidas).
 Saída: exit 0 = nada a fazer; exit 2 = gatilho atingido (--check) ou pedido pronto (PEDIDO:/SAIDA:[/DIR:]). Avisos no stderr.
 """
-import datetime, json, os, re, shutil, sys, time
+import collections, datetime, json, os, re, shutil, sys, time
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
@@ -235,7 +235,7 @@ USO_CLI = ("uso: python autoaprimorar.py [--check|--force|--status [--curto]|--m
 def proposta_pendente(est):
     """Nome da proposta já gerada que ainda espera --marcar ou --descartar, ou ""."""
     nome = est.get("proposta")
-    if not est.get("pedido_em") or not isinstance(nome, str) or not nome:
+    if not (isinstance(est.get("pedido_em"), str) and est["pedido_em"] and isinstance(nome, str) and nome):
         return ""
     return nome if (ST / "propostas" / Path(nome).name).is_file() else ""
 
@@ -244,8 +244,15 @@ def so_novos(est, pend, usos):
     """Com proposta esperando o usuário, só conta o que chegou depois dela: sem isso, cada uso pediria a mesma revisão de novo."""
     if not proposta_pendente(est):
         return pend, usos
-    inc = {str(x).strip() for x in est.get("incluidas") or []}
-    return [p for p in pend if p.strip() not in inc], [u for u in usos if u.get("quando", "") > est["pedido_em"]]
+    # contagem, não conjunto: a mesma falha [auto] repetida no mesmo dia gera linhas iguais, e as novas precisam contar
+    inc = collections.Counter(str(x).strip() for x in (est["incluidas"] if isinstance(est.get("incluidas"), list) else []))
+    novas = []
+    for p in pend:
+        if inc[p.strip()] > 0:
+            inc[p.strip()] -= 1
+        else:
+            novas.append(p)
+    return novas, [u for u in usos if str(u.get("quando") or "") > est["pedido_em"]]
 
 
 def gatilho_atingido(pend=None, usos=None):

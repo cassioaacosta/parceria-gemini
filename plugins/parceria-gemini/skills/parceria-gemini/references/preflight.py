@@ -31,8 +31,8 @@ PADROES = [
     ("token do Mercado Pago", re.compile(_B + r"APP_USR-\d{10,}-\d{6}-[0-9a-f]{32}-\d+")),
     ("chave do Supabase", re.compile(_B + r"(?:sbp_[0-9a-f]{40}|sb_secret_(?![xX]{6})[A-Za-z0-9_-]{20,})")),
     ("token do Notion", re.compile(_B + r"ntn_(?![xX]{6})[A-Za-z0-9]{40,}")),
-    ("token da Meta", re.compile(_B + r"EAA(?!A)(?=[A-Za-z]{0,80}[0-9])[A-Za-z0-9]{100,}")),
-    ("assinatura SAS do Azure", re.compile(r"[?&](?:amp;)?sig=(?:[A-Za-z0-9+/]|%2[BbFf]){40,}(?:=|%3[Dd])")),
+    ("token da Meta", re.compile(_B + r"EAA(?!AAA)(?=[A-Za-z]{0,80}[0-9])[A-Za-z0-9]{100,}")),
+    ("assinatura SAS do Azure", re.compile(r"[?&](?:amp;)?sig=(?![xX]{6})(?:[A-Za-z0-9+/]|%2[BbFf]){40,}(?:=|%3[Dd])")),
     ("token do Slack", re.compile(_B + r"xox[abposr]-[A-Za-z0-9-]{10,}")),
     ("token do GitLab", re.compile(_B + r"glpat-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
     ("token do npm", re.compile(_B + r"npm_(?![xX]{6})[A-Za-z0-9]{36}(?![A-Za-z0-9])")),
@@ -52,7 +52,7 @@ PADROES = [
 ]
 # Valores de exemplo que não contam: <...>, $VAR, ${...}, ***, "your...", "example", "changeme"...
 # %21, %40...: senha codificada em URL, não modelo. Modelos com %: %VAR%, %s, %(nome)s.
-_PH = r"(?![<$*{\[]|%(?![0-9A-Fa-f]{2})|%[A-Za-z_]\w*%(?![0-9A-Za-z])|\.\.\.|(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|seu_|sua_))"
+_PH = r"(?![<$*{\[]|%(?!%?[0-9A-Fa-f]{2})|%\d+[sd](?=@)|%%?[A-Za-z_][\w-]*%%?(?=[@\s\x22\x27`<>;,&)/:]|$)|\.\.\.|(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|seu_|sua_))"
 # Pares de desenvolvimento conhecidos: só estes, e só em localhost/127.0.0.1 exatos, não contam como credencial.
 PARES_PADRAO = {("postgres", "postgres"), ("root", "root"), ("admin", "admin"), ("user", "user"), ("test", "test"),
                 ("guest", "guest"), ("mysql", "mysql"), ("mongo", "mongo"), ("redis", "redis"), ("minioadmin", "minioadmin")}
@@ -466,10 +466,13 @@ def _partes(p):
     return {x.lower() for x in Path(p).parts}
 
 
+def _casas(home):
+    return {c for c in (home, os.environ.get("USERPROFILE", ""), os.path.expanduser("~")) if c} if home else set()
+
+
 def pastas_de_home(home):
     """Caminhos reais das pastas de credenciais e de ferramentas do usuário (inclui o perfil do Windows, se HOME apontar para outro lugar)."""
-    casas = {home, os.environ.get("USERPROFILE", ""), os.path.expanduser("~")} if home else set()
-    return {norm(os.path.join(c, n)) for c in casas if c for n in CREDENCIAIS | FERRAMENTAS}
+    return {norm(os.path.join(c, n)) for c in _casas(home) for n in CREDENCIAIS | FERRAMENTAS}
 
 
 def pasta_proibida(d, home, agy_dir):
@@ -480,7 +483,7 @@ def pasta_proibida(d, home, agy_dir):
         nh = norm(home)
         if dentro(nh, nd):
             return "pasta pessoal (HOME) ou acima dela"
-        if nd == norm(os.path.join(home, ".claude")):  # só ela: o estado e as skills, dentro dela, são enviados de propósito
+        if nd in {norm(os.path.join(c, ".claude")) for c in _casas(home)}:  # só ela: o estado e as skills, dentro dela, são enviados de propósito
             return "pasta .claude de HOME (login e histórico do Claude Code)"
     # sem HOME conhecido não dá para distinguir o .gemini do usuário do de um projeto: bloqueia
     if _partes(nd) & (CREDENCIAIS if home else CREDENCIAIS | FERRAMENTAS) or any(dentro(nd, x) for x in pastas_de_home(home)):
@@ -520,6 +523,20 @@ def _decodificar(dados):
     if dados[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return dados.decode("utf-16", errors="replace")
     return None if b"\0" in dados[:8192] else dados.decode("utf-8", errors="replace")
+
+
+ASSINATURAS = (b"PK\x03\x04", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\xd0\xcf\x11\xe0", b"Rar!", b"7z\xbc\xaf")
+
+
+def pedido_binario(b):
+    """PDF, imagem, Office ou zip passado como PEDIDO. Um NUL perdido no meio de um texto não conta: o wrapper o remove e confere o resto."""
+    if b[:5] == b"%PDF-":
+        try:
+            b.decode("utf-8")
+        except UnicodeDecodeError:
+            return True
+        return b"\0" in b
+    return b.startswith(ASSINATURAS)
 
 
 def varrer(d, home="", agy_dir="", conteudo=True):
@@ -851,11 +868,13 @@ def main(argv):
     prompt = None if so_arquivos else argv[0]
     dirs, files, home, agy_dir, permitir, log, nomes_diff, agy_args = [], [], "", "", None, "", "", []
     i = 1
-    pessoais = False
+    pessoais = montado = False
     while i < len(argv):
         a = argv[i]
         if a == "--dados-pessoais":
             pessoais, i = True, i + 1
+        elif a == "--montado":  # pedido já montado pelo wrapper, que conferiu o arquivo original
+            montado, i = True, i + 1
         elif a in ("--dir", "--file", "--home", "--agy-dir", "--permitir", "--log", "--nomes-diff") and i + 1 < len(argv):
             v = argv[i + 1]
             if a == "--dir":
@@ -942,10 +961,11 @@ def main(argv):
         return 0
     try:
         bruto = Path(prompt).read_bytes()  # UTF-16 com BOM: o que o PowerShell 5 grava com > e Out-File
-        if bruto[:5] == b"%PDF-" or _decodificar(bruto) is None:  # TAM= num PDF ou Word pareceria aprovação
+        utf16 = bruto[:2] in (b"\xff\xfe", b"\xfe\xff")
+        if not montado and (bruto[:5] == b"%PDF-" or (b"\0" in bruto and not utf16)):  # TAM= num PDF ou Word pareceria aprovação
             print(f"erro: {prompt} não é texto (PDF, imagem, Office ou outro binário): conteúdo não verificado. Abra e confira você.", file=sys.stderr)
             return 64
-        s = bruto.decode("utf-16" if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
+        s = bruto.decode("utf-16" if utf16 else "utf-8", errors="replace")
     except OSError as e:
         print(f"erro: preflight não leu o pedido: {e}", file=sys.stderr)
         return 64
@@ -956,13 +976,14 @@ def main(argv):
             return 67
     onde = _localizador(s)
     binarios = []
+    sinais = []
     if pessoais:
-        sinais = [tipo for tipo, rx in PESSOAIS if rx.search(s)]
+        sinais = [tipo for tipo, rx in PESSOAIS if rx.search(s.replace("\ufeff", "\n"))]
         if sinais:
             print(f"erro: possível dado pessoal no texto ({'; '.join(sinais)}); valor não exibido. Não envie: tire o que identifica a pessoa e repita. "
-                  "Só siga se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição).", file=sys.stderr)
-            return 67
-        print("aviso: nenhum sinal conhecido de dado pessoal, mas nome solto, endereço e história clínica não são reconhecidos: leia o texto.", file=sys.stderr)
+                  "Se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição), repita sem --dados-pessoais: os segredos continuam conferidos.", file=sys.stderr)
+        else:
+            print("aviso: nenhum sinal conhecido de dado pessoal, mas nome solto, endereço e história clínica não são reconhecidos: leia o texto.", file=sys.stderr)
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     for d in dirs:
         r = varrer(d, home, agy_dir)
@@ -1005,6 +1026,8 @@ def main(argv):
             except OSError as e:
                 print(f"erro: não consegui registrar a liberação ({e}); nada enviado.", file=sys.stderr)
                 return 67
+    if sinais:
+        return 67
     print(f"TAM={tamanho(s, agy_args)}")
     return 0
 

@@ -107,7 +107,11 @@ def montar(argv):
             err("erro: wrapper_util.py: opção desconhecida: %s" % o); return 64
         i += 1 + n
     with open(pedido, "rb") as fh:
-        prompt = texto_arquivo(fh.read()).lstrip("\ufeff")  # UTF-16 sem converter chegaria ilegível ao preflight, e a senha passaria
+        bruto = fh.read()
+    from preflight import pedido_binario
+    if pedido_binario(bruto):
+        err("erro: o pedido não é texto (PDF, imagem, Office ou zip): %s. Escreva o pedido num arquivo de texto e passe o documento por --add-dir." % pedido); return 64
+    prompt = texto_arquivo(bruto).lstrip("\ufeff")  # UTF-16 sem converter chegaria ilegível ao preflight, e a senha passaria
     if not prompt.strip():
         err("erro: pedido vazio, agy não chamado. Escreva o pedido (TAREFA, CONTEXTO, FORMATO, PRONTO QUANDO) e repita."); return 64
     chars = len(prompt)

@@ -18,6 +18,9 @@ case "$MODO" in
   falhou_conv)
     printf '%s' '{"conversation_id":"conv-falha","status":"ERROR","response":"","duration_seconds":1,"num_turns":1}'
     exit 1;;
+  falhou_texto)
+    printf '%s' '{"conversation_id":"conv-err","status":"ERROR","response":"Error: backend failed","duration_seconds":1,"num_turns":1}'
+    exit 1;;
   meio_emoji)
     printf '%s' '{"conversation_id":"fake-1","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok \ud83d fim\nCONFIANÇA: alta","duration_seconds":1,"num_turns":1,"usage":{"total_tokens":10}}';;
   timeout) sleep 5;;

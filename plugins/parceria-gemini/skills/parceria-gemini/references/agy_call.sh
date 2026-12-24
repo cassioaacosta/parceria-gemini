@@ -316,7 +316,7 @@ for _x in ${PF_F[@]+"${PF_F[@]}"}; do PF+=("$_x"); done
 for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
 if [ "$STAGED" -eq 1 ] || [ -n "$DIFF_BASE" ]; then PF+=(--nomes-diff "$(to_m "$TMP/$ID.prompt.nomes")"); fi  # nomes dos arquivos do diff
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
-PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
+PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" --montado ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
 case "$PFRC" in
   0) ;;
   64|65|66|67) exit "$PFRC";;

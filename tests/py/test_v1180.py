@@ -122,11 +122,13 @@ class Rodada3(unittest.TestCase):
 
     def test_prefixos_sem_falso_positivo(self):
         for s in ("gsk_your_key_here", "sk-or-v1-...", "sk-learn-extension", "EAA" + "A" * 200, "?sig=ASSINATURA", "ntn_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-                  "postgres://u:%DB_PASS%@h/db", "postgres://u:%s@h/db", "postgres://u:%(senha)s@h/db"):
+                  "postgres://u:%DB_PASS%@h/db", "postgres://u:%s@h/db", "postgres://u:%(senha)s@h/db", "postgres://u:%DB-PASS%@h/db", "postgres://u:%02d@h/db", "Server=x;Password=%DB_PASS%;Db=y", "?sig=" + "x" * 43 + "%3D"):
             self.assertEqual(self.pega(s), [], s)
 
     def test_senha_codificada_na_url(self):
-        self.assertTrue(self.pega("postgres://admin:%21" + SENHA + "@db.interno.net:5432/x"))
+        for s in ("%21" + SENHA, "%%21" + SENHA, "%a1Pass%_99"):
+            self.assertTrue(self.pega("postgres://admin:" + s + "@db.interno.net:5432/x"), s)
+        self.assertTrue(self.pega("EAAA" + "b3dE5fG7h9" * 12))
 
     def test_cofres_pelo_nome(self):
         for n in ("senhas.kdbx", "app.jks", "x.keystore", ".pgpass", "pgpass.conf", ".htpasswd", ".credentials.json", "id_ed25519_sk"):
@@ -141,7 +143,7 @@ class Rodada3(unittest.TestCase):
                 return preflight.main([str(p), *mais]), err.getvalue()
 
     def test_binario_solto_nao_passa(self):
-        for d in (PDF, b"%PDF-1.4\nx\n", b"PK\3\4\0\0\xff"):
+        for d in (PDF, b"%PDF-1.4\nx\n", b"PK\3\4\0\0\xff", b"a" * 9000 + b"\0" * 9):
             self.assertEqual(self.solto(d)[0], 64)
 
     def test_dados_pessoais(self):
@@ -152,6 +154,24 @@ class Rodada3(unittest.TestCase):
         for s in ("CPF 111.111.111-11", "Os pacientes receberam 100 mg; n = 12345678901", "O paciente melhorou: 30%", "p. 1234-5678, 2024"):
             self.assertEqual(self.solto(s.encode(), "--dados-pessoais")[0], 0, s)
         self.assertEqual(self.solto(b"CPF 529.982.247-25")[0], 0)  # sem a opcao, o wrapper segue como antes
+
+    def test_dado_pessoal_nao_esconde_segredo(self):
+        rc, err = self.solto(("Contato: (11) 3061-7000\nDB_PASSWORD=" + SENHA + "\n").encode(), "--dados-pessoais")
+        self.assertEqual(rc, 67)
+        self.assertIn("telefone", err)
+        self.assertIn("possível segredo", err)
+        self.assertNotIn(SENHA, err)
+
+    def test_ficha_na_primeira_linha_com_bom(self):
+        self.assertEqual(self.solto(b"\xef\xbb\xbfPaciente: Fulana de Tal\n", "--dados-pessoais")[0], 67)
+
+    def test_pasta_claude_do_perfil_do_windows(self):
+        with tempfile.TemporaryDirectory() as d:
+            casa, outra = Path(d) / "u", Path(d) / "outra"
+            (casa / ".claude" / "skills").mkdir(parents=True), outra.mkdir()
+            with mock.patch.dict("os.environ", {"USERPROFILE": str(casa)}):
+                self.assertTrue(preflight.pasta_proibida(str(casa / ".claude"), str(outra), ""))
+                self.assertIsNone(preflight.pasta_proibida(str(casa / ".claude" / "skills"), str(outra), ""))
 
     def test_meio_emoji(self):
         r = registrar.sem_meio_caractere({"response": "ok \ud83d fim", "l": ["\ud83d\ude00"], "n": 1})
@@ -176,6 +196,13 @@ class PropostaPendente(unittest.TestCase):
         usos = [{"quando": "2026-12-24T09:00:00"}] * 10
         self.assertEqual(autoaprimorar.so_novos(self.est, ["- a", "- b"], usos), (["- b"], []))
         self.assertEqual(len(autoaprimorar.so_novos(self.est, [], [{"quando": "2026-12-24T11:00:00"}] * 10)[1]), 10)
+
+    def test_falha_igual_no_mesmo_dia_conta(self):
+        self.assertEqual(autoaprimorar.so_novos(self.est, ["- a"] * 4, [])[0], ["- a"] * 3)
+
+    def test_estado_com_tipo_errado_nao_quebra(self):
+        self.assertEqual(autoaprimorar.so_novos(dict(self.est, pedido_em=123), ["- a"], [])[0], ["- a"])
+        self.assertEqual(autoaprimorar.so_novos(dict(self.est, incluidas="x"), ["- a"], [{"quando": None}]), (["- a"], []))
 
     def test_proposta_fechada_ou_apagada_volta_a_contar(self):
         self.assertEqual(autoaprimorar.so_novos({"ultima": ""}, ["- a"], [1])[0], ["- a"])

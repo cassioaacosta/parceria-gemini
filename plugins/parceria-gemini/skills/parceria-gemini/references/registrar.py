@@ -214,7 +214,7 @@ def main():
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
             projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1",
-                                  rc == 3 or (rc in (1, 69) and not resposta.strip()))
+                                  rc in (1, 3, 69) or (rc == 124 and not resposta.strip()))
         licao = extrair_licao(resposta) if rc == 0 and not fora else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")

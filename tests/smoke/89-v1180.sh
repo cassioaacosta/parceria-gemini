@@ -20,6 +20,10 @@ w89 "$D89/u16b.md" "$D89/r.md"; [ $RC -eq 0 ] && grep -q "ação limpa" "$T/args
 printf '\377\376' > "$D89/u16v.md"; w89 "$D89/u16v.md" "$D89/r.md"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: pedido só com a marca UTF-16 é vazio (rc=$RC)"
 conv89() { python -c 'import json,sys;print(json.load(open(sys.argv[1],encoding="utf-8"))["conversation_id"])' "$(cpm "$ST/projetos/p-89.json")" | tr -d '\r'; }
 FAKE_CONV=conv-boa run --projeto p-89; FAKE_MODO=falhou_conv run --projeto p-89 --novo; [ $RC -ne 0 ] && [ "$(conv89)" = conv-boa ]; t $? "1.18.0: conversa nova que falha não troca a boa do projeto (rc=$RC, $(conv89))"
+FAKE_MODO=timeout_agy run --projeto p-89 --novo; [ $RC -eq 124 ] && [ "$(conv89)" = conv-boa ]; t $? "1.18.0: tempo esgotado sem resposta não troca a conversa (rc=$RC, $(conv89))"
+FAKE_MODO=falhou_texto run --projeto p-89 --novo; [ $RC -eq 1 ] && [ "$(conv89)" = conv-boa ]; t $? "1.18.0: erro com texto na resposta não troca a conversa (rc=$RC, $(conv89))"
+printf '%%PDF-1.4: explique este cabeçalho\n' > "$D89/p.md"; w89 "$D89/p.md" "$D89/r.md" --seco; [ $RC -eq 0 ]; t $? "1.18.0: texto que começa com %PDF- não é barrado (rc=$RC)"
+printf 'PK\003\004\000\000\377' > "$D89/x.zip"; w89 "$D89/x.zip" "$D89/r.md"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q "x.zip" "$T/err.txt"; t $? "1.18.0: zip como pedido é barrado (rc=$RC)"
 FAKE_CONV=conv-nova run --projeto p-89 --novo; [ $RC -eq 0 ] && [ "$(conv89)" = conv-nova ]; t $? "1.18.0: conversa nova que deu certo é adotada (rc=$RC)"
 U89=$(usos); FAKE_MODO=meio_emoji run; [ $RC -eq 0 ] && grep -q "CONFIANÇA: alta" "$T/resp.md" && [ "$(usos)" = $((U89+1)) ]; t $? "1.18.0: meio emoji não apaga a resposta nem o registro (rc=$RC)"
 mkdir -p "$ST/propostas"; echo x > "$ST/propostas/p89.md"; cp "$ST/.estado.json" "$D89/estado.bak" 2>/dev/null
