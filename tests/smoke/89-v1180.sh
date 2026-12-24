@@ -10,3 +10,22 @@ nova; run -f "$D89/nao.txt"; [ $RC -eq 66 ] && grep -q "Confira o caminho" "$T/e
 nova; run -f "$D89/pasta/laudo.pdf"; [ $RC -eq 64 ] && grep -q "pasta só dele" "$T/err.txt"; t $? "1.18.0: binário no -f diz o que fazer (rc=$RC)"
 FAKE_MODO=headless_negou run; [ $RC -eq 69 ] && grep -q "o agy disse: .*permission denied" "$T/err.txt"; t $? "1.18.0: 69 mostra a mensagem do agy (rc=$RC)"
 nova; printf '' | FAKE_LOG="$T/args.log" bash "$W" - "$D89/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 64 ] && grep -q "vazio na entrada padrão" "$T/err.txt" && ! grep -q "stdin e repita" "$T/err.txt"; t $? "1.18.0: entrada padrão vazia não manda editar o temporário (rc=$RC)"
+# rodada de notas de 24/12/2026
+S89="S3nh4""Forte9"
+printf '\377\376' > "$D89/u16.md"; printf '[CLAUDE→GEMINI] x\nDB_PASSWORD=%s\n' "$S89" | iconv -f UTF-8 -t UTF-16LE >> "$D89/u16.md"
+w89 "$D89/u16.md" "$D89/r.md"; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: pedido UTF-16 com senha é barrado (rc=$RC)"
+w89 "$D89/u16.md" "$D89/r.md" -f "$T/pedido.md"; [ $RC -eq 67 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: pedido UTF-16 com senha e -f é barrado (rc=$RC)"
+printf '\377\376' > "$D89/u16b.md"; printf '[CLAUDE→GEMINI] ação limpa\n' | iconv -f UTF-8 -t UTF-16LE >> "$D89/u16b.md"
+w89 "$D89/u16b.md" "$D89/r.md"; [ $RC -eq 0 ] && grep -q "ação limpa" "$T/args.log"; t $? "1.18.0: pedido UTF-16 limpo chega legível ao agy (rc=$RC)"
+printf '\377\376' > "$D89/u16v.md"; w89 "$D89/u16v.md" "$D89/r.md"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: pedido só com a marca UTF-16 é vazio (rc=$RC)"
+conv89() { python -c 'import json,sys;print(json.load(open(sys.argv[1],encoding="utf-8"))["conversation_id"])' "$(cpm "$ST/projetos/p-89.json")" | tr -d '\r'; }
+FAKE_CONV=conv-boa run --projeto p-89; FAKE_MODO=falhou_conv run --projeto p-89 --novo; [ $RC -ne 0 ] && [ "$(conv89)" = conv-boa ]; t $? "1.18.0: conversa nova que falha não troca a boa do projeto (rc=$RC, $(conv89))"
+FAKE_CONV=conv-nova run --projeto p-89 --novo; [ $RC -eq 0 ] && [ "$(conv89)" = conv-nova ]; t $? "1.18.0: conversa nova que deu certo é adotada (rc=$RC)"
+U89=$(usos); FAKE_MODO=meio_emoji run; [ $RC -eq 0 ] && grep -q "CONFIANÇA: alta" "$T/resp.md" && [ "$(usos)" = $((U89+1)) ]; t $? "1.18.0: meio emoji não apaga a resposta nem o registro (rc=$RC)"
+mkdir -p "$ST/propostas"; echo x > "$ST/propostas/p89.md"; cp "$ST/.estado.json" "$D89/estado.bak" 2>/dev/null
+printf '{"ultima":"","versao":"1.0","pedido_em":"2099-01-01T00:00:00","proposta":"p89.md","incluidas":[]}' > "$ST/.estado.json"
+cp "$ST/licoes.md" "$D89/licoes.bak" 2>/dev/null; : > "$ST/licoes.md"
+for _ in 1 2 3 4 5 6 7 8 9 10 11; do printf '{"quando":"2026-12-24T10:00:00","exit":0}\n'; done >> "$ST/uso.jsonl"
+nova; FAKE_LOG="$T/args.log" bash "$REF/autoaprimorar.sh" > "$T/out.txt" 2>"$T/err.txt"; RC=$?; [ $RC -eq 0 ] && grep -q "aguarda a decisão" "$T/out.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: proposta pendente não gera outra revisão (rc=$RC)"
+rm -f "$ST/propostas/p89.md" "$ST/.estado.json"; [ -f "$D89/estado.bak" ] && cp "$D89/estado.bak" "$ST/.estado.json"; [ -f "$D89/licoes.bak" ] && cp "$D89/licoes.bak" "$ST/licoes.md"
+true

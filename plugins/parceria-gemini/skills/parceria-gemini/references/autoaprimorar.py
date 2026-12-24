@@ -232,8 +232,28 @@ USO_CLI = ("uso: python autoaprimorar.py [--check|--force|--status [--curto]|--m
            "|--arquivar-local|--confirmar PEDIDO] [--embutir]")
 
 
+def proposta_pendente(est):
+    """Nome da proposta já gerada que ainda espera --marcar ou --descartar, ou ""."""
+    nome = est.get("proposta")
+    if not est.get("pedido_em") or not isinstance(nome, str) or not nome:
+        return ""
+    return nome if (ST / "propostas" / Path(nome).name).is_file() else ""
+
+
+def so_novos(est, pend, usos):
+    """Com proposta esperando o usuário, só conta o que chegou depois dela: sem isso, cada uso pediria a mesma revisão de novo."""
+    if not proposta_pendente(est):
+        return pend, usos
+    inc = {str(x).strip() for x in est.get("incluidas") or []}
+    return [p for p in pend if p.strip() not in inc], [u for u in usos if u.get("quando", "") > est["pedido_em"]]
+
+
 def gatilho_atingido(pend=None, usos=None):
-    """5+ lições pendentes OU 10+ usos desde a última consolidação OU 3+ problemas [auto] relevantes (timeout não conta)."""
+    """5+ lições pendentes OU 10+ usos desde a última consolidação OU 3+ problemas [auto] relevantes (timeout não conta).
+    Sem argumentos, desconta o que já foi a uma proposta pendente."""
+    if pend is None and usos is None:
+        est = estado()
+        pend, usos = so_novos(est, pendentes(), usos_desde(est["ultima"]))
     if pend is None:
         pend = pendentes()
     if usos is None:
@@ -401,12 +421,17 @@ def main():
                 print(g)
         if antigos:
             print(aviso_antigos(antigos))
+        if proposta_pendente(est):
+            print(f"Proposta aguardando decisão: {est['proposta']}")
         for p in pend:
             print("  " + p)
         return 0
 
-    gatilho = gatilho_atingido(pend, usos)
+    gatilho = gatilho_atingido(*so_novos(est, pend, usos))
     if not gatilho and "--force" not in args:
+        if proposta_pendente(est):
+            print(f"Proposta {est['proposta']} aguarda a decisão do usuário (depois: --marcar ou --descartar). Nenhuma revisão nova.")
+            return 0
         print("Abaixo do gatilho (5 lições, 10 usos ou 3 problemas automáticos). Nada a fazer.")
         return 0
 

@@ -355,7 +355,7 @@ def _registrar_uso(n, novo, sc, u, cego=False, recusa=False):
         d["cegas"] = cegas = (cegas + [cid])[-20:]
     if cego or cid in cegas:  # revisão cega, ou a 2ª rodada dela com --resume: não vira a conversa do projeto
         cid = sc = None
-    if recusa and cid != d["conversation_id"]:  # conversa nova que nasceu recusada: a próxima chamada não a retoma
+    if recusa and cid != d["conversation_id"]:  # conversa nova recusada ou que falhou sem resposta: a próxima chamada não a retoma
         cid = sc = None
     if cid:
         if novo or cid != d["conversation_id"]:

@@ -5,7 +5,7 @@ from unittest import mock
 from base import RAIZ, SKILL
 
 sys.path.insert(0, str(SKILL / "references"))
-import preflight, registrar  # noqa: E402
+import autoaprimorar, preflight, registrar  # noqa: E402
 
 SENHA = "S3nh4" + "Forte9"
 PDF = b"%PDF-1.4\n\0\0(senha)\n"
@@ -104,6 +104,83 @@ class Rota(unittest.TestCase):
             self.assertIn("NotebookLM", t.split("---")[1])
             self.assertIn("notebook.google.com", t)
         self.assertIn("references/notebook.md", code)
+
+
+class Rodada3(unittest.TestCase):
+    """Itens da rodada de notas de 24/12/2026."""
+
+    def pega(self, s):
+        return [t for t, _ in preflight.achar_todos(s)]
+
+    def test_prefixos_de_chave(self):
+        h = "0123456789abcdef"
+        for s in ("gsk_" + "aB3dE5fG7h" * 5, "sk-or-v1-" + h * 4, "sk-" + h * 2, "xai-" + "aB3dE5fG7h" * 8,
+                  "APP_USR-1234567890123456-122412-" + h * 2 + "-123456789", "sbp_" + h * 2 + h[:8],
+                  "sb_secret_" + "aB3dE5fG7h" * 3, "ntn_" + "aB3dE5fG7h" * 5, "EAA" + "Bb3dE5fG7h" * 12,
+                  "https://x.blob.core.windows.net/c?sv=2024&sig=" + "aB3dE5fG7h" * 4 + "abc%3D"):
+            self.assertTrue(self.pega("valor " + s + " fim"), s[:12])
+
+    def test_prefixos_sem_falso_positivo(self):
+        for s in ("gsk_your_key_here", "sk-or-v1-...", "sk-learn-extension", "EAA" + "A" * 200, "?sig=ASSINATURA", "ntn_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                  "postgres://u:%DB_PASS%@h/db", "postgres://u:%s@h/db", "postgres://u:%(senha)s@h/db"):
+            self.assertEqual(self.pega(s), [], s)
+
+    def test_senha_codificada_na_url(self):
+        self.assertTrue(self.pega("postgres://admin:%21" + SENHA + "@db.interno.net:5432/x"))
+
+    def test_cofres_pelo_nome(self):
+        for n in ("senhas.kdbx", "app.jks", "x.keystore", ".pgpass", "pgpass.conf", ".htpasswd", ".credentials.json", "id_ed25519_sk"):
+            self.assertTrue(preflight.nome_sensivel(n), n)
+
+    def solto(self, dados, *mais):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.md"
+            p.write_bytes(dados)
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                return preflight.main([str(p), *mais]), err.getvalue()
+
+    def test_binario_solto_nao_passa(self):
+        for d in (PDF, b"%PDF-1.4\nx\n", b"PK\3\4\0\0\xff"):
+            self.assertEqual(self.solto(d)[0], 64)
+
+    def test_dados_pessoais(self):
+        for s in ("CPF 529.982.247-25", "ligar (85) 98765-4321", "Paciente: Fulana de Tal", "- **Data de nascimento:** 01/02/1980"):
+            rc, err = self.solto(s.encode(), "--dados-pessoais")
+            self.assertEqual(rc, 67, s)
+            self.assertNotIn("529.982", err)
+        for s in ("CPF 111.111.111-11", "Os pacientes receberam 100 mg; n = 12345678901", "O paciente melhorou: 30%", "p. 1234-5678, 2024"):
+            self.assertEqual(self.solto(s.encode(), "--dados-pessoais")[0], 0, s)
+        self.assertEqual(self.solto(b"CPF 529.982.247-25")[0], 0)  # sem a opcao, o wrapper segue como antes
+
+    def test_meio_emoji(self):
+        r = registrar.sem_meio_caractere({"response": "ok \ud83d fim", "l": ["\ud83d\ude00"], "n": 1})
+        self.assertEqual(r["response"], "ok \ufffd fim")
+        self.assertEqual(r["l"], ["\U0001f600"])
+        r["response"].encode("utf-8")
+
+
+class PropostaPendente(unittest.TestCase):
+    def setUp(self):
+        self._t = tempfile.TemporaryDirectory()
+        self.addCleanup(self._t.cleanup)
+        st = Path(self._t.name)
+        (st / "propostas").mkdir()
+        (st / "propostas" / "p.md").write_text("x", encoding="utf-8")
+        q = mock.patch.object(autoaprimorar, "ST", st)
+        q.start()
+        self.addCleanup(q.stop)
+        self.est = {"ultima": "", "pedido_em": "2026-12-24T10:00:00", "proposta": "p.md", "incluidas": ["- a"]}
+
+    def test_so_conta_o_que_e_novo(self):
+        usos = [{"quando": "2026-12-24T09:00:00"}] * 10
+        self.assertEqual(autoaprimorar.so_novos(self.est, ["- a", "- b"], usos), (["- b"], []))
+        self.assertEqual(len(autoaprimorar.so_novos(self.est, [], [{"quando": "2026-12-24T11:00:00"}] * 10)[1]), 10)
+
+    def test_proposta_fechada_ou_apagada_volta_a_contar(self):
+        self.assertEqual(autoaprimorar.so_novos({"ultima": ""}, ["- a"], [1])[0], ["- a"])
+        (autoaprimorar.ST / "propostas" / "p.md").unlink()
+        self.assertEqual(autoaprimorar.so_novos(self.est, ["- a"], [])[0], ["- a"])
 
 
 if __name__ == "__main__":

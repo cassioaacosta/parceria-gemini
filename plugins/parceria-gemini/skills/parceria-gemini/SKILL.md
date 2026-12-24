@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão ou pesquisa web pelo Gemini, caderno do "NotebookLM" (Gemini Notebook), #retro e [GEMINI→CLAUDE]; a web do Gemini só para apps Google, Deep Research e imagens. Não use para fatos simples, código trivial ou segredos.'
+description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão ou pesquisa web pelo Gemini, "NotebookLM" (perguntas com citação ou mapa mental de vários documentos), #retro e [GEMINI→CLAUDE]; web só para apps Google, Deep Research e imagens. Não use para fatos simples ou segredos.'
 ---
 
 # Parceria Claude ⇄ Gemini — v1.18.0
@@ -29,7 +29,7 @@ Faça direto por padrão. Chame o Gemini quando o usuário pedir ou quando um ol
 | Pergunta curta cuja resposta você confere num passo | agy | `--nivel barato` |
 | Segunda opinião, revisão de um diff ou documento, pesquisa atual | agy | `--nivel padrao` (com `--web` na pesquisa); **na dúvida, este** |
 | Release, segurança, migração de dados, arquitetura difícil de desfazer; o usuário pediu esforço máximo; ou o `padrao` voltou raso no ponto que decide | agy | `--nivel caro`; em revisão, siga o par às cegas de `references/delegacao.md` |
-| Perguntar a um conjunto de documentos com citação, ou gerar áudio, slides ou mapa mental deles; o usuário citou NotebookLM | Gemini Notebook | navegador, com `references/notebook.md` |
+| Perguntar a um conjunto de documentos com citação, ou gerar áudio, slides ou mapa mental deles | Gemini Notebook | navegador, com `references/notebook.md`; se o usuário não citou o Notebook, sugira antes em 1 linha |
 | Edição fechada, com a lista de arquivos conhecida | agy | `--editar`, com o pedido de `references/delegacao.md`; você roda os testes e revisa o diff |
 
 Subagentes do Claude servem para busca ampla da qual só importa a conclusão ou para partes que não dividem arquivos, quando o ambiente permitir abri-los. Uma chamada por vez em cada `--projeto`.
@@ -95,5 +95,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo.
+- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo; mais formatos de chave e cofres de senha barrados; conversa nova que falha não troca a do projeto.
 Anteriores: `references/changelog.md`.

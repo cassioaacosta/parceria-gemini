@@ -26,7 +26,13 @@ PADROES = [
     ("chave de conta de serviço GCP", re.compile(r"\"private_key_id\"\s*:\s*\"[0-9a-f]{40}\"")),
     ("chave de API do Google", re.compile(_B + r"AIza[0-9A-Za-z_-]{35}(?![0-9A-Za-z_-])")),
     ("token do GitHub", re.compile(_B + r"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")),
-    ("chave de IA", re.compile(_B + r"(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?(?=[A-Za-z0-9_-]{0,200}[0-9])(?=[A-Za-z0-9_-]{0,200}[A-Z])[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,})")),
+    ("chave de IA", re.compile(_B + r"(?:sk-ant-[A-Za-z0-9_-]{20,}|sk-(?:proj-)?(?=[A-Za-z0-9_-]{0,200}[0-9])(?=[A-Za-z0-9_-]{0,200}[A-Z])[A-Za-z0-9_-]{32,}|hf_[A-Za-z0-9]{30,}"
+                                   r"|sk-or-v1-[0-9a-f]{64}|sk-[0-9a-f]{32}(?![A-Za-z0-9_-])|gsk_(?![xX]{6})[A-Za-z0-9]{40,}|xai-(?![xX]{6})[A-Za-z0-9]{60,})")),
+    ("token do Mercado Pago", re.compile(_B + r"APP_USR-\d{10,}-\d{6}-[0-9a-f]{32}-\d+")),
+    ("chave do Supabase", re.compile(_B + r"(?:sbp_[0-9a-f]{40}|sb_secret_(?![xX]{6})[A-Za-z0-9_-]{20,})")),
+    ("token do Notion", re.compile(_B + r"ntn_(?![xX]{6})[A-Za-z0-9]{40,}")),
+    ("token da Meta", re.compile(_B + r"EAA(?!A)(?=[A-Za-z]{0,80}[0-9])[A-Za-z0-9]{100,}")),
+    ("assinatura SAS do Azure", re.compile(r"[?&](?:amp;)?sig=(?:[A-Za-z0-9+/]|%2[BbFf]){40,}(?:=|%3[Dd])")),
     ("token do Slack", re.compile(_B + r"xox[abposr]-[A-Za-z0-9-]{10,}")),
     ("token do GitLab", re.compile(_B + r"glpat-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
     ("token do npm", re.compile(_B + r"npm_(?![xX]{6})[A-Za-z0-9]{36}(?![A-Za-z0-9])")),
@@ -45,7 +51,8 @@ PADROES = [
     ("JWT", re.compile(_B + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
 ]
 # Valores de exemplo que não contam: <...>, $VAR, ${...}, ***, "your...", "example", "changeme"...
-_PH = r"(?![<$*{%\[]|\.\.\.|(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|seu_|sua_))"
+# %21, %40...: senha codificada em URL, não modelo. Modelos com %: %VAR%, %s, %(nome)s.
+_PH = r"(?![<$*{\[]|%(?![0-9A-Fa-f]{2})|%[A-Za-z_]\w*%(?![0-9A-Za-z])|\.\.\.|(?i:your|example|exemplo|placeholder|changeme|dummy|redacted|xxxx|seu_|sua_))"
 # Pares de desenvolvimento conhecidos: só estes, e só em localhost/127.0.0.1 exatos, não contam como credencial.
 PARES_PADRAO = {("postgres", "postgres"), ("root", "root"), ("admin", "admin"), ("user", "user"), ("test", "test"),
                 ("guest", "guest"), ("mysql", "mysql"), ("mongo", "mongo"), ("redis", "redis"), ("minioadmin", "minioadmin")}
@@ -419,8 +426,8 @@ MAX_ARQ_F = 100 * 1024  # teto pré-leitura de -f (32767 UTF-16 <= 98301 bytes U
 CREDENCIAIS = {".ssh", ".aws", ".gnupg", ".kube"}  # bloqueio duro em qualquer lugar
 FERRAMENTAS = {".gemini", ".docker"}  # duro só como filhos diretos de HOME; num projeto, liberável
 NOMES_EXATOS = {".env", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", ".npmrc", ".netrc", "_netrc",
-                ".pypirc", ".git-credentials", ".envrc", "secrets.yaml", "secrets.yml"}
-EXTENSOES = (".pem", ".key", ".p12", ".pfx", ".ppk")
+                ".pgpass", "pgpass.conf", ".htpasswd", ".credentials.json", "id_ecdsa_sk", "id_ed25519_sk", ".pypirc", ".git-credentials", ".envrc", "secrets.yaml", "secrets.yml"}
+EXTENSOES = (".pem", ".key", ".p12", ".pfx", ".ppk", ".kdbx", ".kdb", ".jks", ".keystore")
 # Só esgotamento declarado (ou HTTP 429); "quota project", "rate limit info" e parecidos não trocam o modelo.
 _NAO_FALSO = r"(?![\"']?\s*[:=]\s*[\"']?(?:false|no\b|0))"
 COTA_RE = re.compile(
@@ -473,6 +480,8 @@ def pasta_proibida(d, home, agy_dir):
         nh = norm(home)
         if dentro(nh, nd):
             return "pasta pessoal (HOME) ou acima dela"
+        if nd == norm(os.path.join(home, ".claude")):  # só ela: o estado e as skills, dentro dela, são enviados de propósito
+            return "pasta .claude de HOME (login e histórico do Claude Code)"
     # sem HOME conhecido não dá para distinguir o .gemini do usuário do de um projeto: bloqueia
     if _partes(nd) & (CREDENCIAIS if home else CREDENCIAIS | FERRAMENTAS) or any(dentro(nd, x) for x in pastas_de_home(home)):
         return "pasta de credenciais (.ssh/.aws/.gnupg/.kube, ou .gemini/.docker de HOME)"
@@ -805,6 +814,21 @@ def _avisar_binarios(arqs):
         print(f"  … e mais {len(arqs) - 10}", file=sys.stderr)
 
 
+def _cpf_valido(s):
+    n = [int(c) for c in s if c.isdigit()]
+    return len(n) == 11 and len(set(n)) > 1 and all(
+        sum(a * b for a, b in zip(n[:k], range(k + 1, 1, -1))) * 10 % 11 % 10 == n[k] for k in (9, 10))
+
+
+PESSOAIS = [
+    ("CPF", _Filtrado(re.compile(r"(?<![\d.,/-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d/-])"), lambda _s, m: _cpf_valido(m[0]))),
+    ("telefone", re.compile(r"(?<![\d(])(?:\+?55[ -]?)?(?:\([1-9]\d\)[ ]?|[1-9]\d[ ])9?\d{4}-\d{4}(?!\d)")),
+    ("ficha de pessoa (paciente, prontuário, nascimento...)", re.compile(
+        r"(?im)^[ \t>*#|_-]{0,8}(?:nome(?: completo| d[oa] paciente)?|paciente|prontu[áa]rio|n[ºo°.]{1,2} do prontu[áa]rio|data de nascimento|nascimento|dn|cart[ãa]o sus|cns|rg|conv[êe]nio)"
+        r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]")),
+]
+
+
 def _emitir_erros_arquivos(arqs):
     for a in arqs[:50]:
         onde = "em" if a.startswith(("-f: ", "diff: ")) else "na pasta enviada:"
@@ -827,9 +851,12 @@ def main(argv):
     prompt = None if so_arquivos else argv[0]
     dirs, files, home, agy_dir, permitir, log, nomes_diff, agy_args = [], [], "", "", None, "", "", []
     i = 1
+    pessoais = False
     while i < len(argv):
         a = argv[i]
-        if a in ("--dir", "--file", "--home", "--agy-dir", "--permitir", "--log", "--nomes-diff") and i + 1 < len(argv):
+        if a == "--dados-pessoais":
+            pessoais, i = True, i + 1
+        elif a in ("--dir", "--file", "--home", "--agy-dir", "--permitir", "--log", "--nomes-diff") and i + 1 < len(argv):
             v = argv[i + 1]
             if a == "--dir":
                 dirs.append(v)
@@ -915,6 +942,9 @@ def main(argv):
         return 0
     try:
         bruto = Path(prompt).read_bytes()  # UTF-16 com BOM: o que o PowerShell 5 grava com > e Out-File
+        if bruto[:5] == b"%PDF-" or _decodificar(bruto) is None:  # TAM= num PDF ou Word pareceria aprovação
+            print(f"erro: {prompt} não é texto (PDF, imagem, Office ou outro binário): conteúdo não verificado. Abra e confira você.", file=sys.stderr)
+            return 64
         s = bruto.decode("utf-16" if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
     except OSError as e:
         print(f"erro: preflight não leu o pedido: {e}", file=sys.stderr)
@@ -926,6 +956,13 @@ def main(argv):
             return 67
     onde = _localizador(s)
     binarios = []
+    if pessoais:
+        sinais = [tipo for tipo, rx in PESSOAIS if rx.search(s)]
+        if sinais:
+            print(f"erro: possível dado pessoal no texto ({'; '.join(sinais)}); valor não exibido. Não envie: tire o que identifica a pessoa e repita. "
+                  "Só siga se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição).", file=sys.stderr)
+            return 67
+        print("aviso: nenhum sinal conhecido de dado pessoal, mas nome solto, endereço e história clínica não são reconhecidos: leia o texto.", file=sys.stderr)
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     for d in dirs:
         r = varrer(d, home, agy_dir)

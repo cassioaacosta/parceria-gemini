@@ -39,6 +39,15 @@ def extrair_licao(texto):
     return None if norm in VAZIO_LICAO else projetos.limpar(valor)
 
 
+def sem_meio_caractere(v):
+    """Meio emoji (\\ud83d sem o par) no JSON do agy vira U+FFFD: em UTF-8 ele derrubaria a gravação e a resposta inteira."""
+    if isinstance(v, str):
+        return v.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if isinstance(v, dict):
+        return {sem_meio_caractere(k): sem_meio_caractere(x) for k, x in v.items()}
+    return [sem_meio_caractere(x) for x in v] if isinstance(v, list) else v
+
+
 def ler(p):
     try:
         return Path(p).read_text(encoding="utf-8", errors="replace")
@@ -133,7 +142,7 @@ def main():
     resposta, conv, status, usage = "", None, "ERRO", None
     fora_resposta = out  # o que o agy disse além da resposta: citar um erro no texto da resposta não é ter o erro
     try:
-        d = json.loads(out)
+        d = sem_meio_caractere(json.loads(out))
         if isinstance(d, dict):
             resposta = d.get("response") or ""
             if not isinstance(resposta, str):
@@ -204,7 +213,8 @@ def main():
             marca = f"agy [auto:{projetos.slug(projeto)[:40]}]" if projeto else "agy [auto]"
             _append_licao(f"- {hoje} | {marca} | {problema} | [pendente]")
         if projeto:
-            projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1", rc == 3)
+            projetos.registrar_uso(projeto, novo == "1", sessao, reg, os.environ.get("AGY_REG_CEGO") == "1",
+                                  rc == 3 or (rc in (1, 69) and not resposta.strip()))
         licao = extrair_licao(resposta) if rc == 0 and not fora else None  # resposta que falhou pode estar cortada
         if licao:
             hoje = datetime.date.today().strftime("%Y-%m-%d")
@@ -225,6 +235,8 @@ def main():
             import autoaprimorar
             if autoaprimorar.gatilho_atingido():
                 print("autoaprimorar=sim (rode autoaprimorar.sh em background)")
+            elif autoaprimorar.proposta_pendente(autoaprimorar.estado()):
+                print("proposta de melhoria da skill aguarda a decisão do usuário (veja com autoaprimorar.sh --status); não rode outra revisão")
         except Exception as e:
             print(f"AVISO: não consegui avaliar o gatilho do autoaprimorar: {e}", file=sys.stderr)
     return rc

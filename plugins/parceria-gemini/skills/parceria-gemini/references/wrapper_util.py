@@ -107,7 +107,9 @@ def montar(argv):
             err("erro: wrapper_util.py: opção desconhecida: %s" % o); return 64
         i += 1 + n
     with open(pedido, "rb") as fh:
-        prompt = subst(fh.read())
+        prompt = texto_arquivo(fh.read()).lstrip("\ufeff")  # UTF-16 sem converter chegaria ilegível ao preflight, e a senha passaria
+    if not prompt.strip():
+        err("erro: pedido vazio, agy não chamado. Escreva o pedido (TAREFA, CONTEXTO, FORMATO, PRONTO QUANDO) e repita."); return 64
     chars = len(prompt)
     prim0 = prompt.split("\n", 1)[0]
     # thread nova de um projeto: injeta só a cápsula compacta (vazia = nada), depois da 1ª linha se for o cabeçalho
