@@ -34,15 +34,6 @@ nova; run --nivel barato --projeto p1
 python "$REF/projetos.py" resumir p1 "Objetivo X === ok" >/dev/null 2>&1; t $? "projetos.py resumir sai 0"
 python "$REF/projetos.py" feedback p1 "nota | [pendente] === fim" >/dev/null 2>&1; t $? "projetos.py feedback sai 0"
 grep -q "nota / (pendente) - fim" "$ST/projetos/p1.md"; t $? "feedback sanitizado em projetos/p1.md"
-# inicio: equivale a conv/rotacionada/contexto e o pedido enviado ao agy contém a cápsula idêntica
-python "$REF/projetos.py" inicio p1 > "$T/ini.json" 2>/dev/null
-python - "$T/ini.json" "$(python "$REF/projetos.py" conv p1 | tr -d '\r')" "$(python "$REF/projetos.py" rotacionada p1 | tr -d '\r')" "$(python "$REF/projetos.py" contexto p1 | tr -d '\r')" <<'PY'
-import sys, json
-d = json.load(open(sys.argv[1], encoding="utf-8"))
-assert d["conv"] == sys.argv[2] and ("1" if d["rotacionada"] else "") == sys.argv[3] and d["capsula"].replace("\r","") == sys.argv[4].replace("\r",""), (d, sys.argv[2:])
-assert "\n" in d["capsula"] and "RESUMO:" in d["capsula"]
-PY
-t $? "projetos.py inicio equivale a conv/rotacionada/contexto (resumo+feedback multilinha)"
 CAP_ANTES="$(python "$REF/projetos.py" contexto p1 | tr -d '\r')"
 nova; run --nivel barato --projeto p1 --novo
 python - "$T/args.log" "$CAP_ANTES" <<'PY'
@@ -70,17 +61,15 @@ d = json.loads(open(p, encoding="utf-8").read())
 d["trocas"] = 15
 open(p, "w", encoding="utf-8").write(json.dumps(d))
 ' "$ST/projetos/p1.json"
-python "$REF/projetos.py" inicio p1 > "$T/ini-rot.json" 2>/dev/null
-python "$REF/projetos.py" inicio p1 --linhas > "$T/ini-rot.txt" 2>/dev/null
-python - "$T/ini-rot.json" "$T/ini-rot.txt" "$(python "$REF/projetos.py" contexto p1 | tr -d '\r')" <<'PY'
-import sys, json
-d = json.load(open(sys.argv[1], encoding="utf-8"))
-cap = sys.argv[3].replace("\r", "")
-assert d["conv"] == "" and d["rotacionada"] is True and d["capsula"].replace("\r", "") == cap and "RESUMO:" in d["capsula"], d
-linhas = open(sys.argv[2], encoding="utf-8").read().replace("\r", "")
+python "$REF/projetos.py" inicio p1 > "$T/ini-rot.txt" 2>/dev/null
+python - "$T/ini-rot.txt" "$(python "$REF/projetos.py" contexto p1 | tr -d '\r')" <<'PY'
+import sys
+cap = sys.argv[2].replace("\r", "")
+assert "RESUMO:" in cap
+linhas = open(sys.argv[1], encoding="utf-8").read().replace("\r", "")
 assert linhas == "\n1\n" + cap, repr(linhas)
 PY
-t $? "projetos.py inicio com rotacionada=True (JSON e --linhas)"
+t $? "projetos.py inicio com a thread no limite: sem conversa, 1 e cápsula"
 nova; run --nivel barato --projeto p1
 ! grep -qx "ARG:-r" "$T/args.log"; t $? "rotação em 15 trocas omite -r"
 grep -q "CONTEXTO DO PROJETO" "$T/args.log"; t $? "rotação em 15 trocas injeta cápsula"

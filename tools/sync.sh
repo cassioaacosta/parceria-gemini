@@ -72,7 +72,7 @@ S="$(mktemp -d)"; trap 'rm -rf "$S"' EXIT
 ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"
 # caminho que o Python do Windows entende (C:/...)
 _win() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
-CMD_MIGRAR="python \"$(_win "$SRC/references/migrar_estado.py")\" --origem \"$(_win "$DEST/references")\""
+COMO_DOC="copie o ID (o trecho entre /d/ e /edit do link do Doc nesse SKILL.md) para {\"doc_id\": \"ID\"} em $(_win "$ST/config.json")"
 # Doc ID do alvo x doc_id do config.json, pela regra única de references/projetos.py (nunca ecoa o ID).
 # Imprime "ok", "falta" (o alvo tem ID e o config.json não) ou "invalido: MOTIVO"; vazio se não houver Python.
 estado_doc() {
@@ -144,13 +144,13 @@ if [ "$ALT" -eq 0 ]; then
 fi
 MSG_DOC="o SKILL.md do alvo tem um Doc ID e $ST/config.json não tem doc_id válido"
 if [ "$DOC_BLOQ" -eq 1 ] && [ "$SECO" -eq 0 ]; then
-  echo "erro: $MSG_DOC; abortado antes de sobrescrever (nada foi alterado). Rode antes: $CMD_MIGRAR" >&2
+  echo "erro: $MSG_DOC; abortado antes de sobrescrever (nada foi alterado). Antes, $COMO_DOC" >&2
   exit 1
 fi
 cat "$S/resumo"
 echo " $ALT arquivos alterados, $INS inserções(+), $REM remoções(-)"
 if [ "$SECO" -eq 1 ]; then
-  [ "$DOC_BLOQ" -eq 0 ] || echo "aviso: $MSG_DOC; sem --seco o sync abortará. Rode antes: $CMD_MIGRAR" >&2
+  [ "$DOC_BLOQ" -eq 0 ] || echo "aviso: $MSG_DOC; sem --seco o sync abortará. Antes, $COMO_DOC" >&2
   echo "seco: nada gravado"
   exit 0
 fi

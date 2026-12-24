@@ -960,12 +960,15 @@ def main(argv):
     onde = _localizador(s)
     binarios = []
     sinais = []
-    if pessoais:
+    if pessoais or montado:
         sinais = [tipo for tipo, rx in PESSOAIS if rx.search(s.replace("\ufeff", "\n"))]
-        if sinais:
+        if sinais and not pessoais:  # no wrapper só avisa: um telefone num código não pode barrar a chamada
+            print(f"AVISO: possível dado pessoal no pedido ({'; '.join(sinais)}); valor não exibido e a chamada segue. "
+                  "Se for de uma pessoa real, interrompa e refaça sem o que a identifica.", file=sys.stderr)
+        elif sinais:
             print(f"erro: possível dado pessoal no texto ({'; '.join(sinais)}); valor não exibido. Não envie: tire o que identifica a pessoa e repita. "
                   "Se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição), repita sem --dados-pessoais: os segredos continuam conferidos.", file=sys.stderr)
-        else:
+        elif pessoais:
             print("aviso: nenhum sinal conhecido de dado pessoal, mas nome solto, endereço e história clínica não são reconhecidos: leia o texto.", file=sys.stderr)
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     for d in dirs:
@@ -1009,7 +1012,7 @@ def main(argv):
             except OSError as e:
                 print(f"erro: não consegui registrar a liberação ({e}); nada enviado.", file=sys.stderr)
                 return 67
-    if sinais:
+    if sinais and pessoais:
         return 67
     print(f"TAM={tamanho(s, agy_args)}")
     return 0

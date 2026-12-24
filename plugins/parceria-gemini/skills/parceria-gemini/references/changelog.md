@@ -5,11 +5,16 @@
   - **Preflight:** PDF, imagem, Office e outros binários de `--add-dir`/`--editar` passavam calados; agora saem listados num aviso. Continuam sendo enviados.
   - **`--web`:** mínimo de 120 s para 240 s (uma pesquisa real levou 128 s).
   - **Mensagens:** pedido vazio, arquivo ou pasta não encontrados e binário no `-f` dizem o próximo passo; a saída 69 mostra a mensagem do agy sobre a ferramenta negada.
+  - **Correções da auditoria (24/12/2026):**
+    - `projetos.py resumir` recusa texto vazio em vez de apagar o resumo; nome que cairia nos arquivos de outro projeto ("C++" e "C#") ou com mais de 100 caracteres dá 64.
+    - Duas sessões não abrem mais a mesma revisão da skill: um pedido de menos de 15 min sem proposta segura o gatilho (`--force` e `--retro` passam).
+    - O wrapper avisa, sem barrar, quando o pedido parece ter dado pessoal (CPF, telefone, linha de ficha).
+    - Saíram `migrar_estado.py` (quem vem de antes da 1.15 copia os dados à mão, ver README), `AGY_AVISO_VERSAO` e os comandos `conv` e `rotacionada` do `projetos.py`.
   - **Código mais enxuto:** cerca de 200 linhas repetidas ou sem uso saíram dos scripts, sem mudar comportamento.
   - **Correções da rodada de notas (24/12/2026):**
     - Pedido salvo em UTF-16 é convertido antes da checagem: numa versão de teste da v1.18.0, a senha dentro dele passava.
     - Preflight reconhece chaves da Groq, OpenRouter, DeepSeek, xAI, Mercado Pago, Supabase, Notion, Meta e SAS do Azure, senha de URL que começa codificada (`%21…`), cofres (`.kdbx`, `.jks`, `.keystore`), `.pgpass`, `.htpasswd`, `.credentials.json` e a própria `~/.claude`. Até a v1.17.2 passavam sem bloqueio. Em 2.585 arquivos públicos, os mesmos 13 com achado de antes.
-    - `preflight.py` usado sozinho: binário dá 64, e `--dados-pessoais` procura CPF, telefone e linha de ficha (67). O wrapper não usa essa opção: um telefone num código não pode barrar a chamada.
+    - `preflight.py` usado sozinho: binário dá 64, e `--dados-pessoais` procura CPF, telefone e linha de ficha (67). O wrapper usa a mesma busca só para avisar.
     - Meio emoji na resposta não apaga mais RESPOSTA nem o registro; conversa nova que falha sem resposta não vira a do projeto; proposta que espera a decisão do usuário não dispara outra revisão.
   - **Textos:** `-f` só aceita texto; `AGY_MARGEM` aceita 0; como ligar o Google Doc do zero; plugin do agy pela URL.
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.

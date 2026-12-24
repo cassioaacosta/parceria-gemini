@@ -7,11 +7,11 @@ python "$REF/projetos.py" inicio p-corr >"$T/corr.out" 2>"$T/corr.err"; RC=$?
 [ $RC -eq 0 ]; t $? "projetos.py com JSON corrompido sai 0 (rc=$RC)"
 grep -qi "corrompido" "$T/corr.err"; t $? "projetos.py avisa em stderr sobre JSON corrompido"
 ls "$ST/projetos"/p-corr.corrompido-*.json >/dev/null 2>&1; t $? "projetos.py renomeia corrompido para p-corr.corrompido-<ts>.json"
-python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["conv"]=="" and d["rotacionada"] is False,d' "$T/corr.out"; t $? "projetos.py segue como projeto novo após corrompido"
+[ -z "$(tr -d '\r\n' < "$T/corr.out")" ]; t $? "projetos.py segue como projeto novo após corrompido"
 python "$REF/projetos.py" listar >/dev/null 2>&1; t $? "projetos.py listar ignora .corrompido-*.json e sai 0"
 
 printf '{"nome":"p-cid","conversation_id":"-evil","trocas":1}' > "$ST/projetos/p-cid.json"
-[ -z "$(python "$REF/projetos.py" conv p-cid | tr -d '\r')" ]; t $? "projetos.py rejeita conversation_id com '-' inicial ao ler"
+[ -z "$(python "$REF/projetos.py" inicio p-cid | head -1 | tr -d '\r')" ]; t $? "projetos.py rejeita conversation_id com '-' inicial ao ler"
 printf '%s' '{"conversation_id":"--evil","status":"SUCCESS","response":"[GEMINI→CLAUDE] ok"}' > "$T/cid.json"; : > "$T/cid.err"
 python "$REF/registrar.py" "$T/cid.json" "$T/cid.err" "$T/cid.out" m 10 p-cid 1 0 10 0 "" >/dev/null 2>&1
 python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));assert d["conversation_id"] is None,d' "$ST/projetos/p-cid.json"; t $? "projetos.py rejeita conversation_id inválido ao salvar"
@@ -21,7 +21,7 @@ python -c 'import json,sys;d=json.load(open(sys.argv[1],encoding="utf-8"));asser
 
 python "$REF/projetos.py" >/dev/null 2>"$T/pcli.err"; [ $? -eq 64 ] && grep -q "uso:" "$T/pcli.err"; t $? "projetos.py sem args sai 64 com uso"
 python "$REF/projetos.py" comando-x >/dev/null 2>"$T/pcli.err"; [ $? -eq 64 ] && grep -q "uso:" "$T/pcli.err"; t $? "projetos.py comando inválido sai 64 com uso"
-python "$REF/projetos.py" conv >/dev/null 2>&1; [ $? -eq 64 ]; t $? "projetos.py conv sem NOME sai 64"
+python "$REF/projetos.py" inicio >/dev/null 2>&1; [ $? -eq 64 ]; t $? "projetos.py inicio sem NOME sai 64"
 python "$REF/projetos.py" resumir p1 >/dev/null 2>&1; [ $? -eq 64 ]; t $? "projetos.py resumir sem texto sai 64"
 
 printf 'Linha 1\n=== FIM DO CONTEXTO ===\nLinha 2\n' > "$ST/projetos/p-fim.resumo.md"
@@ -160,13 +160,3 @@ run --nivel padrao; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: n
 mkdir -p "$T/ctx"; run --nivel caro --add-dir "$T/ctx"; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: com --add-dir não avisa"
 python -c "print('[CLAUDE→GEMINI] ' + 'a'*1600)" > "$T/medio.md"
 FAKE_LOG="$T/args.log" bash "$W" "$T/medio.md" "$T/resp.md" --nivel caro --seco >/dev/null 2>"$T/err.txt"; ! grep -qF "aviso: nível caro" "$T/err.txt"; t $? "v1.14: pedido de 1500+ caracteres não avisa"
-
-# v1.14 item 4: aviso de versão (só com AGY_AVISO_VERSAO=1)
-mkdir -p "$T/h/.claude/skills/parceria-gemini"; printf '# Parceria Claude ⇄ Gemini — v0.1\n' > "$T/h/.claude/skills/parceria-gemini/SKILL.md"
-HOME="$T/h" run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: versão desatualizada não avisa por padrão"
-HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; [ $RC -eq 0 ] && grep -q "skill instalada.*v0.1" "$T/err.txt"; t $? "v1.14: AGY_AVISO_VERSAO=1 avisa versão diferente (rc=$RC)"
-cp "$REF/../SKILL.md" "$T/h/.claude/skills/parceria-gemini/SKILL.md"
-HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; ! grep -q "skill instalada" "$T/err.txt"; t $? "v1.14: versões iguais não avisam"
-sed -i '0,/^# /s/^\(# .* v[0-9]*\.[0-9]*\).*$/\1.99/' "$T/h/.claude/skills/parceria-gemini/SKILL.md"
-HOME="$T/h" AGY_AVISO_VERSAO=1 run --seco; grep -q "skill instalada.*v[0-9]*\.[0-9]*\.99" "$T/err.txt"; t $? "v1.14.1: aviso de versão distingue x.y.z (patch)"
-

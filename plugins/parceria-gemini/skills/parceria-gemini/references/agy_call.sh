@@ -246,14 +246,15 @@ case "$FALLBACK" in
 esac
 ROTACIONADA=0; CAPSULA=""  # --cego isola: sem conversa retomada nem cápsula, que levam a opinião anterior
 [ "$CEGO" -eq 0 ] || [ -z "$RESUME" ] || { echo "erro: --cego não combina com --resume: a conversa retomada traz a opinião anterior" >&2; exit 64; }
-if [ -z "$RESUME" ] && [ -n "$PROJETO" ] && [ "$CEGO" -eq 0 ]; then
+if [ -n "$PROJETO" ]; then  # também com --resume e --cego: confere o nome do projeto antes de gastar cota
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
-  INICIO="$(env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" --linhas | tr -d '\r'; echo x)"; INICIO="${INICIO%x}"
+  INICIO="$(set -o pipefail; env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" | tr -d '\r'; _r=$?; echo x; exit $_r)"; [ $? -ne 64 ] || exit 64
+  INICIO="${INICIO%x}"
   case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
   I_CONV="${INICIO%%$'\n'*}"; INICIO="${INICIO#*$'\n'}"
   I_ROT="${INICIO%%$'\n'*}"; CAPSULA="${INICIO#*$'\n'}"
   CAPSULA="${CAPSULA%$'\n'}"
-  if [ $NOVO -eq 0 ]; then
+  if [ $NOVO -eq 0 ] && [ -z "$RESUME" ] && [ "$CEGO" -eq 0 ]; then
     RESUME="$I_CONV"
     if [ -n "$RESUME" ]; then
       echo "retomando thread do projeto $PROJETO: $RESUME" >&2
@@ -328,14 +329,6 @@ AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 # avisos determinísticos (só stderr; nunca alteram a chamada; --seco também mostra)
 if [[ "$MODELO" == *-xhigh ]] && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXPL" -eq 0 ] && [ -z "$EDITAR" ]; then
   echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
-fi
-# versão da skill instalada vs. a deste repositório: só com AGY_AVISO_VERSAO=1 (barato: 2 greps)
-if [ "${AGY_AVISO_VERSAO:-0}" = 1 ]; then
-  _VA="$(grep -m1 '^# ' "$REF/../SKILL.md" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
-  _VI="$(grep -m1 '^# ' "${HOME:-/nonexistent}/.claude/skills/parceria-gemini/SKILL.md" 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+(\.[0-9]+)?' | head -1)"
-  if [ -n "$_VA" ] && [ -n "$_VI" ] && [ "$_VA" != "$_VI" ]; then
-    echo "aviso: skill instalada em ~/.claude/skills/parceria-gemini é $_VI e esta cópia é $_VA; rode tools/sync.sh" >&2
-  fi
 fi
 if [ "$SECO" -eq 1 ]; then
   echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."

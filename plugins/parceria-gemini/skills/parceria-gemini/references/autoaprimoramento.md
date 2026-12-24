@@ -4,7 +4,7 @@ Movido do SKILL.md na v1.14 (fluxo de fechamento e fila consolidado aqui).
 
 Nos comandos abaixo, `K` é a pasta `references/` desta skill, a mesma do bloco de comando do SKILL.md; defina-a de novo em cada chamada do Bash.
 
-Arquivos na pasta de estado `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, fora da skill, para que atualizar a skill nunca apague dados): `licoes.md` (fila local de lições), `uso.jsonl` (cada chamada ao agy), `propostas/` (propostas de nova versão), `.estado.json` (data da última consolidação), `projetos/` e `config.json` (`doc_id` do Doc; sem ele, modo local). Instalação antiga com dados em `references/`: `python "$K/migrar_estado.py" --seco` e depois sem `--seco` (copia com backup, nunca apaga a origem, idempotente).
+Arquivos na pasta de estado `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`, fora da skill, para que atualizar a skill nunca apague dados): `licoes.md` (fila local de lições), `uso.jsonl` (cada chamada ao agy), `propostas/` (propostas de nova versão), `.estado.json` (data da última consolidação), `projetos/` e `config.json` (`doc_id` do Doc; sem ele, modo local). Instalação anterior à 1.15, com dados em `references/`: copie-os à mão para essa pasta (ver README).
 
 **Durante o uso (sozinho):** toda chamada pelo `agy_call.sh` grava uma linha em `uso.jsonl` (modelo, tempo, status, conversation_id) e, se detectar problema (recusa, timeout, permissão negada, falta do cabeçalho `[GEMINI→CLAUDE]`, conflito de flags), acrescenta uma lição `[auto]` em `licoes.md`.
 

@@ -9,10 +9,10 @@ printf 'uso\n' > "$ALVO/references/uso.jsonl"; printf 'minhas licoes\n' > "$ALVO
 printf 'p\n' > "$ALVO/references/projetos/p.json"; printf 'q\n' > "$ALVO/references/propostas/q.md"; printf 'c\n' > "$ALVO/references/__pycache__/c.pyc"; printf 'velho\n' > "$ALVO/references/obsoleto.md"
 sy --destino "$ALVO" --seco >"$T/sy1.out" 2>&1; RC=$?
 [ $RC -eq 0 ] && grep -q "arquivos alterados" "$T/sy1.out" && grep -q "seco: nada gravado" "$T/sy1.out" && grep -q "sync abortará" "$T/sy1.out" && grep -q "v0.1" "$ALVO/SKILL.md" && [ ! -e "$BK" ]; t $? "v1.14: sync --seco mostra mudanças sem gravar nem criar backup (rc=$RC)"
-# v1.15: alvo com Doc ID e config.json sem doc_id -> aborta (exit 1), alvo intacto, sem ecoar o ID, manda migrar
+# v1.15: alvo com Doc ID e config.json sem doc_id -> aborta (exit 1), alvo intacto, sem ecoar o ID, diz onde gravá-lo
 rm -rf "$SYST"; mkdir -p "$SYST"; printf '{}' > "$SYST/config.json"; ( cd "$ALVO" && find . -type f | sort | xargs md5sum ) > "$T/sy-antes.md5"
 sy --destino "$ALVO" >"$T/sy0.out" 2>&1; RC=$?
-[ $RC -eq 1 ] && ( cd "$ALVO" && find . -type f | sort | xargs md5sum ) | cmp -s - "$T/sy-antes.md5" && ! grep -q "1AbC_dEf-123" "$T/sy0.out" && grep -q "migrar_estado.py" "$T/sy0.out" && [ ! -e "$BK" ]; t $? "v1.15: sync sem doc_id no config.json aborta (exit 1), alvo intacto, sem ecoar o ID (rc=$RC)"
+[ $RC -eq 1 ] && ( cd "$ALVO" && find . -type f | sort | xargs md5sum ) | cmp -s - "$T/sy-antes.md5" && ! grep -q "1AbC_dEf-123" "$T/sy0.out" && grep -q "copie o ID.*config.json" "$T/sy0.out" && [ ! -e "$BK" ]; t $? "v1.15: sync sem doc_id no config.json aborta (exit 1), alvo intacto, sem ecoar o ID (rc=$RC)"
 rm -f "$SYST/config.json"; sy --destino "$ALVO" >"$T/sy0b.out" 2>&1; RC=$?; [ $RC -eq 1 ] && grep -q "v0.1" "$ALVO/SKILL.md"; t $? "v1.15: sync sem config.json também aborta (rc=$RC)"
 # caminho normal: config.json com doc_id falso (nunca um ID real)
 printf '{"doc_id": "FAKE_doc_id_teste"}' > "$SYST/config.json"

@@ -32,7 +32,7 @@ STAGING = [("SKILL.md", SKILL), ("INSTRUÇÕES DA HABILIDADE DO GEMINI", GEM),
            ("references/web-ritual.md", REF / "web-ritual.md"), ("references/notebook.md", REF / "notebook.md"),
            ("references/autoaprimoramento.md", REF / "autoaprimoramento.md"), ("references/empacotar.md", REF / "empacotar.md")]
 ST = projetos.dir_estado()  # estado (AGY_STATE_DIR): lições, uso, propostas; o código fica em REF
-LICOES = ST / "licoes.md"  # não cria no import: comandos de leitura não podem gerar o modelo vazio antes da migração
+LICOES = ST / "licoes.md"  # não cria no import: comandos de leitura não criam arquivo
 USO = ST / "uso.jsonl"
 ESTADO = ST / ".estado.json"
 DATA = re.compile(r"^- (\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}) \|")
@@ -105,10 +105,10 @@ def ler_usos():
 def usos_desde(marco):
     r = []
     for d in ler_usos():
-        proj = (d.get("projeto") or "").strip().lower()
+        proj = str(d.get("projeto") or "").strip().lower()
         if proj == "autoaprimoramento" or proj.startswith("teste-") or proj.startswith("sondagem"):
             continue
-        if d.get("quando", "") > marco:
+        if str(d.get("quando") or "") > marco:
             r.append(d)
     return r
 
@@ -218,6 +218,13 @@ def proposta_pendente(est):
     return nome if (ST / "propostas" / Path(nome).name).is_file() else ""
 
 
+def em_andamento():
+    """Já há revisão rodando: pedido de menos de 15 min ainda sem proposta. Passado o prazo, uma revisão que falhou não trava as próximas."""
+    pasta = ST / "propostas"
+    return any(f.stat().st_mtime > time.time() - 900 and not (pasta / f.name.replace("pedido-", "proposta-", 1)).exists()
+               for f in pasta.glob("pedido-*.md"))
+
+
 def so_novos(est, pend, usos):
     """Com proposta esperando o usuário, só conta o que chegou depois dela: sem isso, cada uso pediria a mesma revisão de novo."""
     if not proposta_pendente(est):
@@ -237,6 +244,8 @@ def gatilho_atingido(pend=None, usos=None):
     """5+ lições pendentes OU 10+ usos desde a última consolidação OU 3+ problemas [auto] relevantes (timeout não conta).
     Sem argumentos, desconta o que já foi a uma proposta pendente."""
     if pend is None and usos is None:
+        if em_andamento():
+            return False
         est = estado()
         pend, usos = so_novos(est, pendentes(), usos_desde(est["ultima"]))
     if pend is None:
@@ -416,12 +425,21 @@ def main():
         print("Abaixo do gatilho (5 lições, 10 usos ou 3 problemas automáticos). Nada a fazer.")
         return 0
 
+    if "--force" not in args and em_andamento():
+        print("Já há uma revisão em andamento (ou que falhou há menos de 15 min). Nada a fazer.")
+        return 0
+
     if "--check" in args:
         print("Gatilho atingido; rode autoaprimorar.sh em background para gerar a proposta.")
         return 2
 
     pasta = ST / "propostas"
     pasta.mkdir(exist_ok=True)
+    with projetos.trava("revisao"):  # duas sessões ao mesmo tempo: só a primeira cria o pedido
+        if "--force" not in args and em_andamento():
+            print("Já há uma revisão em andamento. Nada a fazer.")
+            return 0
+        stamp, pf = novo_pedido(pasta)
     embutir = "--embutir" in args
     rev_dir = pasta / "revisao-atual"
     if embutir:
@@ -458,7 +476,6 @@ PRONTO QUANDO: cada ANTES existir literalmente no texto atual e cada mudança ci
 {resumo(usos)}
 
 {arquivos}"""
-    stamp, pf = novo_pedido(pasta)
     projetos.escrever_atomico(pf, prompt)
     # .estado.json só muda em --confirmar (depois de o agy responder); até lá a lista fica na meta deste pedido
     meta = {"incluidas": pend, "pedido_em": datetime.datetime.now().isoformat(timespec="seconds")}

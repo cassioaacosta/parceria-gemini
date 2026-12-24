@@ -33,3 +33,13 @@ for _ in 1 2 3 4 5 6 7 8 9 10 11; do printf '{"quando":"2026-12-24T10:00:00","ex
 nova; FAKE_LOG="$T/args.log" bash "$REF/autoaprimorar.sh" > "$T/out.txt" 2>"$T/err.txt"; RC=$?; [ $RC -eq 0 ] && grep -q "aguarda a decisão" "$T/out.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: proposta pendente não gera outra revisão (rc=$RC)"
 rm -f "$ST/propostas/p89.md" "$ST/.estado.json"; [ -f "$D89/estado.bak" ] && cp "$D89/estado.bak" "$ST/.estado.json"; [ -f "$D89/licoes.bak" ] && cp "$D89/licoes.bak" "$ST/licoes.md"
 true
+# auditoria de 24/12/2026
+printf '[CLAUDE→GEMINI] x\nCPF: 529.982.247-25\n' > "$D89/cpf.md"
+w89 "$D89/cpf.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "possível dado pessoal no pedido (CPF" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
+nova; run; ! grep -q "dado pessoal" "$T/err.txt"; t $? "1.18.0: pedido comum não gera aviso de dado pessoal"
+python "$REF/projetos.py" feedback "C++" "nota do C++" >/dev/null 2>&1
+for op in "" "--cego" "--resume fake-9"; do
+  # shellcheck disable=SC2086
+  nova; run --projeto "C#" $op; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q 'mesmos arquivos de "C++"' "$T/err.txt"; t $? "1.18.0: projeto C# não usa os arquivos do C++ ${op:-sem opção} (rc=$RC)"
+done
+nova; run --projeto "c++"; [ $RC -eq 0 ] && grep -q "nota do C++" "$T/args.log"; t $? "1.18.0: maiúscula não separa projeto (rc=$RC)"

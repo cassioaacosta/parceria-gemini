@@ -87,7 +87,7 @@ Doc "Log de Aprendizados — Gemini & Claude": `doc_id` em `$AGY_STATE_DIR/confi
 
 ## Projetos e fechamento
 Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia só `python "$K/projetos.py" contexto <nome>`; ao terminar, `python "$K/projetos.py" resumir <nome> "Objetivo… Decidido… Falta… Arquivos…"`; correção do usuário vira `python "$K/projetos.py" feedback <nome> "texto"`. Estado em `$AGY_STATE_DIR` (padrão `~/.claude/state/parceria-gemini`).
-**Fechamento manual opcional:** o wrapper já grava cada uso. Siga `references/autoaprimoramento.md` só se o wrapper avisar `autoaprimorar=sim`, se houve erro, recusa ou correção do usuário que mude o próximo uso, ou se o usuário pedir `#retro`, fila do Doc ou migração (`migrar_estado.py`). Pacote do chat: `references/empacotar.md`.
+**Fechamento manual opcional:** o wrapper já grava cada uso. Siga `references/autoaprimoramento.md` só se o wrapper avisar `autoaprimorar=sim`, se houve erro, recusa ou correção do usuário que mude o próximo uso, ou se o usuário pedir `#retro` ou fila do Doc. Pacote do chat: `references/empacotar.md`.
 
 ## Regras aprendidas (máx. 12)
 1. Web: Neon Alto primeiro; se recusar, Auto. agy: sem `--effort`; se o modelo recusar o pedido, repita com `--model gemini-4-carbon-high` (na falta de cota o wrapper troca sozinho).

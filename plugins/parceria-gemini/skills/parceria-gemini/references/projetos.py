@@ -1,11 +1,9 @@
 """Projetos unificados: uma thread do agy por PROJETO + feedbacks do projeto (espelho da regra "uma thread por PROJETO" da skill do chat).
 
-  python projetos.py conv NOME              -> imprime o conversation_id a retomar (vazio se não houver ou se passou de 15 trocas)
   python projetos.py feedback NOME "texto"  -> registra feedback do usuário/Claude no projeto e como lição pendente
   python projetos.py contexto NOME          -> cápsula compacta (estado + resumo + 5 últimos feedbacks, ~400 tokens): leia isto, não o .md inteiro
   python projetos.py resumir NOME "texto"|- -> substitui o resumo do projeto (máx. 1200 caracteres; "-" lê do stdin)
-  python projetos.py rotacionada NOME      -> imprime 1 se a thread do projeto chegou ao limite de trocas e será rotacionada (senão, vazio)
-  python projetos.py inicio NOME [--linhas] -> uma chamada só p/ o agy_call.sh: JSON {"conv","rotacionada","capsula"} (--linhas: linha 1 conv, linha 2 1/vazio, resto cápsula)
+  python projetos.py inicio NOME            -> (usado pelo agy_call.sh) linha 1: conversa a retomar; linha 2: 1 se a thread passou do limite de trocas; resto: cápsula
   python projetos.py listar                 -> resumo de todos os projetos
 Arquivos: $AGY_STATE_DIR/projetos/NOME.json (estado) e $AGY_STATE_DIR/projetos/NOME.md (histórico de feedbacks e lições).
 Concorrência: travas do SO em $AGY_STATE_DIR/.tmp/locks/ (msvcrt.locking / fcntl.flock; o kernel libera se o processo cair) e escrita
@@ -77,7 +75,7 @@ def licoes_path():
     return f
 
 
-# Regra única de doc_id e de leitura do config.json: migrar_estado.py e tools/sync.sh usam estas funções, não cópias delas.
+# Regra única de doc_id e de leitura do config.json: tools/sync.sh usa estas funções, não cópias delas.
 DOC_ID_RE = re.compile(r"[A-Za-z0-9_-]{6,}")
 DOC_URL_RE = re.compile(r"docs\.google\.com/document/(?:u/\d+/)?d/([A-Za-z0-9_-]{6,})")
 
@@ -86,11 +84,11 @@ class ConfigInvalido(ValueError):
     """config.json existe, mas não dá para ler como objeto JSON. A mensagem nomeia o arquivo e nunca mostra o conteúdo."""
 
 
-def ler_texto(caminho, tentativas=50, encoding="utf-8"):
+def ler_texto(caminho, tentativas=50, encoding="utf-8", errors="strict"):
     """Lê sem trava. No Windows, ler durante o os.replace de outro processo dá PermissionError passageiro: é concorrência, não corrupção."""
     for i in range(tentativas):
         try:
-            return Path(caminho).read_text(encoding=encoding)
+            return Path(caminho).read_text(encoding=encoding, errors=errors)
         except PermissionError:
             if i == tentativas - 1:
                 raise
@@ -276,6 +274,22 @@ def carregar(n):
     return base
 
 
+def conferir_nome(n):
+    """Símbolos somem no nome do arquivo: "C++" e "C#" dariam o mesmo c.json. Devolve o motivo da recusa ou ""."""
+    if len(slug(n)) > 100:
+        return "nome de projeto longo demais (máximo de 100 caracteres)"
+    j, m, dono = DIR / f"{slug(n)}.json", DIR / f"{slug(n)}.md", None
+    if j.exists():
+        dono = str(carregar(n)["nome"])
+    elif m.exists():
+        achado = re.match(r"# Projeto (.+): feedbacks e lições", ler_texto(m, errors="replace"))
+        dono = achado and achado[1]
+    igual = lambda x: re.sub(r"[\s_-]+", "-", x.strip().lower()).strip("-")  # maiúsculas, espaço, _ e - não diferenciam
+    if dono and igual(dono) != igual(n):
+        return f"o projeto \"{n}\" usaria os mesmos arquivos de \"{dono}\", que já existe; use o nome exato dele ou um nome diferente"
+    return ""
+
+
 def salvar(n, d):
     d["conversation_id"] = validar_conv(d.get("conversation_id"))
     escrever_atomico(DIR / f"{slug(n)}.json", json.dumps(d, ensure_ascii=False, indent=1))
@@ -302,7 +316,7 @@ def capsula(n):
     d = carregar(n)
     r = DIR / f"{slug(n)}.resumo.md"
     m = DIR / f"{slug(n)}.md"
-    todos_fb = [_neut_fim(l) for l in (m.read_text(encoding="utf-8", errors="replace").splitlines() if m.exists() else [])
+    todos_fb = [_neut_fim(l) for l in (ler_texto(m, errors="replace").splitlines() if m.exists() else [])
                 if l.startswith("- ") and "| sessão Claude Code " not in l]
     vistos, fb = set(), []
     for l in reversed(todos_fb):
@@ -314,7 +328,7 @@ def capsula(n):
         if len(fb) == 5:
             break
     fb.reverse()
-    resumo = _neut_fim(r.read_text(encoding="utf-8", errors="replace").strip()) if r.exists() else ""
+    resumo = _neut_fim(ler_texto(r, errors="replace").strip()) if r.exists() else ""
     if not resumo and not fb:
         return ""  # nada a injetar: cápsula vazia não é enviada ao agy
     return "\n".join([f"[PROJETO {d['nome']}] usos {d['usos']}, troca {d['trocas']}/{LIMITE}, thread agy {d['conversation_id'] or '-'}",
@@ -358,7 +372,7 @@ def _registrar_uso(n, novo, sc, u, cego=False, recusa=False):
 
 
 def _uso():
-    print("uso: python projetos.py {conv|rotacionada|contexto|inicio|feedback|resumir|listar} [args...]", file=sys.stderr)
+    print("uso: python projetos.py {contexto|inicio|feedback|resumir|listar} [args...]", file=sys.stderr)
     return 64
 
 
@@ -366,7 +380,7 @@ def main(a):
     if not a:
         return _uso()
     cmd = a[0]
-    if cmd in ("conv", "rotacionada", "contexto", "inicio"):
+    if cmd in ("contexto", "inicio"):
         if len(a) < 2 or not a[1].strip():
             return _uso()
     elif cmd in ("feedback", "resumir"):
@@ -374,14 +388,12 @@ def main(a):
             return _uso()
     elif cmd != "listar":
         return _uso()
+    recusa = conferir_nome(a[1]) if cmd != "listar" else ""
+    if recusa:
+        print(f"erro: {recusa}.", file=sys.stderr)
+        return 64
     hoje = datetime.date.today().strftime("%Y-%m-%d")
-    if cmd == "conv":
-        d = carregar(a[1])
-        print(d["conversation_id"] or "" if d["trocas"] < LIMITE else "")
-    elif cmd == "rotacionada":
-        d = carregar(a[1])
-        print("1" if d["conversation_id"] and d["trocas"] >= LIMITE else "")
-    elif cmd == "feedback":
+    if cmd == "feedback":
         n, txt = a[1], limpar(" ".join(a[2:]).strip(), 400)
         if not txt:
             print("feedback vazio; nada registrado.", file=sys.stderr); return 1
@@ -392,19 +404,18 @@ def main(a):
         print(capsula(a[1]))
     elif cmd == "inicio":
         d = carregar(a[1])
-        conv = (d["conversation_id"] or "").strip() if d["trocas"] < LIMITE else ""
-        rot = bool(d["conversation_id"] and d["trocas"] >= LIMITE)
-        cap = capsula(a[1])
-        if "--linhas" in a[2:]:
-            sys.stdout.write(f"{conv}\n{'1' if rot else ''}\n{cap}")
-        else:
-            print(json.dumps({"conv": conv, "rotacionada": rot, "capsula": cap}, ensure_ascii=False))
+        cheia = d["trocas"] >= LIMITE
+        sys.stdout.write(f"{'' if cheia else d['conversation_id'] or ''}\n{'1' if cheia and d['conversation_id'] else ''}\n{capsula(a[1])}")
     elif cmd == "resumir":
         bruto = sys.stdin.read() if a[2:] == ["-"] else " ".join(a[2:])
         txt = bruto.strip().replace("===", "-")
+        if not txt:
+            print("resumo vazio; o anterior foi mantido.", file=sys.stderr); return 1
         if len(txt) > MAXRES:
             print(f"resumo com {len(txt)} caracteres; corte para {MAXRES}.", file=sys.stderr); return 1
         with trava(f"proj-{slug(a[1])}"):
+            if not (DIR / f"{slug(a[1])}.json").exists():
+                salvar(a[1], carregar(a[1]))  # guarda o nome, para conferir_nome
             escrever_atomico(DIR / f"{slug(a[1])}.resumo.md", txt)
         print("resumo salvo")
     elif cmd == "listar":
