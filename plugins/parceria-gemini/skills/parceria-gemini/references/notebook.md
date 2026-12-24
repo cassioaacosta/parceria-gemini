@@ -21,7 +21,7 @@ Navegador interno (`mcp__Claude_Browser__*`), `https://notebook.google.com` (o e
    - **Drive:** escolha só o arquivo que o usuário nomeou.
 3. Confira que o contador de fontes subiu e que nenhuma ficou com erro antes de perguntar.
 4. Pergunta: `find "Caixa de consulta"` → clicar → `type` → `key Return`. Numere os itens e escreva "se a fonte não disser, responda NÃO CONSTA". Digite em uma linha só (Enter envia). O protocolo `[CLAUDE→GEMINI]` é opcional, e o cabeçalho de volta não vem.
-5. Espere em ciclos de até 10 s (o normal é 10 a 40 s) e leia a partir da sua pergunta (`javascript_tool` → `const t = document.body.innerText; t.slice(t.lastIndexOf('<trecho único da sua pergunta>'))`) até a resposta estar completa; "Resposta pronta." aparece no fim, mas pode ser de uma resposta anterior. Se o trecho não aparecer (-1), abra a aba Chat. Passou de 2 min: recarregue a página e veja se a resposta foi salva antes de perguntar de novo.
+5. Espere em ciclos de até 10 s (o normal é 10 a 40 s) e leia a partir da sua pergunta (`javascript_tool` → `const t = document.body.innerText, i = t.lastIndexOf('<trecho único da sua pergunta>'); i < 0 ? -1 : t.slice(i)`) até a resposta estar completa; "Resposta pronta." aparece no fim, mas pode ser de uma resposta anterior. Se o trecho não aparecer (volta -1), abra a aba Chat. Passou de 2 min: recarregue a página e veja se a resposta foi salva antes de perguntar de novo.
 6. Material do Studio (áudio, slides, mapa mental) gasta a cota da conta: gere só o que o usuário pediu.
 
 ## Usar a resposta
