@@ -3,7 +3,7 @@ name: parceria-gemini
 description: 'Consulta o Gemini como olhar independente, pelo Antigravity CLI (agy_call.sh). Use para "perguntar ao Gemini", "usar o Antigravity", "rodar o agy", "segunda opinião", revisão ou pesquisa web pelo Gemini, "Gemini Notebook", "NotebookLM", "caderno" (citação, áudio, mapa mental), #retro e [GEMINI→CLAUDE]; pela web, apps Google, Deep Research e imagens. Não use para fatos simples ou segredos.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.18.0
+# Parceria Claude ⇄ Gemini — v1.19.0
 
 Você coordena, executa e decide. O Gemini entra com o que você não tem: um olhar que não viu o seu raciocínio, pesquisa web feita por outro modelo e, pela web dele, os apps Google. Habilidade espelho no Gemini: `parceiro-do-claude` (texto em `references/gem-parceiro-do-claude.md`).
 
@@ -27,8 +27,8 @@ Faça direto por padrão. Chame o Gemini quando o usuário pedir ou quando um ol
 |---|---|---|
 | Edição pequena, busca em arquivos, testes, integração, decisão | você | direto |
 | Pergunta curta cuja resposta você confere num passo | agy | `--nivel barato` |
-| Segunda opinião, revisão de um diff ou documento, pesquisa atual | agy | `--nivel padrao` (com `--web` na pesquisa); **na dúvida, este** |
-| Release, segurança, migração de dados, arquitetura difícil de desfazer; o usuário pediu esforço máximo; ou o `padrao` voltou raso no ponto que decide | agy | `--nivel caro`; em revisão, siga o par às cegas de `references/delegacao.md` |
+| Segunda opinião, revisão de um diff ou documento, pesquisa pontual | agy | `--nivel padrao` (com `--web` na pesquisa); **na dúvida, este** |
+| Release, segurança, migração de dados, arquitetura difícil de desfazer; pesquisa web com 4 ou mais seções; o usuário pediu esforço máximo; ou o `padrao` voltou raso no ponto que decide | agy | `--nivel caro` (com `--web` na pesquisa); em revisão, siga o par às cegas de `references/delegacao.md` |
 | Perguntar a um conjunto de documentos com citação, ou gerar áudio, slides ou mapa mental deles | Gemini Notebook | navegador, com `references/notebook.md`; se o usuário não citou o Notebook, sugira em 1 linha e espere ele aceitar |
 | Edição fechada, com a lista de arquivos conhecida | agy | `--editar` (várias etapas ou vários arquivos: com `--nivel orquestrado`, em que o Neon planeja e o Helium executa), com o pedido de `references/delegacao.md`; você roda os testes e revisa o diff |
 
@@ -42,8 +42,9 @@ No Claude Code o parceiro é o **Antigravity (`agy`)**, sempre pelo wrapper `agy
 K="${CLAUDE_SKILL_DIR}/references"; [ -f "$K/agy_call.sh" ] || K=~/.claude/skills/parceria-gemini/references
 bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 ```
-- **Contexto:** arquivos de texto certos com `-f ARQ` (repetível; PDF e imagem não, vão por `--add-dir`); mudanças com `--staged` ou `--diff-base REF`; pasta a explorar com `--add-dir "D:/pasta"` (repetível). O agy não roda comandos: cole no pedido as saídas de que ele precisa e escreva "NÃO rode comandos nem use subagentes".
+- **Contexto:** arquivos de texto certos com `-f ARQ` (repetível; PDF e imagem não, vão por `--add-dir`); mudanças com `--staged` ou `--diff-base REF`; pasta para leitura com `--add-dir "D:/pasta"` (repetível). O agy só abre arquivo pelo caminho, não lista nem busca na pasta: cole no pedido a lista (ex.: `git ls-files`). Ele também não roda comandos: cole as saídas de que ele precisa e escreva "NÃO rode comandos nem use subagentes".
 - **PDF, imagem e Office na pasta:** o preflight não lê o conteúdo e só avisa no stderr, quando o envio já segue. Abra-os antes ou rode com `--seco` para ver a lista.
+- **Pesquisa (`--web`):** o agy recebe a síntese da busca e não abre páginas. Não peça para "abrir a URL" nem métricas de posts do Instagram ou TikTok; abra você as páginas que decidem.
 - **Revisão:** `--modo adversarial|precommit|challenge|seguranca`. `--cego` isola a chamada: não leva a conversa nem o resumo do projeto, que trazem a opinião anterior; por isso não aceita `--resume`.
 - **Edição:** `--editar DIR`, com `--allow GLOB` para limitar os arquivos (repetível, relativo ao worktree; `**` alcança subpastas).
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
@@ -70,13 +71,13 @@ Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`
 [CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: rápida|padrão|completa
 TAREFA: <objetivo exato>
 CONTEXTO: <restrições, o porquê, caminhos, o que JÁ foi validado>
-FORMATO: <JSON | tabela | lista | diff; CONFIANÇA/FONTES no fim absoluto>
+FORMATO: <começar com [GEMINI→CLAUDE]; JSON | tabela | lista | diff; CONFIANÇA/FONTES no fim absoluto>
 PRONTO QUANDO: <critério de aceite objetivo>
 ```
 O Gemini só sabe o que está no pedido: seja breve, mas não corte restrição, caminho ou fato de que ele precise. Escreva como tarefa técnica do usuário, sem "conversa entre IAs" (já causou recusa), e não comece com `/`. Na segunda opinião, mande o trecho em jogo e diga o que atacar. Resposta: `[GEMINI→CLAUDE]` + entregável + `CONFIANÇA` + `FONTES` + `LIÇÃO` opcional, ou `STATUS: BLOQUEADO`.
 
 ## Usar a resposta
-- **Verification Pass obrigatório:** antes de reportar ou aplicar, confira cada `arquivo:linha` e símbolo citado pelo Gemini contra o código real. Aprovação ou nota dele também não é prova.
+- **Verification Pass obrigatório:** antes de reportar ou aplicar, confira cada `arquivo:linha` e símbolo citado pelo Gemini contra o código real, e cada parâmetro ou endpoint de API externa contra a documentação oficial. Aprovação ou nota dele também não é prova.
 - **Alerta do Gemini é algo a conferir, não ordem de parar.** Confirme reproduzindo, lendo o código ou na fonte. Confirmado: corrija, ou pare e avise o usuário se for risco grave ou fora do que ele pediu. Não confirmado: siga com a tarefa e cite o alerta no relato.
 - **Abra cada link de FONTES antes de citar ou usar**, mesmo com CONFIANÇA alta: numa pesquisa real, 7 de 10 não levavam à fonte. Link que não abre ou cai na página inicial não é fonte: ache a página certa ou diga que não confirmou. Vale também para "não existe": confira no próprio serviço.
 - Fato que decide a resposta (preço, versão, data, API, lei) ou CONFIANÇA baixa: verifique na fonte; o resto da pesquisa não precisa ser refeito.
@@ -92,9 +93,9 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 
 ## Regras aprendidas (máx. 12)
 1. Web: Neon Alto primeiro; se recusar, Auto. agy: sem `--effort`; se o modelo recusar o pedido, repita com `--model gemini-4-carbon-high` (na falta de cota o wrapper troca sozinho).
-2. No FORMATO composto, diga onde ficam CONFIANÇA/FONTES/LIÇÃO.
+2. No FORMATO, peça para começar com `[GEMINI→CLAUDE]` (o plugin do agy não garante) e diga onde ficam CONFIANÇA/FONTES/LIÇÃO.
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo; mais formatos de chave e cofres de senha barrados; conversa nova que falha não troca a do projeto; `--nivel orquestrado` (Orchestrator) para edições em várias etapas.
+- v1.19.0 (25/12/2026): lista de arquivos colada no pedido, porque o agy não lista pastas; limites do `--web`; pesquisa com 4 ou mais seções no `caro`; cabeçalho pedido no FORMATO; parâmetro de API conferido na documentação oficial.
 Anteriores: `references/changelog.md`.

@@ -1,5 +1,11 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.19.0 (25/12/2026), detalhes: revisão automática de 29 lições pendentes, conferida na prática.
+  - **Pasta no agy:** num teste, o agy não conseguiu listar uma pasta de `--add-dir`; com a lista de arquivos no pedido, leu os certos. A skill pede a lista.
+  - **`--web`:** só síntese de busca, sem abrir páginas; duas pesquisas grandes tinham sido cortadas aos 240 s.
+  - **Cabeçalho `[GEMINI→CLAUDE]`:** faltou em 12 respostas mesmo com o plugin; agora é pedido no FORMATO.
+  - **Tempos por nível** no lugar do "~10 s"; a mediana geral foi recusada por misturar níveis.
+  - **Testes:** `tests/real-agy.sh --orquestrado` (edição real pelo Orchestrator) e `tests/regras.md` (situações com gabarito).
 - v1.18.0 (24/12/2026), detalhes: a partir do teste da v1.17.2 com o Gemini Notebook.
   - **Gemini Notebook:** rota nova em `references/notebook.md`, pelo site e pelo navegador interno. O wrapper não participa: a trava de segredos não atua ali.
   - **Preflight:** PDF, imagem, Office e outros binários de `--add-dir`/`--editar` passavam calados; agora saem listados num aviso. Continuam sendo enviados.
