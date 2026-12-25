@@ -7,8 +7,6 @@
 set -u; unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL  # herdadas, quebrariam os caminhos passados ao Python; quem precisa define na própria linha
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 LC_COLLATE=C  # intervalos [A-Za-z0-9] só ASCII (não exportado)
-# Python: AGY_PYTHON > python > python3 (Linux sem o alias python)
-PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null)}"
 # caminho do Windows. O Git Bash às vezes não abre um processo: /d/x é convertido aqui mesmo, e o resto tem 3 tentativas
 to_m() {
   local _v _k
@@ -99,9 +97,10 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
   _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
   env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; exit $?
 fi
-# sem Python nada roda. O atalho da Microsoft Store sai com 49 (9009) ou trava; o Python instalado pela Store responde na hora
-case "$PY" in */WindowsApps/*) timeout -k 2 20 "$PY" -c '' </dev/null >/dev/null 2>&1; case $? in 49|124|137) PY="";; esac;; esac
-command -v -- "$PY" >/dev/null 2>&1 || { echo "erro: Python não encontrado; o agy não foi chamado. Instale (winget install Python.Python.3.13) e abra outro terminal, ou ponha em AGY_PYTHON o caminho do python.exe." >&2; exit 127; }
+# Python: AGY_PYTHON > python > python3. O atalho vazio da Microsoft Store (WindowsApps) sai com 49 ou trava: pula para o próximo do PATH
+ok_py() { local p; p="$(command -v -- "$1")" || return 1; case "${p,,}" in *[/\\]windowsapps[/\\]*) timeout -k 2 15 "$p" -c '' </dev/null >/dev/null 2>&1; case $? in 49|124|137) return 1;; esac;; esac; PY="$p"; }
+PY=""; if [ -n "${AGY_PYTHON:-}" ]; then ok_py "$AGY_PYTHON"; else while IFS= read -r _p; do [ -n "$_p" ] && ok_py "$_p" && break; done <<< "$(type -aP python python3)"; fi
+[ -n "$PY" ] || { echo "erro: Python não encontrado; o agy não foi chamado. Instale (winget install Python.Python.3.13) e abra outro terminal, ou ponha em AGY_PYTHON o caminho do python.exe." >&2; exit 127; }
 # agy: AGY_BIN > PATH > %LOCALAPPDATA%\agy\bin (instalação padrão no Windows)
 AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-}/agy/bin/agy.exe"
 [ $# -ge 2 ] || { echo "$USO_TXT" >&2; exit 64; }

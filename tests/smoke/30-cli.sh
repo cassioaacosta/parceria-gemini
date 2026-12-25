@@ -72,7 +72,7 @@ nova; ( cd "$T/cwd-dash" && FAKE_LOG="$T/args.log" bash "$W" -n "$T/resp.md" >"$
 bash "$W" >"$T/o.txt" 2>"$T/e.txt"; RC=$?; [ $RC -eq 64 ]; t $? "sem args deve dar 64 (rc=$RC)"
 grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
 # timeout com SIGKILL de segurança: um só ponto de chamada (chamar), usado com e sem --editar
-[ "$(grep -c 'timeout -k ' "$W")" = 1 ] && [ "$(grep -c 'chamar; COD=' "$W")" = 3 ]; t $? "a chamada, a repetida e a de reserva usam timeout -k"
+[ "$(grep -c 'timeout -k "$AGY_KILL"' "$W")" = 1 ] && [ "$(grep -c 'chamar; COD=' "$W")" = 3 ]; t $? "a chamada, a repetida e a de reserva usam timeout -k"
 # SKILL.md: caminho do plugin
 ! grep -q "skills-parceria-gemini/antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md sem caminho de instalação antigo"
 grep -q "plugins/parceiro-do-claude-antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md aponta o plugin do repo"

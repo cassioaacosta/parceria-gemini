@@ -369,11 +369,12 @@ _SSHPASS = re.compile(r"\bsshpass\s{1,9}(?:-[a-oq-zA-Z]\s{1,9}){0,3}-p[ \t]{0,9}
 _OPCAO = re.compile(r"(?i)(?<![\w-])--?(?:[a-z0-9]{1,20}[_-]){0,3}(?:password|passwd|passphrase|senha|secret|token|api-?key|access-?key|secret-?key)"
                     r"(?:[\"']?(?:[ \t]{1,9}|,\s{0,9})(?:\"(?P<a>(?:\\[^\n]|[^\\\"\n]){8,400})\"|'(?P<b>[^'\n]{8,400})')|[ \t]{1,9}(?P<c>[^\s\"'-][^\s\"']{7,399}))")  # --password X e ["--password", "X"]; com "=" quem vê é _atribuicao
 # Nome com espaço, em texto comum: "API key: ...", "Chave de API: ...", "Senha do banco (prod): ...". Só valor com cara de senha ou chave
-_FRASE = re.compile(r"(?i)(?<![\w-])(?:(?:api|access|secret|private|encryption|signing|master|" + _MARCA + r")[ \t]{1,3}(?:(?:api|access|secret)[ \t_-]{1,3})?keys?"
+_FRASE = re.compile(r"(?i)" + _INI + r"(?:(?:api|access|secret|private|encryption|signing|master|" + _MARCA + r")[ \t]{1,3}(?:(?:api|access|secret)[ \t_-]{1,3})?keys?"
                     r"|chaves?[ \t]{1,3}(?:d[aeo][ \t]{1,3})?(?:api|acesso|secreta|privada|mestra|criptografia|" + _MARCA + r")(?:[ \t]{1,3}[\w.-]{1,30}){0,3}"
                     r"|(?:senha|password|passphrase|segredo|secret|token)[ \t]{1,3}(?:d[aeo]s?|para|for|of)(?:[ \t]{1,3}[\w.-]{1,30}){1,4})"
                     r"(?:[ \t]{0,3}\([^()\n]{1,40}\))?[\"'`*_]{0,3}[ \t]{0,3}[:=][*_]{0,2}[ \t]{0,9}`?"
-                    r"(?:\"(?P<a>[^\"\n]{8,400})\"|'(?P<b>[^'\n]{8,400})'|(?P<c>[^\s\"'`-][^\s\"'`]{7,399}))")
+                    r"(?:\"(?P<a>(?:\\[^\n]|[^\\\"\n]){8,400})\"|'(?P<b>[^'\n]{8,400})'|(?P<c>[^\s\"'`]{8,400}))")
+_LINK_MD = re.compile(r"\[[^\]\n]*\]\((https?://[^\s)]+)\)")
 _SQL = re.compile(r"(?i)\b(?:(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE|LOGIN)|GRANT\s[^;\n]{1,200}?\sTO)\s(?:[^;'\"`]|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|`[^`\n]{0,80}`){1,200}?"
                   r"\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|PASSWORD)\s{0,9}(?:=|PASSWORD\b)?\s{0,9}(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
 _SETTER = re.compile(r"(?i)set_?[a-z_]{0,20}?(?:password|passwd|senha|secret|api_?key|token)\(\s{0,9}(?P<q>[\"'])(?P<v>[^\"'\n]{8,400})(?P=q)")
@@ -390,7 +391,9 @@ def _opcao(_s, m):
 
 
 def _frase(_s, m):
-    return not _EXPR.match(m["a"] or m["b"] or m["c"]) and _opcao(_s, m)
+    v = m["a"] or m["b"] or m["c"]
+    link = _LINK_MD.match(v)
+    return not _EXPR.match(v) and not (link and _inofensivo(link[1])) and _opcao(_s, m)
 
 
 PADROES += [
@@ -675,7 +678,8 @@ def varrer(d, home="", agy_dir="", conteudo=True):
             texto = _decodificar(dados)
             r["conteudo"] += [(rel, t) for t, _ in achar_em_blocos(texto)]
             if e.name.lower().endswith(TEXTOS):  # e-mail fica de fora: está em quase todo projeto de código
-                r["pessoais"] += [(rel, t) for t, rx in PESSOAIS if t != "e-mail" and rx.search(texto)]
+                limpo = texto.replace("\ufeff", "\n")
+                r["pessoais"] += [(rel, t) for t, rx in PESSOAIS if t != "e-mail" and rx.search(limpo)]
     return r
 
 
@@ -1029,8 +1033,10 @@ def main(argv):
     sinais = []
     if pessoais or montado:
         limpo = s.replace("\ufeff", "\n")
-        sinais = [tipo + (f", em {', '.join(map(_nome_exibivel, arqs))}" if arqs else "") for tipo, rx in PESSOAIS
-                  for ms in [[onde(m.start()) for m in rx.finditer(limpo)]] if ms for arqs in [sorted(set(ms) - {""})]]
+        for tipo, rx in PESSOAIS:
+            arqs = sorted({onde(m.start()) for m in rx.finditer(limpo)})
+            if arqs:
+                sinais.append(tipo + ("" if arqs == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in arqs)))
         if sinais and not pessoais:  # no wrapper só avisa: um telefone num código não pode barrar a chamada
             print(f"AVISO: possível dado pessoal no pedido ({'; '.join(sinais)}); valor não exibido e a chamada segue. "
                   "Se for de uma pessoa real, interrompa e refaça sem o que a identifica.", file=sys.stderr)

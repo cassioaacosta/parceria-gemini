@@ -11,7 +11,7 @@ grep -q "só\*\* dentro do worktree \`auto/\*\`" "$AGP/skills/parceiro-do-claude
 WF="$RAIZ/.github/workflows/smoke.yml"; grep -q "os: \[windows-latest, ubuntu-latest\]" "$WF" && grep -q 'runs-on: ${{ matrix.os }}' "$WF"; t $? "v1.15: CI em matriz windows-latest + ubuntu-latest"
 ! grep -n "sed -i" "$RAIZ/tools/sync.sh" >/dev/null; t $? "v1.15: sync.sh sem sed -i"
 [ -z "$(grep -n 'cygpath' "$SKILL"/references/*.sh "$RAIZ"/tools/*.sh "$AQUI"/smoke/*.sh | grep -v 'command -v cygpath' | grep -v '^[^:]*:[0-9]*:#' | grep -v 'grep -n')" ]; t $? "v1.15: todo cygpath protegido por command -v"
-grep -q 'command -v python3' "$SKILL/references/agy_call.sh" && grep -q 'command -v python3' "$SKILL/references/autoaprimorar.sh"; t $? "v1.15: wrapper aceita python3 quando não há python"
+grep -q 'type -aP python python3' "$SKILL/references/agy_call.sh" && grep -q 'type -aP python python3' "$SKILL/references/autoaprimorar.sh"; t $? "v1.15: wrapper aceita python3 quando não há python"
 chk "v1.15: bash -n real-agy.sh" bash -n "$AQUI/real-agy.sh"
 ! grep -q "real-agy" "$WF"; t $? "v1.15: real-agy.sh fica fora do CI"
 AGY_BIN="$T/nao-existe-agy" bash "$AQUI/real-agy.sh" >/dev/null 2>&1; RC=$?; [ $RC -eq 127 ]; t $? "v1.15: real-agy.sh sem agy sai 127 sem gastar nada (rc=$RC)"

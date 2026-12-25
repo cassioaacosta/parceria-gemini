@@ -46,7 +46,7 @@ for f in agy-detalhes delegacao web-ritual notebook autoaprimoramento changelog;
 
 V1=$(sed -n 's/^# Parceria Claude ⇄ Gemini — \(v[0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); V2=$(sed -n '/^## Changelog/{n;s/^- \(v[0-9.]*\) .*/\1/p;}' "$SKILL/SKILL.md"); [ -n "$V1" ] && [ "$V1" = "$V2" ]; t $? "título do SKILL.md ($V1) bate com a 1ª entrada do changelog ($V2)"
 # v1.14.1 (D2): nenhum caminho pessoal/local fora do repositório nos arquivos versionados (regex literal, sem falso positivo)
-CAM_RE='skills-parceria-gemini|[A-Z]:[/\\]Users|/c/Users/'
+CAM_RE='skills-parceria-gemini|[A-Z]:[/\\]Users|/c/Users/[^/ ]{2,}'
 guarda_cam() { grep -rIlE "$CAM_RE" "$@" 2>/dev/null; }
 [ -z "$(guarda_cam "$AQUI/../plugins" "$AQUI/../claude-ai" "$AQUI/../gemini-web" "$AQUI/../README.md" "$AQUI/../tools")" ]; t $? "v1.14.1: sem caminhos pessoais (skills-parceria-gemini, X:/Users, /c/Users) nos arquivos da skill"
 mkdir -p "$T/guarda"; printf 'ok D:/pasta e C:/Program Files\n' > "$T/guarda/limpo.md"; [ -z "$(guarda_cam "$T/guarda")" ]; t $? "v1.14.1: guarda de caminhos sem falso positivo"

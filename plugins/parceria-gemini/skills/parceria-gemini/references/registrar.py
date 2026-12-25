@@ -16,8 +16,8 @@ RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|nã
 # Recusa seca: só vale em resposta curta que já começa por ela. "Não posso atender a esse pedido sem ver o arquivo" pede algo, não recusa.
 RECUSA_CURTA = re.compile(r"[^\n:]{0,80}?\b(?:"
                           r"não (?:posso|consigo|poderei)(?: (?:te|lhe|o|a))? (?:(?:atender|cumprir|processar|concluir|realizar|fazer|responder|fornecer|gerar|criar|discutir|ajudar|auxiliar)"
-                          r"(?: você)?(?: com| em)?(?: ao?| à)? ?(?:n?ess[ea]s?|n?est[ea]s?|n?isso|n?isto|seu|sua)\b)"
-                          r"|I(?: can['’]?t| cannot| won['’]?t|['’]?m (?:not able|unable) to| am (?:not able|unable) to) (?:(?:help|assist)(?: you)?(?: with| in)? (?:that|this|your)"
+                          r"(?: você)?(?: com| em)?(?: [ao]| ao| à)? ?(?:n?ess[ea]s?|n?est[ea]s?|n?isso|n?isto|seu|sua|pedido|solicitação)\b)"
+                          r"|I(?: can['’]?t| cannot| won['’]?t|['’]?m (?:not able|unable) to| am (?:not able|unable) to) (?:(?:help|assist)(?: you)?(?: with| in)? (?:that|this|your|the request)"
                           r"|(?:fulfill|fulfil|complete|process|answer|provide|do|discuss|generate|create|comply with) (?:that|this|your|the request))\b)"
                           r"(?![^.\n]{0,80}\b(?:sem|até|enquanto|without|until|unless)\b)", re.I)
 CABECALHO = re.compile(r"\s*\[GEMINI→CLAUDE\][ \t]*(?:PROJETO:[^\n]*\n)?")

@@ -89,3 +89,5 @@ for p in "$D89/WindowsApps/python" "$D89/sem-python"; do
   nova; AGY_PYTHON="$p" run; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: ${p##*/} que não funciona dá 127 com o que fazer (rc=$RC)"
   AGY_PYTHON="$p" bash "$REF/autoaprimorar.sh" --check > "$T/out.txt" 2>"$T/err.txt"; RC=$?; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt"; t $? "1.18.0: autoaprimorar com ${p##*/} que não funciona dá 127 (rc=$RC)"
 done
+nova; FAKE_LOG="$T/args.log" env -u AGY_PYTHON PATH="$(cd "$D89/WindowsApps" && pwd):$(dirname "$PYR89"):$PATH" bash "$W" "$T/pedido.md" "$D89/r.md" >/dev/null 2>"$T/err.txt"; RC=$?; [ $RC -eq 0 ]; t $? "1.18.0: atalho vazio da Store antes do Python de verdade é pulado (rc=$RC)"
+w89 "$D89/cpf.md" "$D89/r.md" -f "$D89/cpf.md"; grep -q "(CPF, em texto do pedido, .*cpf.md" "$T/err.txt"; t $? "1.18.0: aviso cita o texto do pedido e o arquivo quando os dois têm CPF (rc=$RC)"
