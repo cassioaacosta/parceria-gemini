@@ -23,6 +23,8 @@ def nativo(p):
 
 
 def dentro(p, base, cwd="."):
+    if os.name != "nt" and re.match(r"[A-Za-z]:[\\/]", str(p)):  # no Linux, C:/x pareceria relativo
+        return False
     p = Path(nativo(str(p)))
     p = p if p.is_absolute() else Path(cwd) / p
     try:
