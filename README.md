@@ -1,6 +1,6 @@
 # Parceria Claude ⇄ Gemini
 
-**Claude e Gemini trabalhando em dupla.** O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e faz a revisão crítica. A skill se aprimora sozinha a cada uso.
+**Claude e Gemini trabalhando em dupla.** O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e faz a revisão crítica. A cada uso a skill junta lições e propõe melhorias, aplicadas só com o seu OK.
 
 No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google) (`agy -p`, sempre em `--mode plan`, só leitura — exceção: `--editar DIR` em worktrees git linkados `auto/*`). O Gemini web fica para apps Google, Deep Research, imagens e habilidades do Gemini. Para perguntar a um conjunto de documentos com citações, a skill usa o Gemini Notebook (antigo NotebookLM) pelo navegador.
 
@@ -29,7 +29,7 @@ Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `te
 - **Wrapper `agy_call.sh`**: registra cada chamada (com telemetria `nivel`/`modo`/`editar`), detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres), suporta `--web` (timeout mínimo de 240 s), `--editar DIR` (modo `accept-edits` só na raiz de worktree `auto/*`, rodando de cópia congelada) e `AGY_MARGEM`/`AGY_KILL` (padrão 30 s / 15 s; mínimo 0 e 1 s) para o SIGKILL do timeout.
 - **Projetos unificados**: cada projeto liga a thread do agy às sessões do Claude Code, com feedbacks e uma cápsula de contexto curta (≤ 1.200 caracteres) para economizar tokens.
 - **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh); tarefa braçal nunca usa o modelo caro.
-- **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere e aplica. Use `autoaprimorar.sh --status` para ver pendências e estatísticas por `nivel`/`modo`. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
+- **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere → você aprova → o Claude aplica. Use `autoaprimorar.sh --status` para ver pendências e estatísticas por `nivel`/`modo`. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
 
 ## Estrutura
 

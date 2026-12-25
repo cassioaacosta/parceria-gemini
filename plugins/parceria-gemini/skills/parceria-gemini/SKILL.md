@@ -60,7 +60,7 @@ Leia o código de saída antes da resposta; o stderr diz o próximo passo. `stat
 | 68 | o agy mexeu fora do `--allow`: revise o diff antes de aproveitar |
 | 69 | o agy tentou uma ação negada: mande o conteúdo com `-f` ou colado e repita |
 | 124 | acabou o tempo, e a resposta marcada `[RESPOSTA PARCIAL` está incompleta: retome com o `--resume` impresso e um pedido curto ("continue de onde parou"), ou divida em pedidos menores, cada um com `--novo`. Reenviar o pedido inteiro, mesmo com `--novo` ou outro nível, recomeça do zero e gasta a cota de novo |
-| 70, 127 | erro interno do wrapper; agy ausente: conte ao usuário |
+| 70, 127 | erro interno do wrapper; agy ausente: conte ao usuário. No 70 com "fork" no stderr, o Windows não abriu um programa: repita 1 vez |
 
 Opções, modelos, limites do preflight e registro: `references/agy-detalhes.md`. Uso do Gemini pela web: `references/web-ritual.md`. Cadernos: `references/notebook.md`. Plugin do agy: `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity`. Abra os arquivos de `references/` só no caso indicado.
 

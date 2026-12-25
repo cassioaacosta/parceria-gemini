@@ -168,6 +168,13 @@ class Estado(CopiaSkill):
         self.assertEqual((self.st / ".estado.json").read_text(encoding="utf-8"), antes)
         self.assertIn("nova | [aplicada v9.2]", self.marcar("--marcar", "v9.2", "--todas")[1])
 
+    def test_marcar_deixa_a_falha_identica_nova(self):
+        um = self.L % "um"
+        (self.st / "licoes.md").write_text("# L\n" + um + um, encoding="utf-8")
+        (self.st / ".estado.json").write_text(json.dumps({"ultima": "", "incluidas": [um.strip()], "pedido_em": "2026-12-23T10:00:00"}), encoding="utf-8")
+        txt = self.marcar("--marcar", "v9.1")[1]
+        self.assertEqual((txt.count("[aplicada v9.1]"), txt.count("[pendente]")), (1, 1))
+
     def test_todas_sozinho_e_erro(self):
         self.assertEqual(self.py("autoaprimorar.py", "--todas").returncode, 64)
 

@@ -9,6 +9,14 @@ export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 LC_COLLATE=C  # intervalos [A-Za-z0-9] só ASCII (não exportado)
 # Python: AGY_PYTHON > python > python3 (Linux sem o alias python)
 PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null)}"
+# caminho do Windows. O Git Bash às vezes não abre um processo: /d/x é convertido aqui mesmo, e o resto tem 3 tentativas
+to_m() {
+  local _v _k
+  command -v cygpath >/dev/null 2>&1 || { printf '%s' "$1"; return; }
+  case "$1" in /[A-Za-z]/*) _v="${1:1:1}"; printf '%s:%s' "${_v^^}" "${1:2}"; return;; esac
+  for _k in 1 2 3; do _v="$(cygpath -m -- "$1")" && [ -n "$_v" ] && break; done
+  printf '%s' "${_v:-$1}"
+}
 SD="$(cd -P -- "$(dirname -- "$0")" && pwd -P)" || { echo "erro: não consegui resolver a pasta do wrapper" >&2; exit 64; }
 # varre os argumentos como o parser: opções com valor consomem o próximo (um valor como --help/--seco/--editar não conta)
 # uso: varrer "$@"; define V_HELP, V_SECO, V_EDITAR (V_SECO e V_EDITAR só a partir do 3º argumento, após PEDIDO e RESPOSTA)
@@ -61,8 +69,8 @@ fi
 # estado mutável (uso.jsonl, licoes.md, projetos/, config.json, .tmp/) fora da pasta da skill: AGY_STATE_DIR ou ~/.claude/state/parceria-gemini
 # (em %USERPROFILE%, nunca em %LOCALAPPDATA%, que o Python MSIX não enxerga). Exportado para o Python e para a cópia congelada.
 ST="${AGY_STATE_DIR:-${HOME:-}/.claude/state/parceria-gemini}"
-mkdir -p -- "$ST" && ST="$(cd -P -- "$ST" && pwd -P)" || { echo "erro: não consegui criar a pasta de estado: $ST" >&2; exit 64; }
-if command -v cygpath >/dev/null 2>&1; then AGY_STATE_DIR="$(cygpath -m "$ST")"; else AGY_STATE_DIR="$ST"; fi
+{ [ -d "$ST" ] || mkdir -p -- "$ST"; } && ST="$(cd -P -- "$ST" && pwd -P)" || { echo "erro: não consegui criar a pasta de estado: $ST" >&2; exit 64; }
+AGY_STATE_DIR="$(to_m "$ST")"
 export AGY_STATE_DIR
 # cópia congelada: só vale se o re-exec do próprio wrapper a criou (token por execução gravado na pasta congelada); variáveis herdadas do ambiente são ignoradas
 CONG=0; REF="$SD"
@@ -97,15 +105,16 @@ if [ $# -lt 2 ]; then
   echo "$USO_TXT" >&2
   exit 64
 fi
+SEM_PROCESSO="O agy não foi chamado. Se houver \"fork\" ou \"died unexpectedly\" acima, o Windows não conseguiu abrir um programa: repita a chamada; se continuar, feche programas ou reinicie o computador."
 PEDIDO="$1"; SAIDA="$2"; shift 2
-[ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
+case "$AGY" in /*|[A-Za-z]:*) ;; */*) AGY="$PWD/$AGY";; esac  # relativo quebraria: o agy abre em outra pasta
+[ "$V_SECO" -eq 1 ] || [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
 TMP="$ST/.tmp"; mkdir -p "$TMP"
 ID="$(date +%s)-$$"
 VAZIO="$TMP/vazio-$$"
 limpar_tmp() { rm -f -- "$TMP/$ID".*; rm -rf -- "$VAZIO"; }
 trap limpar_tmp EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'exit 130' INT; trap 'exit 143' TERM
 # PEDIDO "-": lê o pedido da entrada padrão para um temporário em $ST/.tmp (removido pelo trap); as demais checagens valem igual
 if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
@@ -136,7 +145,7 @@ while [ $# -gt 0 ]; do
       DIR="$2"
       [ -d "$DIR" ] || { echo "erro: diretório --add-dir não encontrado: $DIR. Confira o caminho e use o completo (ex.: D:/pasta)." >&2; exit 66; }
       DIR="$(cd -P -- "$DIR" && pwd -P)" || { echo "erro: não consegui acessar --add-dir: $2" >&2; exit 64; }
-      command -v cygpath >/dev/null 2>&1 && DIR="$(cygpath -m "$DIR")"
+      DIR="$(to_m "$DIR")"
       ADD_DIR_EXPL=1; PF_DIRS+=("$DIR")
       EXTRA+=(--add-dir "$DIR"); shift 2;;
     --resume)
@@ -186,6 +195,7 @@ while [ $# -gt 0 ]; do
     --allow)
       com_valor "$@"
       [ -n "$2" ] || { echo "valor vazio para $1" >&2; exit 64; }
+      case "$2" in *,*|/*|[A-Za-z]:*) echo "erro: --allow aceita um GLOB por vez, relativo ao worktree: $2 (repita --allow para cada um)" >&2; exit 64;; esac
       ALLOW+=("$2"); shift 2;;
     *) echo "opção desconhecida: $1" >&2; exit 64;;
   esac
@@ -226,7 +236,7 @@ if [ -n "$EDITAR" ]; then
     fi
   fi
   MODO=accept-edits
-  DIRE="$EDITAR"; command -v cygpath >/dev/null 2>&1 && DIRE="$(cygpath -m "$EDITAR")"
+  DIRE="$(to_m "$EDITAR")"
   EXTRA+=(--add-dir "$DIRE"); PF_DIRS+=("$DIRE")
 fi
 # nível: só preenche o que o usuário não fixou com --model/--timeout (precedência independe da ordem)
@@ -248,9 +258,12 @@ ROTACIONADA=0; CAPSULA=""  # --cego isola: sem conversa retomada nem cápsula, q
 [ "$CEGO" -eq 0 ] || [ -z "$RESUME" ] || { echo "erro: --cego não combina com --resume: a conversa retomada traz a opinião anterior" >&2; exit 64; }
 if [ -n "$PROJETO" ]; then  # também com --resume e --cego: confere o nome do projeto antes de gastar cota
   # 1 só processo Python: linha 1 = conv, linha 2 = rotacionada (1/vazio), resto = cápsula (multilinha)
-  INICIO="$(set -o pipefail; env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" | tr -d '\r'; _r=$?; echo x; exit $_r)"; [ $? -ne 64 ] || exit 64
+  for _k in 1 2 3; do
+    INICIO="$(set -o pipefail; env ${PYREF[@]+"${PYREF[@]}"} "$PY" "$SD/projetos.py" inicio "$PROJETO" | tr -d '\r'; _r=$?; echo x; exit $_r)"
+    case $? in 0) break;; 64) exit 64;; esac
+  done
   INICIO="${INICIO%x}"
-  case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado" >&2; exit 70;; esac
+  case "$INICIO" in *$'\n'*$'\n'*) ;; *) echo "erro: projetos.py inicio devolveu formato inesperado. $SEM_PROCESSO" >&2; exit 70;; esac
   I_CONV="${INICIO%%$'\n'*}"; INICIO="${INICIO#*$'\n'}"
   I_ROT="${INICIO%%$'\n'*}"; CAPSULA="${INICIO#*$'\n'}"
   CAPSULA="${CAPSULA%$'\n'}"
@@ -270,7 +283,6 @@ if [ -n "$RESUME" ]; then
   EXTRA+=(-r "$RESUME")
 fi
 # preflight: contexto comum (home, pasta do agy, --permitir)
-to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -- "$1"; else printf '%s' "$1"; fi; }
 PF_ENV=(); PF_F=()
 case "$AGY" in */agy/bin/*) AGYD="${AGY%/bin/*}";; *) AGYD="${LOCALAPPDATA:+$LOCALAPPDATA/agy}";; esac
 [ -n "$AGYD" ] && PF_ENV+=(--agy-dir "$(to_m "$AGYD")")
@@ -286,11 +298,14 @@ fi
 [ -n "$PRESET" ] && MT+=(--modo "$PRESET"); [ "$CEGO" -eq 1 ] && MT+=(--cego)
 for _a in ${ARQS[@]+"${ARQS[@]}"}; do MT+=(-f "$_a" "$(to_m "$_a")"); done
 [ "$STAGED" -eq 1 ] && MT+=(--staged); [ -n "$DIFF_BASE" ] && MT+=(--diff-base "$DIFF_BASE")
-MTOUT="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" "${MT[@]}" -- ${PF_ENV[@]+"${PF_ENV[@]}"})"; MTRC=$?
+for _k in 1 2 3; do  # nada foi gasto ainda: se o Python não abrir, tenta de novo
+  MTOUT="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" "${MT[@]}" -- ${PF_ENV[@]+"${PF_ENV[@]}"})"; MTRC=$?
+  case "$MTRC" in 0|64|65|66|67) break;; esac
+done
 case "$MTRC" in
   0) ;;
   64|65|66|67) exit "$MTRC";;
-  *) echo "erro: wrapper_util.py falhou (exit $MTRC)" >&2; exit 64;;
+  *) echo "erro: wrapper_util.py falhou (exit $MTRC). $SEM_PROCESSO" >&2; exit 70;;
 esac
 MTOUT="${MTOUT//$'\r'/}"; PEDIDO_CHARS="${MTOUT#CHARS=}"; PEDIDO_CHARS="${PEDIDO_CHARS%% *}"
 case "$PEDIDO_CHARS" in ''|*[!0-9]*) echo "erro: wrapper_util.py devolveu formato inesperado" >&2; exit 70;; esac
@@ -306,11 +321,15 @@ PF=(${PF_ENV[@]+"${PF_ENV[@]}"} ${PF_F[@]+"${PF_F[@]}"})
 for _d in ${PF_DIRS[@]+"${PF_DIRS[@]}"}; do PF+=(--dir "$_d"); done
 if [ "$STAGED" -eq 1 ] || [ -n "$DIFF_BASE" ]; then PF+=(--nomes-diff "$(to_m "$TMP/$ID.prompt.nomes")"); fi  # nomes dos arquivos do diff
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
-PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" --montado ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?; PFOUT="${PFOUT//$'\r'/}"
+for _k in 1 2 3; do
+  PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" --montado ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?
+  case "$PFRC" in 0|64|65|66|67) break;; esac
+done
+PFOUT="${PFOUT//$'\r'/}"
 case "$PFRC" in
   0) ;;
   64|65|66|67) exit "$PFRC";;
-  *) echo "erro: preflight.py falhou (exit $PFRC)" >&2; exit 64;;
+  *) echo "erro: preflight.py falhou (exit $PFRC). $SEM_PROCESSO" >&2; exit 70;;
 esac
 TAM="${PFOUT#TAM=}"
 case "$TAM" in ''|*[!0-9]*) echo "erro: não consegui medir o tamanho do pedido." >&2; exit 65;; esac
@@ -334,7 +353,7 @@ if [ "$SECO" -eq 1 ]; then
   echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
   exit 0
 fi
-mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pasta de RESPOSTA: $_SAIDA_DIR" >&2; exit 64; }
+[ -d "$_SAIDA_DIR" ] || mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pasta de RESPOSTA: $_SAIDA_DIR" >&2; exit 64; }
 [ -w "$_SAIDA_DIR" ] || { echo "erro: pasta de RESPOSTA sem permissão de escrita: $_SAIDA_DIR" >&2; exit 64; }
 # cwd do agy: o worktree no --editar; senão uma pasta vazia do estado (o plan não lê o diretório de quem chama)
 [ -n "$EDITAR" ] || mkdir -p -- "$VAZIO" || { echo "erro: não consegui criar $VAZIO" >&2; exit 64; }
@@ -347,6 +366,8 @@ OPC=(); [ "${#ALLOW[@]}" -gt 0 ] || OPC=(--opcional)
 if [ -n "$EDITAR" ]; then "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" ${OPC[@]+"${OPC[@]}"} || exit 64; fi
 INI=$(date +%s)
 chamar; COD=$?
+# 126/127 sem nenhuma resposta: o agy nem abriu e nada foi gasto; tenta mais uma vez
+case "$COD" in 126|127) [ -s "$TMP/$ID.json" ] || { chamar; COD=$?; };; esac
 # cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
 if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FALLBACK" ] \
    && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null \
@@ -360,13 +381,15 @@ SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then
   MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})" || FORA="${#ALLOW[@]}"
 fi
+for _k in 1 2 3; do  # a resposta já custou cota: se o registro não abrir e ela não for gravada, tenta de novo
 env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" AGY_REG_FORA="$FORA" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
-RC=$?
+RC=$?; [ ! -f "$TMP/$ID.out" ] || break
+done
 # grava em $TMP/$ID.out e move para $SAIDA só após registrar.py concluir (evita sobrescrever o destino pela metade)
-mkdir -p -- "$_SAIDA_DIR"
+[ -d "$_SAIDA_DIR" ] || mkdir -p -- "$_SAIDA_DIR"
 if [ -f "$TMP/$ID.out" ]; then
-  mv -f -- "$TMP/$ID.out" "$SAIDA" || { echo "erro ao mover saída para $SAIDA" >&2; [ "$RC" -ne 0 ] || RC=1; }
+  mv -f -- "$TMP/$ID.out" "$SAIDA" || cp -f -- "$TMP/$ID.out" "$SAIDA" || { echo "erro ao mover saída para $SAIDA" >&2; [ "$RC" -ne 0 ] || RC=1; }
 else
   echo "erro: registrar.py não gerou arquivo de saída em $TMP/$ID.out" >&2
   [ "$RC" -eq 0 ] && RC=1

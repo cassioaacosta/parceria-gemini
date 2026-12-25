@@ -6,15 +6,15 @@ description: 'Dupla Claude ⇄ Gemini no Claude chat (gemini.google.com ou bloco
 # Parceria Claude ⇄ Gemini — v1.18.0
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
-O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills, 07/12/2026; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
-Outras habilidades do usuário no Gemini que valem acionar: `get-more-perspectives` (painel de especialistas para decisões), `argus` (auditoria metodológica de artigos científicos), `generate-fresh-ideas`, `match-my-writing-style` (textos na voz do usuário).
+O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
+Se o usuário tiver outras habilidades no Gemini (painel de especialistas, auditoria de artigos, textos no estilo dele), pergunte o nome e acione por ele.
 
 ## Divisão de papéis
 
 | Gemini | Claude |
 |---|---|
 | Pesquisa web atual, Deep Research (dezenas de fontes) | Código, arquivos locais, terminal, execução e testes |
-| Drive, Docs, Sheets, Gmail, Calendar, YouTube, Maps da conta Google do usuário | Integrações MCP, Nuvemshop/APIs, scripts |
+| Drive, Docs, Sheets, Gmail, Calendar, YouTube, Maps da conta Google do usuário | Integrações MCP, APIs, scripts |
 | Geração/edição de imagens, Canvas para textos > 1.500 palavras | Síntese final, decisão, entrega ao usuário |
 | Segunda opinião crítica (red team) | Verificação: testa localmente o que o Gemini afirmou |
 

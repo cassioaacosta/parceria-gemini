@@ -43,3 +43,22 @@ for op in "" "--cego" "--resume fake-9"; do
   nova; run --projeto "C#" $op; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q 'mesmos arquivos de "C++"' "$T/err.txt"; t $? "1.18.0: projeto C# não usa os arquivos do C++ ${op:-sem opção} (rc=$RC)"
 done
 nova; run --projeto "c++"; [ $RC -eq 0 ] && grep -q "nota do C++" "$T/args.log"; t $? "1.18.0: maiúscula não separa projeto (rc=$RC)"
+# o Windows às vezes não consegue abrir um processo: PY falso que falha com 126 nas N primeiras vezes do script escolhido
+PYR89="$(command -v "${AGY_PYTHON:-python3}" 2>/dev/null || command -v python)"
+cat > "$D89/py.sh" <<X
+#!/usr/bin/env bash
+case "\$*" in *"\$FALHA89"*) n=\$(cat "$D89/n" 2>/dev/null || echo 0); if [ "\$n" -gt 0 ]; then echo \$((n-1)) > "$D89/n"; exit 126; fi;; esac
+exec "$PYR89" "\$@"
+X
+chmod +x "$D89/py.sh"
+for s in "wrapper_util.py montar" "projetos.py inicio" "preflight.py" "registrar.py"; do
+  nova; rm -f "$T/resp.md"; echo 1 > "$D89/n"; U89=$(usos); FALHA89="$s" AGY_PYTHON="$D89/py.sh" run --projeto p-89
+  [ $RC -eq 0 ] && grep -q "CONFIANÇA" "$T/resp.md" && [ "$(usos)" = $((U89+1)) ] && [ "$(cat "$D89/n")" = 0 ]; t $? "1.18.0: falha passageira em $s não perde a chamada nem a resposta (rc=$RC)"
+done
+nova; echo 9 > "$D89/n"; FALHA89="preflight.py" AGY_PYTHON="$D89/py.sh" run
+[ $RC -eq 70 ] && [ ! -s "$T/args.log" ] && grep -q "O agy não foi chamado" "$T/err.txt"; t $? "1.18.0: falha que persiste sai 70 com a explicação (rc=$RC)"
+printf '#!/usr/bin/env bash\n[ -f "%s" ] || { : > "%s"; exit 127; }\nexec "%s" "$@"\n' "$D89/abriu" "$D89/abriu" "$T/fake-agy.sh" > "$D89/agy.sh"; chmod +x "$D89/agy.sh"
+nova; U89=$(usos); AGY_BIN="$D89/agy.sh" run; [ $RC -eq 0 ] && [ "$(usos)" = $((U89+1)) ]; t $? "1.18.0: agy que não abriu é chamado de novo (rc=$RC)"
+( cd "$T" && AGY_BIN=./fake-agy.sh bash "$W" pedido.md resp.md >/dev/null 2>"$T/err.txt" ); RC=$?; [ $RC -eq 0 ]; t $? "1.18.0: AGY_BIN relativo funciona (rc=$RC)"
+AGY_BIN="$T/nao-existe" run --seco; [ $RC -eq 0 ]; t $? "1.18.0: --seco não exige o agy instalado (rc=$RC)"
+for a in "a.py,b.py" "/tmp/a.py" "C:/x/a.py"; do nova; run --editar "$T" --allow "$a"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q "um GLOB por vez" "$T/err.txt"; t $? "1.18.0: --allow $a é recusado antes da chamada (rc=$RC)"; done

@@ -21,6 +21,11 @@
     - Banco SQLite, WebP, TIFF, HEIC, gzip e UTF-16 sem BOM passados como pedido dão 64.
     - A busca de dado pessoal vê também e-mail, celular só com números, RG, cartão SUS e "Prontuário nº"; coluna "Nome" de tabela e `nome:` de YAML não dão mais alarme falso.
     - PDF do computador entra no Gemini Notebook por `file_upload`, sem o usuário clicar (testado com um PDF de 2 páginas).
+  - **Robustez (25/12/2026):**
+    - Windows que não consegue abrir um programa por um instante não derruba mais a chamada: as etapas sem custo têm 3 tentativas, o agy que nem abriu é chamado mais uma vez e a resposta já paga não se perde. Se persistir, a saída é 70 com a explicação (antes, 64 ou 66 com mensagem errada).
+    - `--allow` com vírgula ou caminho absoluto é recusado antes da chamada; `AGY_BIN` relativo funciona; `--seco` não exige o agy.
+    - `--marcar`/`--descartar` não fecham uma falha idêntica que chegou depois do pedido de revisão.
+    - Modelos Orchestrator (neon e carbon) testados; GPT não existe no agy 1.6.4.
   - **Textos:** `-f` só aceita texto; `AGY_MARGEM` aceita 0; como ligar o Google Doc do zero; plugin do agy pela URL.
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.
   - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, `mysql -p`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `SENHA_BANCO`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 60% mais lenta (27 MB: 13 s para 20 s).

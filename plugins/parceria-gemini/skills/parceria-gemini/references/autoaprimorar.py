@@ -382,12 +382,17 @@ def main():
                 print(f"nada a {flag[2:]}: o último pedido já foi fechado; {len(pend)} continuam pendentes. "
                       f"Para {flag[2:]} também as que ninguém revisou: {flag} {versao} --todas")
                 return 0
-            inc = None if incluidas is None else {x.strip() for x in incluidas}
-            alvo = lambda l: eh_pendente(l) and (inc is None or l.strip() in inc)
+            inc = None if incluidas is None else collections.Counter(x.strip() for x in incluidas)
             with projetos.trava("licoes"):  # mesma trava do registrar.py e do feedback: nenhuma lição nova se perde
                 linhas = LICOES.read_text(encoding="utf-8").splitlines() if LICOES.exists() else []
-                marcadas = sum(1 for l in linhas if alvo(l))
-                linhas = [l.replace("[pendente]", "").rstrip(" |") + f" | [{tag} {versao}]" if alvo(l) else l for l in linhas]
+                marcadas = 0
+                for i, l in enumerate(linhas):
+                    if not eh_pendente(l) or (inc is not None and not inc[l.strip()]):
+                        continue
+                    if inc is not None:
+                        inc[l.strip()] -= 1  # falha idêntica que chegou depois do pedido continua pendente
+                    linhas[i] = l.replace("[pendente]", "").rstrip(" |") + f" | [{tag} {versao}]"
+                    marcadas += 1
                 projetos.escrever_atomico(LICOES, "\n".join(linhas) + "\n")
             agora = datetime.datetime.now().isoformat(timespec="seconds")
             with projetos.trava("estado"):

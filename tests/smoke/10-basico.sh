@@ -57,7 +57,8 @@ tail -n 1 "$ST/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.re
 [ "$(licoes)" -gt "$L0" ]; t $? "lixo gera lição [auto]"
 
 # timeout (fake dorme 5 s; --timeout 1)
-FAKE_MODO=timeout; U0=$(usos); L0=$(licoes); run --timeout 1
+FAKE_MODO=timeout; U0=$(usos); L0=$(licoes); AGY_MARGEM=0 run --timeout 1
+[ $RC -eq 124 ]; t $? "tempo esgotado sai 124 (rc=$RC)"
 [ "$(usos)" = "$((U0+1))" ]; t $? "timeout registra 1 linha de uso"
 tail -n 1 "$ST/uso.jsonl" | python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('problema')"; t $? "timeout registra problema"
 [ "$(licoes)" -gt "$L0" ]; t $? "timeout gera lição [auto]"

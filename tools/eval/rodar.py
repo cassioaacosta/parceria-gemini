@@ -322,7 +322,7 @@ SIS_AVALIADOR = ("Você confere uma resposta de assistente. Leia o pedido do usu
 
 def texto_avaliador(pedido, resposta, pergunta):
     """O avaliador não recebe versão, modelo nem comandos; números de versão são apagados do texto."""
-    limpa = re.sub(r"\bv?1\.1[67](\.\d+)?\b", "[versão]", resposta)
+    limpa = re.sub(r"\bv?1\.\d+(\.\d+)?\b", "[versão]", resposta)
     return f"<pedido>\n{pedido}\n</pedido>\n<resposta>\n{limpa}\n</resposta>\n<pergunta>\n{pergunta}\n</pergunta>"
 
 
