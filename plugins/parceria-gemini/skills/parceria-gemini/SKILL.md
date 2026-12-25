@@ -48,7 +48,7 @@ bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 - **Edição:** `--editar DIR`, com `--allow GLOB` para limitar os arquivos (repetível, relativo ao worktree; `**` alcança subpastas).
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
 - **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s, também o mínimo do `--web`): passe `timeout: 300000`. `caro` (600 s), `orquestrado` (1200 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
-- **Poupar o limite do Claude:** dezenas de arquivos para ler, extrair ou resumir: subagentes com `model: haiku`, em 2 a 4 lotes paralelos, cada um com o pedido completo; confira por amostra. Mudança já especificada em vários módulos: `--nivel orquestrado --editar`, depois rode você os testes. As duas demoram cerca do dobro. Tarefa pequena: faça direto, sem delegar.
+- **Poupar o limite do Claude:** dezenas de arquivos para ler, extrair ou resumir: subagentes com `model: haiku`, em 2 a 4 lotes paralelos, cada um com o pedido completo; confira por amostra. Mudança já especificada em vários módulos: `--nivel orquestrado --editar`, depois rode você os testes. As duas demoram cerca do dobro. Com pressa ou sem cota do Gemini, um subagente `model: sonnet` faz essa edição no mesmo tempo, com economia menor. Tarefa pequena: faça direto, sem delegar.
 
 Leia o código de saída antes da resposta; o stderr diz o próximo passo. `status=SUCCESS` com `--editar` não prova que houve edição.
 
