@@ -22,7 +22,7 @@ PRONTO QUANDO: todo o diff foi lido e está dito o que não deu para conferir.
 ```
 
 ## Edição pelo agy (`--editar`)
-Para tarefa fechada, com a lista de arquivos conhecida. Mudança em vários arquivos: `--nivel caro --timeout 1200`, em segundo plano. Limite os arquivos repetindo `--allow`, com caminhos relativos ao worktree: `--allow src/a.py --allow "docs/**/*.md"`. Vírgula, caminho absoluto ou `*.py` para um arquivo em subpasta dão 68 depois de gastar a chamada.
+Para tarefa fechada, com a lista de arquivos conhecida. Mudança em vários arquivos ou etapas: `--nivel orquestrado`, em segundo plano; se voltar ruim, `--nivel caro --timeout 1200`. Limite os arquivos repetindo `--allow`, com caminhos relativos ao worktree: `--allow src/a.py --allow "docs/**/*.md"`. Vírgula e caminho absoluto dão 64 antes da chamada; `*.py` para um arquivo em subpasta dá 68 depois de gastá-la.
 
 ```
 [CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: padrão

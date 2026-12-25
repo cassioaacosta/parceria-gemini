@@ -29,6 +29,7 @@ cp "$SKILL/references/agy_call.sh" "$W"; FAKE_MODO=ok
 tail -n 1 "$ST/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='barato' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cpm "$WTM")"; t $? "telemetria --editar --nivel barato: nivel=barato, modo=accept-edits, editar=worktree"
 nova; run --editar "$WT"; [ $RC -eq 0 ]; t $? "--editar sem --nivel deve sair 0 (rc=$RC)"
 tail -n 1 "$ST/uso.jsonl" | MSYS_NO_PATHCONV=1 python -c "import sys,json;d=json.loads(sys.stdin.read());assert d.get('nivel')=='' and d.get('modo')=='accept-edits' and d.get('editar')==sys.argv[1], (d, sys.argv[1])" "$(cpm "$WTM")"; t $? "telemetria --editar sem --nivel: nivel='', modo=accept-edits, editar=worktree"
+nova; run --editar "$WT" --nivel orquestrado; [ $RC -eq 0 ] && grep -q '"planner":"gemini-4-neon-high","executor":"gemini-helium-high"' "$T/args.log" && ! grep -q "só o planejador" "$T/err.txt"; t $? "--editar com --nivel orquestrado manda a dupla, sem aviso (rc=$RC)"
 # --editar combinado com --projeto: cópia congelada lê e grava estado no references/ original via AGY_REF_ORIG
 python "$REF/projetos.py" resumir p-edit "Resumo edit congelado" >/dev/null 2>&1; t $? "projetos.py resumir p-edit sai 0"
 nova; run --editar "$WT" --projeto p-edit --nivel barato; [ $RC -eq 0 ]; t $? "--editar + --projeto 1ª chamada sai 0 (rc=$RC)"

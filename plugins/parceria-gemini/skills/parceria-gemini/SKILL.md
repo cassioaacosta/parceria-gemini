@@ -30,7 +30,7 @@ Faça direto por padrão. Chame o Gemini quando o usuário pedir ou quando um ol
 | Segunda opinião, revisão de um diff ou documento, pesquisa atual | agy | `--nivel padrao` (com `--web` na pesquisa); **na dúvida, este** |
 | Release, segurança, migração de dados, arquitetura difícil de desfazer; o usuário pediu esforço máximo; ou o `padrao` voltou raso no ponto que decide | agy | `--nivel caro`; em revisão, siga o par às cegas de `references/delegacao.md` |
 | Perguntar a um conjunto de documentos com citação, ou gerar áudio, slides ou mapa mental deles | Gemini Notebook | navegador, com `references/notebook.md`; se o usuário não citou o Notebook, sugira em 1 linha e espere ele aceitar |
-| Edição fechada, com a lista de arquivos conhecida | agy | `--editar`, com o pedido de `references/delegacao.md`; você roda os testes e revisa o diff |
+| Edição fechada, com a lista de arquivos conhecida | agy | `--editar` (várias etapas ou vários arquivos: com `--nivel orquestrado`, em que o Neon planeja e o Helium executa), com o pedido de `references/delegacao.md`; você roda os testes e revisa o diff |
 
 Subagentes do Claude servem para busca ampla da qual só importa a conclusão ou para partes que não dividem arquivos, quando o ambiente permitir abri-los. Uma chamada por vez em cada `--projeto`.
 
@@ -47,7 +47,7 @@ bash "$K/agy_call.sh" pedido.md resposta.md --nivel padrao --projeto <nome>
 - **Revisão:** `--modo adversarial|precommit|challenge|seguranca`. `--cego` isola a chamada: não leva a conversa nem o resumo do projeto, que trazem a opinião anterior; por isso não aceita `--resume`.
 - **Edição:** `--editar DIR`, com `--allow GLOB` para limitar os arquivos (repetível, relativo ao worktree; `**` alcança subpastas).
 - **Ensaio** sem chamar o agy: `--seco`. Pedido pela entrada padrão: `PEDIDO` = `-`.
-- **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s, também o mínimo do `--web`): passe `timeout: 300000`. `caro` (600 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
+- **Tempo no Bash:** `barato` (90 s) e `padrao` (240 s, também o mínimo do `--web`): passe `timeout: 300000`. `caro` (600 s), `orquestrado` (1200 s) ou `--timeout` acima de 240: `run_in_background: true`, e siga com o que não depende dele.
 
 Leia o código de saída antes da resposta; o stderr diz o próximo passo. `status=SUCCESS` com `--editar` não prova que houve edição.
 
@@ -95,5 +95,5 @@ Trabalho que continua em outra sessão usa `--projeto <nome>`. Ao retomar, leia 
 3. Flags do agy: confira com `agy --help`; no Windows, se não estiver no PATH, `"$LOCALAPPDATA/agy/bin/agy.exe" --help` (`--mode plan` + `--disable-slash-commands` anula o plan).
 
 ## Changelog
-- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo; mais formatos de chave e cofres de senha barrados; conversa nova que falha não troca a do projeto.
+- v1.18.0 (24/12/2026): caminho para o Gemini Notebook (antigo NotebookLM); aviso de PDF, imagem e Office que o preflight não lê; links de FONTES abertos antes do uso; `--web` com mínimo de 240 s; erros com o próximo passo; mais formatos de chave e cofres de senha barrados; conversa nova que falha não troca a do projeto; `--nivel orquestrado` (Orchestrator) para edições em várias etapas.
 Anteriores: `references/changelog.md`.

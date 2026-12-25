@@ -28,7 +28,7 @@ Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `te
 - **Protocolo** `[CLAUDE→GEMINI]` / `[GEMINI→CLAUDE]` com PROJETO, PROFUNDIDADE, CONFIANÇA, FONTES e `LIÇÃO`.
 - **Wrapper `agy_call.sh`**: registra cada chamada (com telemetria `nivel`/`modo`/`editar`), detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres), suporta `--web` (timeout mínimo de 240 s), `--editar DIR` (modo `accept-edits` só na raiz de worktree `auto/*`, rodando de cópia congelada) e `AGY_MARGEM`/`AGY_KILL` (padrão 30 s / 15 s; mínimo 0 e 1 s) para o SIGKILL do timeout.
 - **Projetos unificados**: cada projeto liga a thread do agy às sessões do Claude Code, com feedbacks e uma cápsula de contexto curta (≤ 1.200 caracteres) para economizar tokens.
-- **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh); tarefa braçal nunca usa o modelo caro.
+- **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh), mais `orquestrado` para edições em várias etapas (Orchestrator: Neon planeja, Helium executa); tarefa braçal nunca usa o modelo caro.
 - **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere → você aprova → o Claude aplica. Use `autoaprimorar.sh --status` para ver pendências e estatísticas por `nivel`/`modo`. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
 
 ## Estrutura

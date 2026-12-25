@@ -36,12 +36,12 @@ varrer() {
   done
 }
 varrer "$@"
-USO_TXT="uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa] [--web] [--editar DIR] [--permitir-segredo MOTIVO] [-f ARQ]... [--staged] [--diff-base REF] [--modo adversarial|precommit|challenge|seguranca] [--cego] [--permitir-sujo] [--allow GLOB]... [--seco] [--help]"
+USO_TXT="uso: bash agy_call.sh PEDIDO.md|- RESPOSTA.md [--model M] [--timeout S] [--add-dir PASTA]... [--resume ID] [--projeto NOME] [--novo] [--nivel barato|rapida|padrao|caro|completa|orquestrado] [--web] [--editar DIR] [--permitir-segredo MOTIVO] [-f ARQ]... [--staged] [--diff-base REF] [--modo adversarial|precommit|challenge|seguranca] [--cego] [--permitir-sujo] [--allow GLOB]... [--seco] [--help]"
 if [ "$V_HELP" -eq 1 ]; then
     cat <<EOF
 $USO_TXT
 
-Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-high, 240 s; caro (sinônimo: completa) = neon-xhigh, 600 s.
+Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-high, 240 s; caro (sinônimo: completa) = neon-xhigh, 600 s; orquestrado = Orchestrator (neon-high planeja, helium-high executa), 1200 s, para --editar em várias etapas.
 --model e --timeout explícitos prevalecem sobre --nivel. --web garante timeout mínimo de 240 s.
 --projeto NOME retoma a conversa do projeto; --novo abre thread limpa. --resume ID só aceita [A-Za-z0-9-] sem começar por "-".
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
@@ -159,7 +159,8 @@ while [ $# -gt 0 ]; do
         barato|rapida|rápida) NIVEL=barato;;
         padrao|padrão) NIVEL=padrao;;
         caro|completa) NIVEL=caro;;
-        *) echo "nível inválido: $2 (use barato|rapida, padrao, caro|completa)" >&2; exit 64;;
+        orquestrado) NIVEL=orquestrado;;
+        *) echo "nível inválido: $2 (use barato|rapida, padrao, caro|completa, orquestrado)" >&2; exit 64;;
       esac
       shift 2;;
     --web) WEB=1; shift;;
@@ -244,15 +245,23 @@ case "$NIVEL" in
   barato) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-low; [ $TEMPO_EXPL -eq 0 ] && TEMPO=90;;
   padrao) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-high; [ $TEMPO_EXPL -eq 0 ] && TEMPO=240;;
   caro) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-4-neon-xhigh; [ $TEMPO_EXPL -eq 0 ] && TEMPO=600;;
+  orquestrado) [ $MODEL_EXPL -eq 0 ] && MODELO=gemini-pro-orchestrator-neon; [ $TEMPO_EXPL -eq 0 ] && TEMPO=1200;;
 esac
 # --web: uma pesquisa real passou de 2 min; timeout mínimo de 240 s, a menos que --timeout seja explícito
 if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 240 ]; then TEMPO=240; fi
 # decisão do usuário: nada de modelos Claude na parceria (nem no modelo de reserva)
 case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
+# Orchestrator: a dupla salva no /model do agy vence o nome do modelo e pode ter claude-*; por isso vai fixada em toda chamada
+case "${MODELO,,}" in *orchestrator*)
+  _P=carbon; [[ "${MODELO,,}" != *neon* ]] || _P=neon
+  EXTRA+=(--settings "{\"orchestrator\":{\"planner\":\"gemini-4-$_P-high\",\"executor\":\"gemini-helium-high\"}}")
+  [ -n "$EDITAR" ] || echo "aviso: sem --editar só o planejador do Orchestrator trabalha; use --nivel padrao ou caro" >&2;;
+esac
 FALLBACK="${AGY_MODELO_RESERVA:-gemini-4-carbon-high}"
 case "$FALLBACK" in
   ''|-*|*[!A-Za-z0-9._:/-]*) echo "erro: AGY_MODELO_RESERVA inválido: $FALLBACK (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;;
   *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos em AGY_MODELO_RESERVA: $FALLBACK" >&2; exit 64;;
+  *[Oo][Rr][Cc][Hh][Ee][Ss][Tt][Rr][Aa][Tt][Oo][Rr]*) echo "erro: AGY_MODELO_RESERVA não aceita o Orchestrator: $FALLBACK (use um modelo só)" >&2; exit 64;;
 esac
 ROTACIONADA=0; CAPSULA=""  # --cego isola: sem conversa retomada nem cápsula, que levam a opinião anterior
 [ "$CEGO" -eq 0 ] || [ -z "$RESUME" ] || { echo "erro: --cego não combina com --resume: a conversa retomada traz a opinião anterior" >&2; exit 64; }
