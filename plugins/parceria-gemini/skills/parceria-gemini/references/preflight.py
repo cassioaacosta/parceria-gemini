@@ -374,7 +374,7 @@ _FRASE = re.compile(r"(?i)" + _INI + r"(?:(?:api|access|secret|private|encryptio
                     r"|(?:senha|password|passphrase|segredo|secret|token)[ \t]{1,3}(?:d[aeo]s?|para|for|of)(?:[ \t]{1,3}[\w.-]{1,30}){1,4})"
                     r"(?:[ \t]{0,3}\([^()\n]{1,40}\))?[\"'`*_]{0,3}[ \t]{0,3}[:=][*_]{0,2}[ \t]{0,9}`?"
                     r"(?:\"(?P<a>(?:\\[^\n]|[^\\\"\n]){8,400})\"|'(?P<b>[^'\n]{8,400})'|(?P<c>[^\s\"'`]{8,400}))")
-_LINK_MD = re.compile(r"\[[^\]\n]*\]\((https?://[^\s)]+)\)")
+_LINK_MD = re.compile(r"\[[^\]\n]*\]\((https?://[^\s)]+)\)[.,;:]?")
 _SQL = re.compile(r"(?i)\b(?:(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE|LOGIN)|GRANT\s[^;\n]{1,200}?\sTO)\s(?:[^;'\"`]|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|`[^`\n]{0,80}`){1,200}?"
                   r"\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|PASSWORD)\s{0,9}(?:=|PASSWORD\b)?\s{0,9}(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
 _SETTER = re.compile(r"(?i)set_?[a-z_]{0,20}?(?:password|passwd|senha|secret|api_?key|token)\(\s{0,9}(?P<q>[\"'])(?P<v>[^\"'\n]{8,400})(?P=q)")
@@ -392,7 +392,7 @@ def _opcao(_s, m):
 
 def _frase(_s, m):
     v = m["a"] or m["b"] or m["c"]
-    link = _LINK_MD.match(v)
+    link = _LINK_MD.fullmatch(v)
     return not _EXPR.match(v) and not (link and _inofensivo(link[1])) and _opcao(_s, m)
 
 

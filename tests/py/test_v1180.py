@@ -216,7 +216,7 @@ class TerceiraRodada(unittest.TestCase):
     def test_nome_com_espaco(self):
         for s in ("API key: H", "Chave de API: H", "Chave da API do Google: H", "Secret access key: H", "**API key:** `H`", '"API key": "H"', "OpenAI key: H",
                   "Senha do banco: S", "Senha do banco (prod): S", "- senha da conta Google: S", "Password for the db = S", "Token de acesso: H",
-                  "-API key: H", "-Senha do banco: S", "API key: -H", '{"API key": "Tr0\\"ub4' + 'dor&3x"}'):
+                  "-API key: H", "-Senha do banco: S", "API key: -H", "API key: [docs](https://a.com):H", 'API key: "[docs](https://a.com) H"', '{"API key": "Tr0\\"ub4' + 'dor&3x"}'):
             with self.subTest(s):
                 self.assertTrue(preflight.achar(re.sub(r"\bH\b", self.HEX, re.sub(r"\bS\b(?!e)", self.FORTE, s))))
 
