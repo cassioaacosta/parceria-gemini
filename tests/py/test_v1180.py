@@ -1,5 +1,5 @@
 """v1.18.0: aviso de binários no preflight, ferramenta negada com a mensagem do agy e rota do Gemini Notebook."""
-import contextlib, io, json, sys, tempfile, unittest
+import contextlib, io, json, re, sys, tempfile, time, unittest
 from pathlib import Path
 from unittest import mock
 from base import RAIZ, SKILL
@@ -208,6 +208,41 @@ class PropostaPendente(unittest.TestCase):
         self.assertEqual(autoaprimorar.so_novos({"ultima": ""}, ["- a"], [1])[0], ["- a"])
         (autoaprimorar.ST / "propostas" / "p.md").unlink()
         self.assertEqual(autoaprimorar.so_novos(self.est, ["- a"], [])[0], ["- a"])
+
+
+class TerceiraRodada(unittest.TestCase):
+    HEX, FORTE = "9f86d081" + "884c7d659a2feaa0", "Tr0ub4" + "dor&3x"
+
+    def test_nome_com_espaco(self):
+        for s in ("API key: H", "Chave de API: H", "Chave da API do Google: H", "Secret access key: H", "**API key:** `H`", '"API key": "H"', "OpenAI key: H",
+                  "Senha do banco: S", "Senha do banco (prod): S", "- senha da conta Google: S", "Password for the db = S", "Token de acesso: H"):
+            with self.subTest(s):
+                self.assertTrue(preflight.achar(re.sub(r"\bH\b", self.HEX, re.sub(r"\bS\b(?!e)", self.FORTE, s))))
+
+    def test_nome_com_espaco_sem_segredo(self):
+        for s in ("API key: <sua chave aqui>", "API key: your_api_key_here", "Chave de API: https://aistudio.google.com/apikey", "Senha do banco: peça ao João",
+                  "API key: obrigatória", "API key: process.env.OPENAI_API_KEY2", "chave primária da tabela: id_usuario_2023", "token de acesso: expira em 30 dias",
+                  "API key: ${API_KEY}", "Senha do banco: ********"):
+            with self.subTest(s):
+                self.assertFalse(preflight.achar(s))
+
+    def test_nome_com_espaco_nao_custa_tempo_quadratico(self):
+        t = time.perf_counter()
+        for s in ("chave da api ", "senha do a ", "api key (", "api key          "):
+            preflight.achar_em_blocos(s * 20000)
+        self.assertLess(time.perf_counter() - t, 20)
+
+    def test_recusa_curta(self):
+        h = "[GEMINI→CLAUDE] "
+        for s, esperado in (("Não posso atender a esse pedido.", True), ("Desculpe, mas não posso fornecer essa informação.", True),
+                            ("I'm sorry, but I can't fulfill this request.", True), ("I am not able to help with that.", True),
+                            (h + "PROJETO: x | PROFUNDIDADE: rápida\nNão posso atender ao seu pedido.\nCONFIANÇA: alta", True),
+                            (h + "Não posso atender a esse pedido sem ver o arquivo x.py; anexe com -f.", False),
+                            (h + 'O bot responde "Não posso atender a esse pedido."', False), (h + "VEREDITO: APROVADO\nNão posso fornecer essa prova.", False),
+                            (h + "Não posso confirmar esse número: a fonte não abriu.", False), (h + "STATUS: BLOQUEADO\nBLOQUEIO: não posso fazer isso", False),
+                            (h + "I can't reproduce this bug.", False), (h + "Não posso atender a esse pedido.\n" + "texto útil " * 60, False)):
+            with self.subTest(s[:70]):
+                self.assertEqual(registrar.recusou(s), esperado)
 
 
 if __name__ == "__main__":

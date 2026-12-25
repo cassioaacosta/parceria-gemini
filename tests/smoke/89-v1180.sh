@@ -69,4 +69,23 @@ nova; run --model gemini-pro-orchestrator; [ $RC -eq 0 ] && dupla89 gemini-4-car
 nova; run --model Gemini-Pro-ORCHESTRATOR-Neon; [ $RC -eq 0 ] && dupla89 gemini-4-neon-high; t $? "1.18.0: maiúscula no nome não escapa da dupla fixada (rc=$RC)"
 nova; run --nivel orquestrado --model gemini-4-neon-low --timeout 33; [ $RC -eq 0 ] && ! grep -q "ARG:--settings" "$T/args.log" && grep -qx "ARG:gemini-4-neon-low" "$T/args.log" && grep -qx "ARG:33s" "$T/args.log"; t $? "1.18.0: --model e --timeout vencem o nível orquestrado (rc=$RC)"
 nova; AGY_MODELO_RESERVA=gemini-pro-orchestrator run; [ $RC -eq 64 ] && grep -q "e o Orchestrator não" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: Orchestrator não serve de modelo reserva (rc=$RC)"
-FAKE_MODO=print_timeout run --nivel orquestrado; [ $RC -eq 124 ] && grep -q -- "--resume .* --nivel orquestrado" "$T/err.txt"; t $? "1.18.0: retomada sugerida mantém o nível orquestrado (rc=$RC)"
+FAKE_MODO=print_timeout run --nivel orquestrado; [ $RC -eq 124 ] && grep -q -- "--resume .* --model gemini-pro-orchestrator-neon" "$T/err.txt"; t $? "1.18.0: retomada sugerida mantém o Orchestrator (rc=$RC)"
+FAKE_MODO=print_timeout run --nivel caro; [ $RC -eq 124 ] && grep -q -- "--resume .* --model gemini-4-neon-xhigh" "$T/err.txt"; t $? "1.18.0: retomada sugerida mantém o modelo do nível caro (rc=$RC)"
+# terceira rodada de notas: edição (retomada e falha passageira), dado pessoal em arquivo, Python ausente
+R89="$T/r89"; E89="$T/e89"; git init -q -b main "$R89" && git -C "$R89" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init && git -C "$R89" worktree add -q -b auto/v89 "$E89" >/dev/null 2>&1
+nova; FAKE_MODO=print_timeout run --editar "$E89" --allow 'src/**' --allow '*.md'; [ $RC -eq 124 ] && grep -q -- "--editar [^ ]*e89 --allow 'src/\*\*' --allow '\*.md' --permitir-sujo" "$T/err.txt"; t $? "1.18.0: retomada da edição traz --editar, --allow e --permitir-sujo (rc=$RC)"
+for s in "wrapper_util.py foto" "wrapper_util.py conferir"; do
+  nova; echo 1 > "$D89/n"; FALHA89="$s" AGY_PYTHON="$D89/py.sh" run --editar "$E89" --allow '*.md'; [ $RC -eq 0 ] && [ "$(cat "$D89/n")" = 0 ]; t $? "1.18.0: falha passageira em $s não vira violação (rc=$RC)"
+done
+nova; echo 9 > "$D89/n"; FALHA89="wrapper_util.py conferir" AGY_PYTHON="$D89/py.sh" run --editar "$E89" --allow '*.md'; [ $RC -eq 68 ] && grep -q "não quer dizer que ele saiu do combinado" "$T/err.txt"; t $? "1.18.0: conferência que não abre continua 68, com a explicação (rc=$RC)"
+nova; echo 9 > "$D89/n"; FALHA89="wrapper_util.py foto" AGY_PYTHON="$D89/py.sh" run --editar "$E89" --allow '*.md'; [ $RC -eq 70 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: foto que não abre sai 70 sem chamar o agy (rc=$RC)"
+nova; echo 1 > "$D89/n"; FALHA89="--eh-cota" AGY_PYTHON="$D89/py.sh" FAKE_MODO=cota run; grep -q "cota esgotada" "$T/err.txt"; t $? "1.18.0: falha passageira no teste de cota não perde o modelo reserva"
+rm -rf "$E89"; git -C "$R89" worktree prune
+mkdir -p "$D89/ficha"; cp "$D89/cpf.md" "$D89/ficha/lista.csv"
+nova; run -f "$D89/cpf.md"; [ $RC -eq 0 ] && grep -q "dado pessoal no pedido (CPF, em .*cpf.md" "$T/err.txt"; t $? "1.18.0: aviso de dado pessoal diz o arquivo do -f (rc=$RC)"
+nova; run --add-dir "$D89/ficha"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "dado pessoal: .*lista.csv (CPF" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF em arquivo da pasta avisa sem barrar (rc=$RC)"
+mkdir -p "$D89/WindowsApps"; printf '#!/usr/bin/env bash\nexit 49\n' > "$D89/WindowsApps/python"; chmod +x "$D89/WindowsApps/python"
+for p in "$D89/WindowsApps/python" "$D89/sem-python"; do
+  nova; AGY_PYTHON="$p" run; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: ${p##*/} que não funciona dá 127 com o que fazer (rc=$RC)"
+  AGY_PYTHON="$p" bash "$REF/autoaprimorar.sh" --check > "$T/out.txt" 2>"$T/err.txt"; RC=$?; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt"; t $? "1.18.0: autoaprimorar com ${p##*/} que não funciona dá 127 (rc=$RC)"
+done

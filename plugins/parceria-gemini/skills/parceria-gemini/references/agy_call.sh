@@ -60,7 +60,7 @@ Códigos de saída e o que fazer (os detalhes saem no stderr):
   1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; repita no máximo 1 vez.
   64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
   65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
-  68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ausente: instale ou ajuste AGY_BIN.
+  68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ou Python ausente: instale ou ajuste AGY_BIN/AGY_PYTHON.
   69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f/--add-dir e escreva "NÃO rode comandos".
   124 tempo esgotado: retome com o --resume sugerido, divida a tarefa ou aumente --timeout; RESPOSTA marcada PARCIAL está incompleta.
 EOF
@@ -99,6 +99,9 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
   _TK="$RANDOM$RANDOM-$$-$(date +%s)-$RANDOM"; printf '%s' "$_TK" > "$_D/.token"
   env AGY_CONGELADO=1 AGY_TOKEN="$_TK" AGY_REF_ORIG="$REF" bash "$_D/agy_call.sh" "$@"; exit $?
 fi
+# sem Python nada roda. O atalho da Microsoft Store sai com 49 (9009) ou trava; o Python instalado pela Store responde na hora
+case "$PY" in */WindowsApps/*) timeout -k 2 20 "$PY" -c '' </dev/null >/dev/null 2>&1; case $? in 49|124|137) PY="";; esac;; esac
+command -v -- "$PY" >/dev/null 2>&1 || { echo "erro: Python não encontrado; o agy não foi chamado. Instale (winget install Python.Python.3.13) e abra outro terminal, ou ponha em AGY_PYTHON o caminho do python.exe." >&2; exit 127; }
 # agy: AGY_BIN > PATH > %LOCALAPPDATA%\agy\bin (instalação padrão no Windows)
 AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-}/agy/bin/agy.exe"
 [ $# -ge 2 ] || { echo "$USO_TXT" >&2; exit 64; }
@@ -109,8 +112,7 @@ case "$AGY" in /*|[A-Za-z]:*) ;; */*) AGY="$PWD/$AGY";; esac  # relativo quebrar
 TMP="$ST/.tmp"; mkdir -p "$TMP"
 ID="$(date +%s)-$$"; VAZIO="$TMP/vazio-$$"
 limpar_tmp() { rm -f -- "$TMP/$ID".*; rm -rf -- "$VAZIO"; }
-trap limpar_tmp EXIT
-trap 'exit 130' INT; trap 'exit 143' TERM
+trap limpar_tmp EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
 # PEDIDO "-": lê o pedido da entrada padrão para um temporário em $ST/.tmp (removido pelo trap); as demais checagens valem igual
 if [ "$PEDIDO" = "-" ]; then
   [ ! -t 0 ] || { echo "erro: PEDIDO '-' exige o pedido na entrada padrão (stdin é um terminal)" >&2; exit 64; }
@@ -301,11 +303,9 @@ for _a in ${ARQS[@]+"${ARQS[@]}"}; do MT+=(-f "$_a" "$(to_m "$_a")"); done
 [ "$STAGED" -eq 1 ] && MT+=(--staged); [ -n "$DIFF_BASE" ] && MT+=(--diff-base "$DIFF_BASE")
 for _k in 1 2 3; do  # nada foi gasto ainda: se o Python não abrir, tenta de novo
   MTOUT="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" "${MT[@]}" -- ${PF_ENV[@]+"${PF_ENV[@]}"})"; MTRC=$?
-  case "$MTRC" in 0|64|65|66|67) break;; esac
-done
+  case "$MTRC" in 0|64|65|66|67) break;; esac; done
 case "$MTRC" in
-  0) ;;
-  64|65|66|67) exit "$MTRC";;
+  0) ;; 64|65|66|67) exit "$MTRC";;
   *) echo "erro: wrapper_util.py falhou (exit $MTRC). $SEM_PROCESSO" >&2; exit 70;;
 esac
 MTOUT="${MTOUT//$'\r'/}"; PEDIDO_CHARS="${MTOUT#CHARS=}"; PEDIDO_CHARS="${PEDIDO_CHARS%% *}"
@@ -324,12 +324,10 @@ if [ "$STAGED" -eq 1 ] || [ -n "$DIFF_BASE" ]; then PF+=(--nomes-diff "$(to_m "$
 [ "$PERMITIR_SET" -eq 1 ] && [ "$SECO" -eq 0 ] && PF+=(--log "$AGY_STATE_DIR/seguranca.jsonl")  # --seco não grava nada
 for _k in 1 2 3; do
   PFOUT="$("$PY" "$SD/preflight.py" "$(to_m "$TMP/$ID.prompt")" --montado ${PF[@]+"${PF[@]}"} -- "${ARGS[@]}")"; PFRC=$?
-  case "$PFRC" in 0|64|65|66|67) break;; esac
-done
+  case "$PFRC" in 0|64|65|66|67) break;; esac; done
 PFOUT="${PFOUT//$'\r'/}"
 case "$PFRC" in
-  0) ;;
-  64|65|66|67) exit "$PFRC";;
+  0) ;; 64|65|66|67) exit "$PFRC";;
   *) echo "erro: preflight.py falhou (exit $PFRC). $SEM_PROCESSO" >&2; exit 70;;
 esac
 TAM="${PFOUT#TAM=}"
@@ -349,10 +347,7 @@ AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 # avisos determinísticos (só stderr; nunca alteram a chamada; --seco também mostra)
 [ -z "$ORQ" ] || [ -n "$EDITAR" ] || echo "aviso: sem --editar só o planejador do Orchestrator trabalha; use --nivel padrao ou caro" >&2
 [[ "$MODELO" != *-xhigh ]] || [ "$PEDIDO_CHARS" -ge 1500 ] || [ "$ADD_DIR_EXPL" -eq 1 ] || [ -n "$EDITAR" ] || echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
-if [ "$SECO" -eq 1 ]; then
-  echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
-  exit 0
-fi
+if [ "$SECO" -eq 1 ]; then echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."; exit 0; fi
 [ -d "$_SAIDA_DIR" ] || mkdir -p -- "$_SAIDA_DIR" 2>/dev/null || { echo "erro: não consegui criar a pasta de RESPOSTA: $_SAIDA_DIR" >&2; exit 64; }
 [ -w "$_SAIDA_DIR" ] || { echo "erro: pasta de RESPOSTA sem permissão de escrita: $_SAIDA_DIR" >&2; exit 64; }
 # cwd do agy: o worktree no --editar; senão uma pasta vazia do estado (o plan não lê o diretório de quem chama)
@@ -363,15 +358,18 @@ chamar() {  # sem a entrada padrão nem o OLDPWD (que o cd acabou de apontar par
 # --editar: foto do worktree antes e depois da chamada (wrapper_util.py), para o --allow e o aviso de "nada mudou"; a conferência
 # vem antes de registrar e de mover RESPOSTA. Sem --allow a foto é opcional: falha nela não barra a chamada.
 OPC=(); [ "${#ALLOW[@]}" -gt 0 ] || OPC=(--opcional)
-if [ -n "$EDITAR" ]; then "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" ${OPC[@]+"${OPC[@]}"} || exit 64; fi
+if [ -n "$EDITAR" ]; then
+  for _k in 1 2 3; do "$PY" "$(to_m "$SD/wrapper_util.py")" foto "$DIRE" "$(to_m "$TMP/$ID.foto")" ${OPC[@]+"${OPC[@]}"}; _r=$?; case $_r in 0|64) break;; esac; done
+  case $_r in 0) ;; 64) exit 64;; *) echo "erro: não consegui fotografar o worktree (exit $_r). $SEM_PROCESSO" >&2; exit 70;; esac
+fi
 INI=$(date +%s)
 chamar; COD=$?
 # 126/127 sem nenhuma resposta: o agy nem abriu e nada foi gasto; tenta mais uma vez
 case "$COD" in 126|127) [ -s "$TMP/$ID.json" ] || { chamar; COD=$?; };; esac
 # cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
+eh_cota() { for _k in 1 2 3; do "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")" "$COD"; _r=$?; case $_r in 0|1) break;; esac; done; return $_r; }
 if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FALLBACK" ] \
-   && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null \
-   && "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")" "$COD"; then
+   && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null && eh_cota; then
   echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK." >&2
   printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null
   MODELO="$FALLBACK"; ARGS[2]="$MODELO"  # ARGS: agy --model M ...
@@ -379,10 +377,12 @@ if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FAL
 fi
 SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then
-  MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})" || FORA="${#ALLOW[@]}"
+  for _k in 1 2 3; do MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})"; _r=$?; case $_r in 0|68) break;; esac; done
+  case $_r in 0) ;; 68) FORA="${#ALLOW[@]}";; *) FORA="${#ALLOW[@]}"; echo "aviso: não consegui conferir o que o agy alterou (exit $_r: o Windows não abriu o Python); isso não quer dizer que ele saiu do combinado. Revise com git status e git diff." >&2;; esac
 fi
+printf -v _AL '%s\n' ${ALLOW[@]+"${ALLOW[@]}"}
 for _k in 1 2 3; do  # a resposta já custou cota: se o registro não abrir e ela não for gravada, tenta de novo
-env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" AGY_REG_FORA="$FORA" \
+env ${PYREF[@]+"${PYREF[@]}"} AGY_REG_NIVEL="$NIVEL" AGY_REG_MODO="$MODO" AGY_REG_EDITAR="$EDITAR" AGY_REG_RESUME="$RESUME" AGY_REG_CEGO="$CEGO" AGY_REG_FORA="$FORA" AGY_REG_ALLOW="$_AL" \
   "$PY" "$SD/registrar.py" "$TMP/$ID.json" "$TMP/$ID.err" "$TMP/$ID.out" "$MODELO" "$TEMPO" "$PROJETO" "$SEG" "$COD" "$(wc -c < "$PEDIDO")" "$NOVO" "${CLAUDE_CODE_SESSION_ID:-}"
 RC=$?; [ ! -f "$TMP/$ID.out" ] || break
 done

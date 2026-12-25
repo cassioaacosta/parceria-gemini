@@ -27,6 +27,13 @@
     - `--marcar`/`--descartar` não fecham uma falha idêntica que chegou depois do pedido de revisão.
     - GPT não existe no agy 1.6.4.
   - **Orchestrator (25/12/2026):** `--nivel orquestrado` para `--editar` em várias etapas: Neon planeja, Helium executa. A dupla vai fixada em toda chamada a um Orchestrator, porque uma escolha com `claude-*` salva no agy passaria sem ser vista.
+  - **Correções da terceira rodada de notas (25/12/2026):**
+    - Preflight barra nome com espaço ("API key: …", "Chave de API: …", "Senha do banco: …", "Secret access key: …"). Em 4.500 arquivos públicos, nenhum bloqueio novo.
+    - Aviso de dado pessoal diz o arquivo do `-f` e vê CPF, telefone, documento e ficha nos arquivos de texto da pasta enviada. Continua sem barrar.
+    - Recusas curtas como "Não posso atender a esse pedido" dão 3 e não viram a conversa do projeto.
+    - A retomada sugerida no 124 traz o modelo e, na edição, `--editar`, `--allow` e `--permitir-sujo`.
+    - Foto do worktree, conferência do `--allow` e teste de cota têm 3 tentativas; falha do Windows não é mais descrita como violação.
+    - Python ausente, ou só o atalho da Microsoft Store, dá 127 e diz como resolver.
   - **Textos:** `-f` só aceita texto; `AGY_MARGEM` aceita 0; como ligar o Google Doc do zero; plugin do agy pela URL.
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.
   - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, `mysql -p`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `SENHA_BANCO`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 60% mais lenta (27 MB: 13 s para 20 s).

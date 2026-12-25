@@ -5,7 +5,7 @@ Grava: SAIDA (texto da resposta), $AGY_STATE_DIR/uso.jsonl (1 linha por uso) e, 
 Exit 0 se a resposta veio completa, 3 em recusa, 124 em tempo esgotado (parcial marcada em SAIDA), 69 se o headless negou
 uma ferramenta, 1 nas demais falhas. Em 124 e 69 o próximo passo sai no stderr. O código que o agy devolveu fica em uso.jsonl.
 """
-import datetime, json, os, re, sys
+import datetime, json, os, re, shlex, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import projetos
@@ -13,6 +13,14 @@ from wrapper_util import tempo_esgotado
 
 REF = projetos.dir_estado()  # estado (AGY_STATE_DIR), separado do código
 RECUSA = re.compile(r"(sou (uma|um) (ia|modelo)|além das minhas capacidades|não posso ajudar com isso|I can['’]?t help(?!\s+but\b)|I can['’]?t assist|I cannot assist|I['’]?m unable to help|não consigo ajudar com isso)", re.I)
+# Recusa seca: só vale em resposta curta que já começa por ela. "Não posso atender a esse pedido sem ver o arquivo" pede algo, não recusa.
+RECUSA_CURTA = re.compile(r"[^\n:]{0,80}?\b(?:"
+                          r"não (?:posso|consigo|poderei)(?: (?:te|lhe|o|a))? (?:(?:atender|cumprir|processar|concluir|realizar|fazer|responder|fornecer|gerar|criar|discutir|ajudar|auxiliar)"
+                          r"(?: você)?(?: com| em)?(?: ao?| à)? ?(?:n?ess[ea]s?|n?est[ea]s?|n?isso|n?isto|seu|sua)\b)"
+                          r"|I(?: can['’]?t| cannot| won['’]?t|['’]?m (?:not able|unable) to| am (?:not able|unable) to) (?:(?:help|assist)(?: you)?(?: with| in)? (?:that|this|your)"
+                          r"|(?:fulfill|fulfil|complete|process|answer|provide|do|discuss|generate|create|comply with) (?:that|this|your|the request))\b)"
+                          r"(?![^.\n]{0,80}\b(?:sem|até|enquanto|without|until|unless)\b)", re.I)
+CABECALHO = re.compile(r"\s*\[GEMINI→CLAUDE\][ \t]*(?:PROJETO:[^\n]*\n)?")
 CITADO = re.compile(r"```.*?```|(?<!\w)'[^'\n]*'(?!\w)|\"[^\"\n]*\"|“[^”\n]*”|«[^»\n]*»|`[^`\n]*`", re.S)
 VEREDITO = re.compile(r"^(?:\[GEMINI→CLAUDE\][ \t]*)?[*_#> \t]{0,4}VEREDITO[*_]{0,2}:[*_ \t]{0,4}(?:APROVADO|REPROVADO|BLOQUEADO)", re.I | re.M)
 VAZIO_LICAO = {"", "-", "—", "nenhuma", "nenhum", "omitida", "omitido", "n/a", "na", "sem lição"}
@@ -57,16 +65,21 @@ def recusou(resposta):
     cabecalho = "[GEMINI→CLAUDE]" in resposta[:200]
     if cabecalho and (len(resposta.strip()) >= 500 or VEREDITO.search(resposta[:400])):
         return False
+    seca = CABECALHO.sub("", CITADO.sub(" ", resposta[:500]), count=1).lstrip(" \t\r\n*#>-")
+    if len(resposta.strip()) < 500 and not VEREDITO.search(resposta) and RECUSA_CURTA.match(seca):
+        return True
     texto = CITADO.sub(" ", resposta) if cabecalho else resposta  # antes de cortar: a citação pode terminar depois
     return bool(RECUSA.search(texto[:400]))
 
 
-def proximo_passo_tempo(conv, seg, limite, parcial):
+def proximo_passo_tempo(conv, seg, limite, parcial, modelo):
     """Texto do stderr para a saída 124. Só cita --resume com um id conhecido: o do JSON ou, se o agy morreu sem JSON, o já retomado."""
     conv = projetos.validar_conv(conv) or projetos.validar_conv(os.environ.get("AGY_REG_RESUME"))
     mais = f"--timeout {2 * limite}" if limite else "--timeout maior"
-    if os.environ.get("AGY_REG_NIVEL") == "orquestrado":  # a conversa não guarda o modelo: vale o da chamada
-        mais += " --nivel orquestrado"
+    mais += f" --model {modelo}" if modelo else ""  # a conversa não guarda o modelo: vale o da chamada
+    if os.environ.get("AGY_REG_EDITAR"):  # nem o modo de edição
+        mais += "".join(f" {op} {shlex.quote(v)}" for op, v in [("--editar", os.environ["AGY_REG_EDITAR"])]
+                        + [("--allow", g) for g in os.environ.get("AGY_REG_ALLOW", "").splitlines() if g]) + " --permitir-sujo"
     l = [f"tempo esgotado depois de {seg}s: " + ("RESPOSTA tem só uma parte, marcada PARCIAL na 1ª linha; não use como completa."
                                                 if parcial else "nenhuma resposta aproveitável.")]
     if conv:
@@ -209,7 +222,7 @@ def main():
         print(f"AVISO: falha pós-registro em registrar.py: {e}", file=sys.stderr)
     print(f"status={status} segundos={seg_i} conversation_id={conv} problema={problema or '-'}")
     if rc == 124:
-        print(proximo_passo_tempo(conv, seg_i, _int(tempo), parcial), file=sys.stderr)
+        print(proximo_passo_tempo(conv, seg_i, _int(tempo), parcial, modelo), file=sys.stderr)
     elif rc == 3 and projeto:
         print("a conversa recusada não virou a do projeto; se ela já era a do projeto, reformule com --novo.", file=sys.stderr)
     elif rc == 69:

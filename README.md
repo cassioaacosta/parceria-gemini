@@ -4,6 +4,19 @@
 
 No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google) (`agy -p`, sempre em `--mode plan`, só leitura — exceção: `--editar DIR` em worktrees git linkados `auto/*`). O Gemini web fica para apps Google, Deep Research, imagens e habilidades do Gemini. Para perguntar a um conjunto de documentos com citações, a skill usa o Gemini Notebook (antigo NotebookLM) pelo navegador.
 
+## Comece aqui (Windows)
+
+1. **Git e Python**, se ainda não tiver: no PowerShell, `winget install Git.Git` e `winget install Python.Python.3.13`. Feche e abra o terminal.
+2. **Antigravity CLI:** no PowerShell, `irm https://antigravity.google/cli/install.ps1 | iex`. Depois rode `agy` e entre com a sua conta Google.
+3. **A skill**, no Claude Code: `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini`.
+4. **Teste:** peça ao Claude "pergunte ao Gemini se está tudo funcionando".
+
+Depois é só pedir em português: "peça uma segunda opinião ao Gemini sobre este plano", "peça ao Gemini para revisar este diff às cegas", "pesquise com o Gemini o que mudou nesta norma".
+
+Se aparecer "Python não encontrado" com o Python instalado, ponha na variável de ambiente `AGY_PYTHON` o caminho do `python.exe`: o atalho da Microsoft Store não serve.
+
+**Trabalha com saúde? Não envie dados de pacientes.** Leia [Segurança](#segurança) antes de usar.
+
 ## Instalação
 
 | Onde | Como | Versão |
@@ -19,7 +32,7 @@ No **Claude Code** o parceiro é o [Antigravity CLI](https://antigravity.google)
 
 **Aviso: skill duplicada.** Plugin e `sync.sh` juntos (ou um plugin antigo da parceria ainda ligado) deixam duas skills `parceria-gemini` ativas, com versões diferentes. Confira em `/plugin` e `/skills` e mantenha uma só.
 
-Requisitos do canal agy: Antigravity CLI instalado e logado (`agy login`), Git Bash e Python no Windows.
+Requisitos do canal agy: Antigravity CLI instalado e logado, Git Bash e Python no Windows (ver [Comece aqui](#comece-aqui-windows)).
 
 Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `tests/smoke/*.sh`), `SMOKE_RAPIDO=1 bash tests/smoke.sh` ou `bash tests/smoke.sh --rapido` (modo rápido local; a linha final diz o que ficou de fora) e `python -m unittest discover -s tests/py -t tests/py`, no CI em Windows e Ubuntu com `shellcheck` no Ubuntu (macOS entra no primeiro uso real em macOS). Contrato com o agy real, manual e fora do CI: `bash tests/real-agy.sh` (0 tokens: `--help`, `models`, `--seco`) e `bash tests/real-agy.sh --live` (1 chamada barata com `--add-dir`; valida JSON, `usage.total_tokens`, leitura via `--add-dir` e `conversation_id`).
 
@@ -52,6 +65,8 @@ gemini-web/                                habilidade do Gemini web
 ## Segurança
 
 Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. O `--editar` limita o agy a um worktree `auto/*`, mas não é sandbox do sistema operacional. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
+
+**Dados de pacientes e de outras pessoas:** tudo o que vai no pedido, no `-f` ou na pasta enviada sai do seu computador para o Google. Não envie nome, CPF, prontuário, laudo nem história clínica de gente real; tire antes o que identifica a pessoa. A skill só avisa quando reconhece CPF, telefone, documento ou ficha em texto, e não barra. Nome solto, relato clínico, PDF, imagem e planilha do Excel passam sem aviso de dado pessoal: quem confere é você.
 
 A verificação de segredos lê só texto: PDF, imagem e Office enviados por `--add-dir` geram um aviso com a lista, e nada do que vai pelo navegador passa por ela.
 

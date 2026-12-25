@@ -7,6 +7,9 @@
 unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL  # herdadas, quebrariam os caminhos passados ao Python
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 PY="${AGY_PYTHON:-$(command -v python 2>/dev/null || command -v python3 2>/dev/null)}"
+# o mesmo teste do agy_call.sh: o atalho da Microsoft Store sai com 49 ou trava
+case "$PY" in */WindowsApps/*) timeout -k 2 20 "$PY" -c '' </dev/null >/dev/null 2>&1; case $? in 49|124|137) PY="";; esac;; esac
+command -v -- "$PY" >/dev/null 2>&1 || { echo "erro: Python não encontrado. Instale (winget install Python.Python.3.13) e abra outro terminal, ou ponha em AGY_PYTHON o caminho do python.exe." >&2; exit 127; }
 REF="$(cd "$(dirname "$0")" && pwd)"
 to_u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s' "$1"; fi; }
 to_m() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }

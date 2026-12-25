@@ -76,8 +76,8 @@ O `agy_call.sh` sai com um destes códigos; o motivo vem em `problema=` (stdout)
 | 68 | `--allow` violado ou não conferido (fica em `uso.jsonl` como problema, com `fora_allow`) | Revisar o worktree; nada foi revertido |
 | 69 | O headless negou uma ferramenta e não houve resposta | Não repetir igual: colar as saídas dos comandos, usar `-f`/`--staged`/`--diff-base` ou `--add-dir`, e escrever "NÃO rode comandos"; o stderr mostra a mensagem do agy, que às vezes diz qual ferramenta foi |
 | 70 | Erro interno do wrapper (agy não chamado) | Se o stderr tiver "fork" ou "died unexpectedly", o Windows não conseguiu abrir um programa: repetir 1 vez. Senão, reportar |
-| 124 | Tempo esgotado | Retomar com o `--resume ID` do stderr e pedido curto, dividir a tarefa ou aumentar `--timeout` |
-| 127 | Binário do agy ausente | Instalar ou ajustar `AGY_BIN` |
+| 124 | Tempo esgotado | Retomar com as opções do stderr (`--resume ID`, `--model` e, na edição, `--editar`, `--allow` e `--permitir-sujo`) e pedido curto, dividir a tarefa ou aumentar `--timeout` |
+| 127 | Binário do agy ou Python ausente | Instalar ou ajustar `AGY_BIN` (agy) ou `AGY_PYTHON` (caminho do `python.exe`; o atalho da Microsoft Store não serve) |
 
 130 e 143 são interrupção (Ctrl-C, TERM). Se valerem dois, 68 vence 69 e 124; as mensagens dos dois saem no stderr.
 

@@ -46,11 +46,12 @@ for f in agy-detalhes delegacao web-ritual notebook autoaprimoramento changelog;
 
 V1=$(sed -n 's/^# Parceria Claude ⇄ Gemini — \(v[0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); V2=$(sed -n '/^## Changelog/{n;s/^- \(v[0-9.]*\) .*/\1/p;}' "$SKILL/SKILL.md"); [ -n "$V1" ] && [ "$V1" = "$V2" ]; t $? "título do SKILL.md ($V1) bate com a 1ª entrada do changelog ($V2)"
 # v1.14.1 (D2): nenhum caminho pessoal/local fora do repositório nos arquivos versionados (regex literal, sem falso positivo)
-CAM_RE='skills-parceria-gemini|josim|[A-Z]:[/\\]Users'
+CAM_RE='skills-parceria-gemini|[A-Z]:[/\\]Users|/c/Users/'
 guarda_cam() { grep -rIlE "$CAM_RE" "$@" 2>/dev/null; }
-[ -z "$(guarda_cam "$AQUI/../plugins" "$AQUI/../claude-ai" "$AQUI/../gemini-web" "$AQUI/../README.md" "$AQUI/../tools")" ]; t $? "v1.14.1: sem caminhos pessoais (skills-parceria-gemini, josim, X:/Users) nos arquivos da skill"
+[ -z "$(guarda_cam "$AQUI/../plugins" "$AQUI/../claude-ai" "$AQUI/../gemini-web" "$AQUI/../README.md" "$AQUI/../tools")" ]; t $? "v1.14.1: sem caminhos pessoais (skills-parceria-gemini, X:/Users, /c/Users) nos arquivos da skill"
 mkdir -p "$T/guarda"; printf 'ok D:/pasta e C:/Program Files\n' > "$T/guarda/limpo.md"; [ -z "$(guarda_cam "$T/guarda")" ]; t $? "v1.14.1: guarda de caminhos sem falso positivo"
 printf 'veja C:\\Users\\fulano\n' > "$T/guarda/sujo.md"; [ -n "$(guarda_cam "$T/guarda")" ]; t $? "v1.14.1: guarda de caminhos pega arquivo plantado"
+printf 'veja /c/Users/fulano\n' > "$T/guarda/sujo.md"; [ -n "$(guarda_cam "$T/guarda")" ]; t $? "v1.18.0: guarda de caminhos pega o formato do Git Bash"
 # v1.14.1 (D13/D3/D12, doc): --seco e stdin no SKILL.md; aviso de skill duplicada e --editar não é sandbox
 grep -q -- "--seco" "$SKILL/SKILL.md" && grep -q "PEDIDO\` = \`-\`" "$SKILL/SKILL.md"; t $? "v1.14.1: SKILL.md documenta --seco e pedido por stdin"
 grep -q "Não é sandbox do SO" "$SKILL/SKILL.md" && grep -q "não é sandbox do sistema operacional" "$AQUI/../README.md"; t $? "v1.14.1: --editar documentado como não sandbox"
