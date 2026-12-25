@@ -65,6 +65,8 @@ def proximo_passo_tempo(conv, seg, limite, parcial):
     """Texto do stderr para a saída 124. Só cita --resume com um id conhecido: o do JSON ou, se o agy morreu sem JSON, o já retomado."""
     conv = projetos.validar_conv(conv) or projetos.validar_conv(os.environ.get("AGY_REG_RESUME"))
     mais = f"--timeout {2 * limite}" if limite else "--timeout maior"
+    if os.environ.get("AGY_REG_NIVEL") == "orquestrado":  # a conversa não guarda o modelo: vale o da chamada
+        mais += " --nivel orquestrado"
     l = [f"tempo esgotado depois de {seg}s: " + ("RESPOSTA tem só uma parte, marcada PARCIAL na 1ª linha; não use como completa."
                                                 if parcial else "nenhuma resposta aproveitável.")]
     if conv:

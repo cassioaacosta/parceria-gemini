@@ -63,9 +63,10 @@ nova; U89=$(usos); AGY_BIN="$D89/agy.sh" run; [ $RC -eq 0 ] && [ "$(usos)" = $((
 AGY_BIN="$T/nao-existe" run --seco; [ $RC -eq 0 ]; t $? "1.18.0: --seco não exige o agy instalado (rc=$RC)"
 for a in "a.py,b.py" "/tmp/a.py" "C:/x/a.py"; do nova; run --editar "$T" --allow "$a"; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q "um GLOB por vez" "$T/err.txt"; t $? "1.18.0: --allow $a é recusado antes da chamada (rc=$RC)"; done
 # Orchestrator: dupla de modelos fixada em toda chamada (uma dupla salva no agy, talvez com claude-*, venceria o nome do modelo)
-dupla89() { grep -qxF 'ARG:{"orchestrator":{"planner":"'"$1"'","executor":"gemini-helium-high"}}' "$T/args.log"; }
+dupla89() { grep -xA1 -- "ARG:--settings" "$T/args.log" | grep -qxF 'ARG:{"orchestrator":{"planner":"'"$1"'","executor":"gemini-helium-high"}}'; }
 nova; run --nivel orquestrado; [ $RC -eq 0 ] && dupla89 gemini-4-neon-high && grep -qx "ARG:gemini-pro-orchestrator-neon" "$T/args.log" && grep -qx "ARG:1200s" "$T/args.log" && grep -q "só o planejador" "$T/err.txt"; t $? "1.18.0: --nivel orquestrado fixa Neon + Helium e avisa sem --editar (rc=$RC)"
 nova; run --model gemini-pro-orchestrator; [ $RC -eq 0 ] && dupla89 gemini-4-carbon-high; t $? "1.18.0: Orchestrator carbon também tem a dupla fixada (rc=$RC)"
 nova; run --model Gemini-Pro-ORCHESTRATOR-Neon; [ $RC -eq 0 ] && dupla89 gemini-4-neon-high; t $? "1.18.0: maiúscula no nome não escapa da dupla fixada (rc=$RC)"
-nova; run --nivel orquestrado --model gemini-4-neon-low --timeout 33; [ $RC -eq 0 ] && ! grep -q "ARG:--settings" "$T/args.log" && grep -qx "ARG:33s" "$T/args.log"; t $? "1.18.0: --model e --timeout vencem o nível orquestrado (rc=$RC)"
-nova; AGY_MODELO_RESERVA=gemini-pro-orchestrator run; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: Orchestrator não serve de modelo reserva (rc=$RC)"
+nova; run --nivel orquestrado --model gemini-4-neon-low --timeout 33; [ $RC -eq 0 ] && ! grep -q "ARG:--settings" "$T/args.log" && grep -qx "ARG:gemini-4-neon-low" "$T/args.log" && grep -qx "ARG:33s" "$T/args.log"; t $? "1.18.0: --model e --timeout vencem o nível orquestrado (rc=$RC)"
+nova; AGY_MODELO_RESERVA=gemini-pro-orchestrator run; [ $RC -eq 64 ] && grep -q "e o Orchestrator não" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: Orchestrator não serve de modelo reserva (rc=$RC)"
+FAKE_MODO=print_timeout run --nivel orquestrado; [ $RC -eq 124 ] && grep -q -- "--resume .* --nivel orquestrado" "$T/err.txt"; t $? "1.18.0: retomada sugerida mantém o nível orquestrado (rc=$RC)"

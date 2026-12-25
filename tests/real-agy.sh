@@ -18,10 +18,10 @@ export AGY_STATE_DIR="$T/estado" AGY_BIN="$AGY"
 N=0; OK=0
 t() { N=$((N+1)); if [ "$1" = 0 ]; then OK=$((OK+1)); echo "ok: $2"; else echo "FALHOU: $2"; fi; }
 "$AGY" --help > "$T/help.txt" 2>&1; t $? "agy --help sai 0"
-for f in --model --mode --output-format --print-timeout --add-dir; do grep -q -- "$f" "$T/help.txt"; t $? "agy --help ainda documenta $f"; done
+for f in --model --mode --output-format --print-timeout --add-dir --settings; do grep -q -- "$f" "$T/help.txt"; t $? "agy --help ainda documenta $f"; done
 grep -q -- "plan" "$T/help.txt" && grep -q -- "accept-edits" "$T/help.txt"; t $? "agy --help ainda tem os modos plan e accept-edits"
 "$AGY" models > "$T/models.txt" 2>&1; t $? "agy models sai 0"
-for m in gemini-4-neon-low gemini-4-neon-high gemini-4-neon-xhigh gemini-4-carbon-high gemini-pro-orchestrator gemini-pro-orchestrator-neon gemini-helium-high; do grep -q "$m" "$T/models.txt"; t $? "modelo $m disponível"; done
+for m in gemini-4-neon-low gemini-4-neon-high gemini-4-neon-xhigh gemini-4-carbon-high gemini-pro-orchestrator gemini-pro-orchestrator-neon gemini-helium-high; do grep -qE "^$m([[:space:]]|\$)" "$T/models.txt"; t $? "modelo $m disponível"; done
 printf '[CLAUDE→GEMINI] PROJETO: teste-real | PROFUNDIDADE: rápida\nTAREFA: responda só OK.\nFORMATO: [GEMINI→CLAUDE] OK\n' > "$T/p.md"
 bash "$W" "$T/p.md" "$T/r.md" --nivel barato --seco > "$T/seco.txt" 2>&1; t $? "agy_call.sh --seco sai 0 com o agy real"
 grep -q "modelo=gemini-4-neon-low" "$T/seco.txt" && grep -q "modo=plan" "$T/seco.txt"; t $? "--seco mostra neon-low e plan"

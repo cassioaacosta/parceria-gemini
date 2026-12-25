@@ -51,7 +51,7 @@ PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sa
 -f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler); os nomes de arquivo do diff passam pelas mesmas checagens. Fora de repositório git, --staged/--diff-base dão 64.
 --modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude" e isola a chamada: com --projeto, não retoma a conversa, não leva a cápsula e não vira a conversa do projeto; com --resume dá 64.
 --editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) compara o worktree antes e depois da chamada (inclusive ignorados pelo git, HEAD e branch; falha fechado) e dá exit 68 com a lista se algo ficar fora (nada é revertido).
-Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-*) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
+Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-* nem Orchestrator) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
@@ -101,17 +101,13 @@ if [ "$CONG" -eq 0 ] && [ "$V_EDITAR" -eq 1 ] && [ "$V_SECO" -eq 0 ]; then
 fi
 # agy: AGY_BIN > PATH > %LOCALAPPDATA%\agy\bin (instalação padrão no Windows)
 AGY="${AGY_BIN:-$(command -v agy 2>/dev/null || true)}"; [ -n "$AGY" ] || AGY="${LOCALAPPDATA:-}/agy/bin/agy.exe"
-if [ $# -lt 2 ]; then
-  echo "$USO_TXT" >&2
-  exit 64
-fi
+[ $# -ge 2 ] || { echo "$USO_TXT" >&2; exit 64; }
 SEM_PROCESSO="O agy não foi chamado. Se houver \"fork\" ou \"died unexpectedly\" acima, o Windows não conseguiu abrir um programa: repita a chamada; se continuar, feche programas ou reinicie o computador."
 PEDIDO="$1"; SAIDA="$2"; shift 2
 case "$AGY" in /*|[A-Za-z]:*) ;; */*) AGY="$PWD/$AGY";; esac  # relativo quebraria: o agy abre em outra pasta
 [ "$V_SECO" -eq 1 ] || [ -x "$AGY" ] || { echo "erro: binário agy não encontrado ou sem permissão de execução: $AGY" >&2; exit 127; }
 TMP="$ST/.tmp"; mkdir -p "$TMP"
-ID="$(date +%s)-$$"
-VAZIO="$TMP/vazio-$$"
+ID="$(date +%s)-$$"; VAZIO="$TMP/vazio-$$"
 limpar_tmp() { rm -f -- "$TMP/$ID".*; rm -rf -- "$VAZIO"; }
 trap limpar_tmp EXIT
 trap 'exit 130' INT; trap 'exit 143' TERM
@@ -252,16 +248,12 @@ if [ $WEB -eq 1 ] && [ $TEMPO_EXPL -eq 0 ] && [ "$TEMPO" -lt 240 ]; then TEMPO=2
 # decisão do usuário: nada de modelos Claude na parceria (nem no modelo de reserva)
 case "$MODELO" in *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos na parceria: $MODELO" >&2; exit 64;; esac
 # Orchestrator: a dupla salva no /model do agy vence o nome do modelo e pode ter claude-*; por isso vai fixada em toda chamada
-case "${MODELO,,}" in *orchestrator*)
-  _P=carbon; [[ "${MODELO,,}" != *neon* ]] || _P=neon
-  EXTRA+=(--settings "{\"orchestrator\":{\"planner\":\"gemini-4-$_P-high\",\"executor\":\"gemini-helium-high\"}}")
-  [ -n "$EDITAR" ] || echo "aviso: sem --editar só o planejador do Orchestrator trabalha; use --nivel padrao ou caro" >&2;;
-esac
+ORQ=""; case "$MODELO" in *[Oo][Rr][Cc][Hh]*) ORQ=carbon; case "$MODELO" in *[Nn][Ee][Oo][Nn]*) ORQ=neon;; esac;; esac
+[ -z "$ORQ" ] || EXTRA+=(--settings "{\"orchestrator\":{\"planner\":\"gemini-4-$ORQ-high\",\"executor\":\"gemini-helium-high\"}}")
 FALLBACK="${AGY_MODELO_RESERVA:-gemini-4-carbon-high}"
 case "$FALLBACK" in
   ''|-*|*[!A-Za-z0-9._:/-]*) echo "erro: AGY_MODELO_RESERVA inválido: $FALLBACK (só [A-Za-z0-9._:/-], sem começar por -)" >&2; exit 64;;
-  *[Cc][Ll][Aa][Uu][Dd][Ee]*) echo "erro: modelos claude-* não são permitidos em AGY_MODELO_RESERVA: $FALLBACK" >&2; exit 64;;
-  *[Oo][Rr][Cc][Hh][Ee][Ss][Tt][Rr][Aa][Tt][Oo][Rr]*) echo "erro: AGY_MODELO_RESERVA não aceita o Orchestrator: $FALLBACK (use um modelo só)" >&2; exit 64;;
+  *[Cc][Ll][Aa][Uu][Dd][Ee]*|*[Oo][Rr][Cc][Hh]*) echo "erro: modelos claude-* e o Orchestrator não são permitidos em AGY_MODELO_RESERVA: $FALLBACK" >&2; exit 64;;
 esac
 ROTACIONADA=0; CAPSULA=""  # --cego isola: sem conversa retomada nem cápsula, que levam a opinião anterior
 [ "$CEGO" -eq 0 ] || [ -z "$RESUME" ] || { echo "erro: --cego não combina com --resume: a conversa retomada traz a opinião anterior" >&2; exit 64; }
@@ -355,9 +347,8 @@ case "$AGY_KILL" in ''|*[!0-9]*) echo "AGY_KILL inválido: $AGY_KILL (use inteir
 AGY_MARGEM=$((10#$AGY_MARGEM)); AGY_KILL=$((10#$AGY_KILL))
 [ "$AGY_KILL" -ge 1 ] || { echo "AGY_KILL inválido: $AGY_KILL (use inteiro >= 1)" >&2; exit 64; }
 # avisos determinísticos (só stderr; nunca alteram a chamada; --seco também mostra)
-if [[ "$MODELO" == *-xhigh ]] && [ "$PEDIDO_CHARS" -lt 1500 ] && [ "$ADD_DIR_EXPL" -eq 0 ] && [ -z "$EDITAR" ]; then
-  echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
-fi
+[ -z "$ORQ" ] || [ -n "$EDITAR" ] || echo "aviso: sem --editar só o planejador do Orchestrator trabalha; use --nivel padrao ou caro" >&2
+[[ "$MODELO" != *-xhigh ]] || [ "$PEDIDO_CHARS" -ge 1500 ] || [ "$ADD_DIR_EXPL" -eq 1 ] || [ -n "$EDITAR" ] || echo "aviso: nível caro para pedido curto sem --add-dir; considere --nivel padrao" >&2
 if [ "$SECO" -eq 1 ]; then
   echo "seco: modelo=$MODELO timeout=${TEMPO}s modo=$MODO resume=${RESUME:-nenhum} linha_de_comando=~$TAM caracteres (teto 32767); agy não chamado, nada registrado."
   exit 0
