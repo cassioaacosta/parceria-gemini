@@ -16,6 +16,11 @@
     - Preflight reconhece chaves da Groq, OpenRouter, DeepSeek, xAI, Mercado Pago, Supabase, Notion, Meta e SAS do Azure, senha de URL que começa codificada (`%21…`), cofres (`.kdbx`, `.jks`, `.keystore`), `.pgpass`, `.htpasswd`, `.credentials.json` e a própria `~/.claude`. Até a v1.17.2 passavam sem bloqueio. Em 2.585 arquivos públicos, os mesmos 13 com achado de antes.
     - `preflight.py` usado sozinho: binário dá 64, e `--dados-pessoais` procura CPF, telefone e linha de ficha (67). O wrapper usa a mesma busca só para avisar.
     - Meio emoji na resposta não apaga mais RESPOSTA nem o registro; conversa nova que falha sem resposta não vira a do projeto; proposta que espera a decisão do usuário não dispara outra revisão.
+  - **Correções da segunda rodada de notas (25/12/2026):**
+    - Preflight barra senha em bloco YAML (`senha: |`), em `--password X` e em `sshpass -p`, e chaves do Google no formato `AQ.`, do Vault, GitLab (outros tipos), Atlassian, Databricks, Linear, Figma, Perplexity, Replicate e New Relic. Até a v1.17.2 passavam sem bloqueio: quem enviou deve trocá-las. Em 3.000 arquivos públicos, nenhum bloqueio novo; a checagem ficou cerca de 16% mais lenta.
+    - Banco SQLite, WebP, TIFF, HEIC, gzip e UTF-16 sem BOM passados como pedido dão 64.
+    - A busca de dado pessoal vê também e-mail, celular só com números, RG, cartão SUS e "Prontuário nº"; coluna "Nome" de tabela e `nome:` de YAML não dão mais alarme falso.
+    - PDF do computador entra no Gemini Notebook por `file_upload`, sem o usuário clicar (testado com um PDF de 2 páginas).
   - **Textos:** `-f` só aceita texto; `AGY_MARGEM` aceita 0; como ligar o Google Doc do zero; plugin do agy pela URL.
 - v1.17.2 (23/12/2026), detalhes: correções a partir das notas independentes da v1.17.1.
   - **Preflight:** até a v1.17.1 passavam sem bloqueio senhas em par `name`/`value` (Kubernetes, ECS, Terraform), XML, `curl -u`, `mysql -p`, SQL e `setPassword()`, nomes como `SENHA_PROD`, `SENHA_BANCO`, `DB_PASS_PROD` e `GEMINI_KEY`, e qualquer segredo em texto acima de 256 KB (só com aviso); quem enviou deve trocar essas chaves. Texto grande agora é varrido em blocos; acima de 20 MB por pasta, 67 liberável. Em 2.078 arquivos públicos, os mesmos 22 bloqueados da v1.17.1; a checagem do conteúdo ficou cerca de 60% mais lenta (27 MB: 13 s para 20 s).

@@ -33,8 +33,14 @@ PADROES = [
     ("token do Notion", re.compile(_B + r"ntn_(?![xX]{6})[A-Za-z0-9]{40,}")),
     ("token da Meta", re.compile(_B + r"EAA(?!AAA)(?=[A-Za-z]{0,80}[0-9])[A-Za-z0-9]{100,}")),
     ("assinatura SAS do Azure", re.compile(r"[?&](?:amp;)?sig=(?![xX]{6})(?:[A-Za-z0-9+/]|%2[BbFf]){40,}(?:=|%3[Dd])")),
+    ("chave de API do Google (formato AQ.)", re.compile(_B + r"AQ\.(?=[A-Za-z0-9_-]{0,80}[0-9])(?=[A-Za-z0-9_-]{0,80}[A-Z])[A-Za-z0-9_-]{35,}")),
+    ("token do Vault", re.compile(_B + r"hv[sb]\.(?![xX]{6})[A-Za-z0-9_-]{24,}")),
+    ("token da Atlassian", re.compile(_B + r"ATATT3x[A-Za-z0-9_=-]{40,}")),
+    ("token do Databricks", re.compile(_B + r"dapi[0-9a-f]{32}(?![0-9A-Za-z])")),
+    ("token de serviço (Linear, Figma, Perplexity, Replicate ou New Relic)", re.compile(
+        _B + r"(?:lin_api_(?![xX]{6})[A-Za-z0-9]{32,}|figd_(?![xX]{6})[A-Za-z0-9_-]{32,}|pplx-(?![xX]{6})[A-Za-z0-9]{40,}|r8_(?![xX]{6})[A-Za-z0-9]{32,}|NRAK-(?![xX]{6})[A-Z0-9]{27})")),
     ("token do Slack", re.compile(_B + r"xox[abposr]-[A-Za-z0-9-]{10,}")),
-    ("token do GitLab", re.compile(_B + r"glpat-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
+    ("token do GitLab", re.compile(_B + r"gl(?:pat|rt|dt|ptt|ft|soat)-(?![xX*.]{6})[A-Za-z0-9_-]{20,}")),
     ("token do npm", re.compile(_B + r"npm_(?![xX]{6})[A-Za-z0-9]{36}(?![A-Za-z0-9])")),
     ("segredo de cliente OAuth do Google", re.compile(_B + r"GOCSPX-(?![xX]{6})[A-Za-z0-9_-]{20,}")),
     ("token de acesso do Google", re.compile(_B + r"ya29\.(?![xX]{6})[A-Za-z0-9_-]{20,}")),
@@ -107,6 +113,7 @@ _CORPO = {q: re.compile(r"(?:\\[^\n]|[^\\\n" + q + r"]){0,4000}") for q in "\"'`
 _CORPO_ESC = {q: re.compile(r"[^\n]{0,4000}?(?=\\" + q + ")") for q in "\"'`"}
 _LINHA = re.compile(r"[^\n]{0,4000}")
 _SEM_ASPAS = re.compile(r"(?:[^\s\"'`;,&|<>(){}\[\]\\]|&(?![\w.%\[\]-]{1,80}=|&)){1,4000}")  # & não separa, salvo ?a=1&b=2 e a && b
+_BLOCO = re.compile(r"[|>][+\d-]{0,2}[ \t]{0,20}(?:#[^\n]{0,200})?\r?\n(?:[+-]?[ \t]{0,80}\r?\n){0,3}[+-]?[ \t]{1,80}(?P<v>\S{1,4000})")  # YAML: senha: | e o valor na linha de baixo
 _INI_LINHA = re.compile(r"[+-]?[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+|\$env:)?$", re.I)  # +/- de diff, item de lista YAML
 _CERTO = r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)SENHA" + _SUF + r"|(?:^|_)PASS" + _SUF_AMB
 _MAIUSC_CERTO = re.compile(_CERTO)
@@ -325,6 +332,10 @@ def _valor(s, op, maiusc, ini):
             if _rotulo(v) or re.fullmatch(r"[a-z]+[A-Za-z]*(?:[_.][A-Za-z0-9]+)+|[a-z]+(?:[A-Z][a-z0-9]+)+|(?:[A-Za-z_]\w*\.)+\w+|[A-Z0-9]+(?:_[A-Z0-9]+)+", v):
                 return None
         return v
+    bloco = _BLOCO.match(s, pos) if sinal.endswith(":") else None
+    if bloco:
+        v = bloco["v"].strip("\"'")
+        return v if (_forte(v) or _chave_longa(v)) and not _inofensivo(v) else None
     mv = _SEM_ASPAS.match(s, pos)
     if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
         return None
@@ -350,6 +361,9 @@ _PAR_ANTES = re.compile(r"(?i)(?<![\w-])" + _CHAVE_VALOR + _ENTRE % r"\+?[ \t]{0
 _XML = re.compile(r"<(?P<n>[A-Za-z][\w.:-]{2,64})(?:\s[^<>]{0,200})?>\s{0,80}(?:<!\[CDATA\[\s{0,9}(?P<w>(?:(?!\]\]>)\S){8,400})\s{0,9}\]\]>|(?P<v>[^<>\s]{8,400}))\s{0,80}</(?P=n)>")
 _CURL = re.compile(r"\bcurl\b(?:(?!&&|\|)[^\n\\]|\\\r?\n|\\.){0,800}?\s(?:-[A-Za-z]{0,8}u[ =]{0,3}|--user[ =]{1,3})" + _ASP + r"[^\s:\"']{0,64}:(?P<v>(?:[^\s\"'\\]|\\(?![\"'\r\n])){8,200})")
 _MYSQL = re.compile(r"\b(?:mysql(?:dump|admin)?|mariadb(?:-dump)?)\b[^\n|;&]{0,200}?\s-p[\"']?(?P<v>[^\s\"'-][^\s\"']{7,200})")
+_SSHPASS = re.compile(r"\bsshpass\s{1,9}(?:-[a-oq-zA-Z]\s{1,9}){0,3}-p[ \t]{0,9}[\"']?(?P<v>[^\s\"']{8,200})")
+_OPCAO = re.compile(r"(?i)(?<![\w-])--?(?:[a-z0-9]{1,20}[_-]){0,3}(?:password|passwd|passphrase|senha|secret|token|api-?key|access-?key|secret-?key)[\"']?(?:[ \t]{1,9}|,\s{0,9})[\"']?"
+                    r"(?P<v>[^\s\"',]{8,400})")  # --password X e ["--password", "X"]; com "=" quem vê é _atribuicao
 _SQL = re.compile(r"(?i)\b(?:(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE|LOGIN)|GRANT\s[^;\n]{1,200}?\sTO)\s(?:[^;'\"`]|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|`[^`\n]{0,80}`){1,200}?"
                   r"\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|PASSWORD)\s{0,9}(?:=|PASSWORD\b)?\s{0,9}(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
 _SETTER = re.compile(r"(?i)set_?[a-z_]{0,20}?(?:password|passwd|senha|secret|api_?key|token)\(\s{0,9}(?P<q>[\"'])(?P<v>[^\"'\n]{8,400})(?P=q)")
@@ -366,6 +380,8 @@ PADROES += [
     ("segredo em elemento XML", _Filtrado(_XML, _elemento)),
     ("senha em curl -u", _Filtrado(_CURL, lambda _s, m: _senha_solta(m["v"]))),
     ("senha em mysql -p", _Filtrado(_MYSQL, lambda _s, m: _senha_solta(m["v"], True))),
+    ("senha em sshpass -p", _Filtrado(_SSHPASS, lambda _s, m: _senha_solta(m["v"]))),
+    ("senha em opção de comando (--password X)", _Filtrado(_OPCAO, lambda _s, m: (_chave_longa(m["v"]) or not _CAMINHO_AMB.match(m["v"])) and _senha_solta(m["v"], True))),
     ("senha em comando SQL", _Filtrado(_SQL, lambda _s, m: _senha_solta(m["v"]))),
     ("senha em chamada setPassword()", _Filtrado(_SETTER, lambda _s, m: (_chave_longa(m["v"]) or not _CAMINHO_AMB.match(m["v"])) and _senha_solta(m["v"], True))),
     ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
@@ -525,18 +541,21 @@ def _decodificar(dados):
     return None if b"\0" in dados[:8192] else dados.decode("utf-8", errors="replace")
 
 
-ASSINATURAS = (b"PK\x03\x04", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\xd0\xcf\x11\xe0", b"Rar!", b"7z\xbc\xaf")
+ASSINATURAS = (b"PK\x03\x04", b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"\xd0\xcf\x11\xe0", b"Rar!", b"7z\xbc\xaf", b"SQLite format 3\0",
+               b"II*\0", b"MM\0*", b"\x1f\x8b")
 
 
 def pedido_binario(b):
-    """PDF, imagem, Office ou zip passado como PEDIDO. Um NUL perdido no meio de um texto não conta: o wrapper o remove e confere o resto."""
-    if b[:5] == b"%PDF-":
+    """PDF, imagem, Office, banco ou zip passado como PEDIDO. Um NUL perdido no meio de um texto não conta: o wrapper o remove e confere o resto."""
+    if b[:5] == b"%PDF-":  # texto que só começa com %PDF- passa
         try:
             b.decode("utf-8")
         except UnicodeDecodeError:
             return True
         return b"\0" in b
-    return b.startswith(ASSINATURAS)
+    if b.startswith(ASSINATURAS) or (b[:4] == b"RIFF" and b[8:12] in (b"WEBP", b"WAVE", b"AVI ")):
+        return True
+    return b[:2] not in (b"\xff\xfe", b"\xfe\xff") and b.count(b"\0") > 3  # também UTF-16 sem BOM, HEIC e MP4
 
 
 def varrer(d, home="", agy_dir="", conteudo=True):
@@ -823,12 +842,24 @@ def _cpf_valido(s):
         sum(a * b for a, b in zip(n[:k], range(k + 1, 1, -1))) * 10 % 11 % 10 == n[k] for k in (9, 10))
 
 
+_NOME_PROPRIO = r"(?-i:[A-ZÀ-Ý][a-zà-ÿ]+)"
 PESSOAIS = [
     ("CPF", _Filtrado(re.compile(r"(?<![\d.,/-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d/-])"), lambda _s, m: _cpf_valido(m[0]))),
-    ("telefone", re.compile(r"(?<![\d(])(?:\+?55[ -]?)?(?:\([1-9]\d\)[ ]?|[1-9]\d[ ])9?\d{4}-\d{4}(?!\d)")),
+    ("telefone", re.compile(r"(?<![\d(])(?:\+?55[ -]?)?(?:\([1-9]\d\)[ ]?|[1-9]\d[ ])9?\d{4}-\d{4}(?!\d)"
+                            r"|(?<![\w.,/(-])(?:\+?55[ .-]?)?\(?[1-9][1-9]\)?[ -]?9\d{4}[ .-]?\d{4}(?![\w/-])")),
+    ("e-mail", re.compile(r"(?i)(?<![\w.+/@-])(?!git@|no-?reply@)[a-z0-9][\w.+-]{0,63}@(?!(?:[\w-]{1,40}\.){0,3}(?:example|exemplo|test|localhost|invalid)\b|users\.noreply\.|\d+(?:\.\d+)*x?\.)"
+                          r"(?:[a-z0-9-]{1,63}\.){1,4}[a-z]{2,10}(?![\w-])")),
     ("ficha de pessoa (paciente, prontuário, nascimento...)", re.compile(
-        r"(?im)^[ \t>*#|_-]{0,8}(?:nome(?: completo| d[oa] paciente)?|paciente|prontu[áa]rio|n[ºo°.]{1,2} do prontu[áa]rio|data de nascimento|nascimento|dn|cart[ãa]o sus|cns|rg|conv[êe]nio)"
-        r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]")),
+        r"(?im)^[ \t>*#|_-]{0,8}(?:(?:nome completo|nome d[oa] paciente|paciente|prontu[áa]rio|n[ºo°.]{1,2} do prontu[áa]rio|data de nascimento|nascimento|cart[ãa]o sus|cns|rg|conv[êe]nio)"
+        r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]"
+        r"|dn[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}\d"
+        # "nome" sozinho também é coluna de tabela e campo de YAML: o valor precisa parecer nome de gente
+        r"|nome[*_]{0,2}[ \t]{0,4}:[*_]{0,2}[ \t]{0,4}(?:" + _NOME_PROPRIO + r"|[^\W\d_]{2,}[ ][^\W\d_]{2,})"
+        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?:" + _NOME_PROPRIO + r"[ ](?:d[aeo]s?[ ])?" + _NOME_PROPRIO + r"|" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t]*\|?[ \t]*:?-{3})))")),
+    ("documento (prontuário, RG ou cartão SUS com número)", re.compile(
+        r"(?i)\b(?:prontu[áa]rio[ \t]{1,4}(?:(?:n[ºo°.]{1,2}|n[úu]mero)[ \t]{0,3}\d{3}|\d{5})"
+        r"|rg[ \t]{1,4}(?:n[ºo°.]{1,2}[ \t]{0,3})?\d{1,2}\.?\d{3}\.?\d{3}-?[\dx]\b"
+        r"|(?:cns|cart[ãa]o (?:do )?sus|cart[ãa]o nacional de sa[úu]de)[ \t]{1,4}(?:n[ºo°.]{1,2}[ \t]{0,3})?\d{3}(?:[ .-]?\d{4}){3})")),
 ]
 
 

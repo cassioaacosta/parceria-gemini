@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: 'Dupla Claude ⇄ Gemini no Claude chat (gemini.google.com ou bloco colado); no Claude Code, prefira a skill do agy. Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web pelo Gemini, Drive/Docs/Gmail, imagens, Deep Research, "NotebookLM" (citação, áudio, mapa mental de documentos), revisão (#retro, [GEMINI→CLAUDE]). Não use para fatos simples ou segredos.'
+description: 'Dupla Claude ⇄ Gemini no Claude chat (gemini.google.com ou bloco colado); no Claude Code, prefira a skill do agy. Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web pelo Gemini, Drive/Docs/Gmail, imagens, Deep Research, "Gemini Notebook", "NotebookLM", "caderno", revisão (#retro, [GEMINI→CLAUDE]). Não use para fatos simples ou segredos.'
 ---
 
 # Parceria Claude ⇄ Gemini — v1.18.0
