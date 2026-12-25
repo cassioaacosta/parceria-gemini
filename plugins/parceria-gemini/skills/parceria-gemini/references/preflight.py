@@ -114,6 +114,7 @@ _CORPO_ESC = {q: re.compile(r"[^\n]{0,4000}?(?=\\" + q + ")") for q in "\"'`"}
 _LINHA = re.compile(r"[^\n]{0,4000}")
 _SEM_ASPAS = re.compile(r"(?:[^\s\"'`;,&|<>(){}\[\]\\]|&(?![\w.%\[\]-]{1,80}=|&)){1,4000}")  # & não separa, salvo ?a=1&b=2 e a && b
 _BLOCO = re.compile(r"[|>][+\d-]{0,2}[ \t]{0,20}(?:#[^\n]{0,200})?\r?\n(?:[+-]?[ \t]{0,80}\r?\n){0,3}[+-]?[ \t]{1,80}(?P<v>\S{1,4000})")  # YAML: senha: | e o valor na linha de baixo
+_BLOCO_MAIS = re.compile(r"[^\n]{0,4000}(?:\r?\n-[^\n]{0,4000}){0,5}\r?\n\+[ \t]{1,80}(?P<v>\S{1,4000})")  # diff: a linha "+" que troca a "-" do bloco
 _INI_LINHA = re.compile(r"[+-]?[ \t]*(?:-[ \t]+)?(?:(?:export|set|ENV|ARG)[ \t]+|\$env:)?$", re.I)  # +/- de diff, item de lista YAML
 _CERTO = r"PASSWORD|PASSWD|SECRET|API_?KEY|ACCESS_TOKEN|AUTH_TOKEN|ACCESS_KEY(?!_ID)|(?:^|_)SENHA" + _SUF + r"|(?:^|_)PASS" + _SUF_AMB
 _MAIUSC_CERTO = re.compile(_CERTO)
@@ -334,8 +335,11 @@ def _valor(s, op, maiusc, ini):
         return v
     bloco = _BLOCO.match(s, pos) if sinal.endswith(":") else None
     if bloco:
-        v = bloco["v"].strip("\"'")
-        return v if (_forte(v) or _chave_longa(v)) and not _inofensivo(v) else None
+        mais = _BLOCO_MAIS.match(s, bloco.end()) if s[s.rfind("\n", 0, bloco.start("v")) + 1] == "-" else None
+        for v in (m["v"].strip("\"'") for m in (bloco, mais) if m):
+            if (_forte(v) or _chave_longa(v)) and not _inofensivo(v):
+                return v
+        return None
     mv = _SEM_ASPAS.match(s, pos)
     if not mv or s[mv.end():mv.end() + 1] in tuple("([{<"):
         return None
@@ -362,8 +366,8 @@ _XML = re.compile(r"<(?P<n>[A-Za-z][\w.:-]{2,64})(?:\s[^<>]{0,200})?>\s{0,80}(?:
 _CURL = re.compile(r"\bcurl\b(?:(?!&&|\|)[^\n\\]|\\\r?\n|\\.){0,800}?\s(?:-[A-Za-z]{0,8}u[ =]{0,3}|--user[ =]{1,3})" + _ASP + r"[^\s:\"']{0,64}:(?P<v>(?:[^\s\"'\\]|\\(?![\"'\r\n])){8,200})")
 _MYSQL = re.compile(r"\b(?:mysql(?:dump|admin)?|mariadb(?:-dump)?)\b[^\n|;&]{0,200}?\s-p[\"']?(?P<v>[^\s\"'-][^\s\"']{7,200})")
 _SSHPASS = re.compile(r"\bsshpass\s{1,9}(?:-[a-oq-zA-Z]\s{1,9}){0,3}-p[ \t]{0,9}[\"']?(?P<v>[^\s\"']{8,200})")
-_OPCAO = re.compile(r"(?i)(?<![\w-])--?(?:[a-z0-9]{1,20}[_-]){0,3}(?:password|passwd|passphrase|senha|secret|token|api-?key|access-?key|secret-?key)[\"']?(?:[ \t]{1,9}|,\s{0,9})[\"']?"
-                    r"(?P<v>[^\s\"',]{8,400})")  # --password X e ["--password", "X"]; com "=" quem vê é _atribuicao
+_OPCAO = re.compile(r"(?i)(?<![\w-])--?(?:[a-z0-9]{1,20}[_-]){0,3}(?:password|passwd|passphrase|senha|secret|token|api-?key|access-?key|secret-?key)"
+                    r"(?:[\"']?(?:[ \t]{1,9}|,\s{0,9})(?:\"(?P<a>(?:\\[^\n]|[^\\\"\n]){8,400})\"|'(?P<b>[^'\n]{8,400})')|[ \t]{1,9}(?P<c>[^\s\"'-][^\s\"']{7,399}))")  # --password X e ["--password", "X"]; com "=" quem vê é _atribuicao
 _SQL = re.compile(r"(?i)\b(?:(?:CREATE|ALTER)\s{1,9}(?:USER|ROLE|LOGIN)|GRANT\s[^;\n]{1,200}?\sTO)\s(?:[^;'\"`]|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|`[^`\n]{0,80}`){1,200}?"
                   r"\b(?:IDENTIFIED\s{1,9}(?:WITH\s{1,9}\S{1,40}\s{1,9})?BY|PASSWORD)\s{0,9}(?:=|PASSWORD\b)?\s{0,9}(?P<q>['\"])(?P<v>[^'\"\n]{8,200})(?P=q)")
 _SETTER = re.compile(r"(?i)set_?[a-z_]{0,20}?(?:password|passwd|senha|secret|api_?key|token)\(\s{0,9}(?P<q>[\"'])(?P<v>[^\"'\n]{8,400})(?P=q)")
@@ -374,6 +378,11 @@ def _elemento(_s, m):
     return sensivel and not (ambiguo and not _chave_longa(v) and _CAMINHO_AMB.match(v)) and _senha_solta(v, True)
 
 
+def _opcao(_s, m):
+    v = m["a"] or m["b"] or m["c"]
+    return (_chave_longa(v) or not _CAMINHO_AMB.match(v)) and _senha_solta(v, True)
+
+
 PADROES += [
     ("atribuição de segredo (.env, código, JSON ou YAML)", _Filtrado(_NOME_RX, _atribuicao)),
     ("segredo em par name/value", _Filtrado(_PAR_NOME, _par)),
@@ -381,7 +390,7 @@ PADROES += [
     ("senha em curl -u", _Filtrado(_CURL, lambda _s, m: _senha_solta(m["v"]))),
     ("senha em mysql -p", _Filtrado(_MYSQL, lambda _s, m: _senha_solta(m["v"], True))),
     ("senha em sshpass -p", _Filtrado(_SSHPASS, lambda _s, m: _senha_solta(m["v"]))),
-    ("senha em opção de comando (--password X)", _Filtrado(_OPCAO, lambda _s, m: (_chave_longa(m["v"]) or not _CAMINHO_AMB.match(m["v"])) and _senha_solta(m["v"], True))),
+    ("senha em opção de comando (--password X)", _Filtrado(_OPCAO, _opcao)),
     ("senha em comando SQL", _Filtrado(_SQL, lambda _s, m: _senha_solta(m["v"]))),
     ("senha em chamada setPassword()", _Filtrado(_SETTER, lambda _s, m: (_chave_longa(m["v"]) or not _CAMINHO_AMB.match(m["v"])) and _senha_solta(m["v"], True))),
     ("credencial em URI (usuário:senha@host)", _Filtrado(re.compile(
@@ -843,6 +852,7 @@ def _cpf_valido(s):
 
 
 _NOME_PROPRIO = r"(?-i:[A-ZÀ-Ý][a-zà-ÿ]+)"
+_SEPARA, _NUMERO = r"(?::[ \t]{0,3}|[ \t]{1,4})", r"(?:n[ºo°.]{1,2}|n[úu]mero)[: \t]{0,3}"
 PESSOAIS = [
     ("CPF", _Filtrado(re.compile(r"(?<![\d.,/-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d/-])"), lambda _s, m: _cpf_valido(m[0]))),
     ("telefone", re.compile(r"(?<![\d(])(?:\+?55[ -]?)?(?:\([1-9]\d\)[ ]?|[1-9]\d[ ])9?\d{4}-\d{4}(?!\d)"
@@ -855,11 +865,11 @@ PESSOAIS = [
         r"|dn[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}\d"
         # "nome" sozinho também é coluna de tabela e campo de YAML: o valor precisa parecer nome de gente
         r"|nome[*_]{0,2}[ \t]{0,4}:[*_]{0,2}[ \t]{0,4}(?:" + _NOME_PROPRIO + r"|[^\W\d_]{2,}[ ][^\W\d_]{2,})"
-        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?:" + _NOME_PROPRIO + r"[ ](?:d[aeo]s?[ ])?" + _NOME_PROPRIO + r"|" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t]*\|?[ \t]*:?-{3})))")),
+        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*\|?[ \t]*:?-{2,}))")),
     ("documento (prontuário, RG ou cartão SUS com número)", re.compile(
-        r"(?i)\b(?:prontu[áa]rio[ \t]{1,4}(?:(?:n[ºo°.]{1,2}|n[úu]mero)[ \t]{0,3}\d{3}|\d{5})"
-        r"|rg[ \t]{1,4}(?:n[ºo°.]{1,2}[ \t]{0,3})?\d{1,2}\.?\d{3}\.?\d{3}-?[\dx]\b"
-        r"|(?:cns|cart[ãa]o (?:do )?sus|cart[ãa]o nacional de sa[úu]de)[ \t]{1,4}(?:n[ºo°.]{1,2}[ \t]{0,3})?\d{3}(?:[ .-]?\d{4}){3})")),
+        r"(?i)\b(?:prontu[áa]rio" + _SEPARA + r"(?:" + _NUMERO + r"\d{3}|\d{5})"
+        r"|rg" + _SEPARA + r"(?:" + _NUMERO + r")?(?:[a-z]{2}-)?(?:\d{1,2}\.\d{3}\.\d{3}(?:-[\dx]{1,2})?|\d{6,9}-[\dx]{1,2}|\d{7,10}x?)\b"
+        r"|(?:cns|cart[ãa]o (?:do )?sus|cart[ãa]o nacional de sa[úu]de)" + _SEPARA + r"(?:" + _NUMERO + r")?\d{3}(?:[ .-]?\d{4}){3})")),
 ]
 
 

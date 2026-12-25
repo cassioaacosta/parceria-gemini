@@ -44,6 +44,21 @@ class Notas(CopiaSkill):
                   "ts 1735084800000", "0.11987654321", "59.999999999", "id 5511987654321098", "doi 10.1016/11987654321", "Prontuário eletrônico 2024", "CNS 2020-2024", "x 123-45-6789"):
             self.assertEqual(self.sinais(t), [], t)
 
+    def test_revisao_as_cegas(self):
+        """Achados da revisão das próprias correções acima."""
+        f = "Xk93" + "!mzQp77a"
+        for t in ('cli --password "Ab12,Cd34,Ef5!"', '["--password", "P@ss,w0rd!2026"]', "cli --password Ab12,Cd34,Ef5!", 'cli --token "-%s"' % f,
+                  " db_password: |\n-  changeme\n+  " + f, " db_password: |\n-  " + f + "\n+  changeme", " db_password: |\r\n-  a\r\n-  b\r\n+  " + f):
+            self.assertTrue(self.pf.achar(t), t)
+        for t in ("pg_dump --password --encoding=UTF8 mydb", 'parser.add_argument("--password", action=StoreV2Action, help="x")',
+                  " db_password: |\n-  changeme\n+  ${DB_PASSWORD}"):
+            self.assertFalse(self.pf.achar(t), t)
+        for t in ("atendido (prontuário: 458912)", "(RG: 12.345.678-9)", "(CNS: 700 0123 4567 8901)", "Prontuário nº: 12345", "RG nº: 12.345.678-9", "Cartão SUS nº: 700 0123 4567 8901",
+                  "RG 12.345.678", "RG 1.234.567", "RG 1234567", "RG 1098765432", "RG 12.345.678-90", "RG MG-12.345.678"):
+            self.assertTrue(self.sinais(t), t)
+        for t in ("| Nome | Tipo de Dado |\n| --- | --- |\n| id | int |", "| Nome | Valor Padrão |\n| --- | --- |", "> | Nome | Valor |\n> | --- | --- |", "| Nome | Valor |\n| -- | -- |", "rg 123456", "rg -n 12345678"):
+            self.assertEqual(self.sinais(t), [], t)
+
 
 if __name__ == "__main__":
     unittest.main()
