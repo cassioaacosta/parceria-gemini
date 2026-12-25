@@ -14,7 +14,7 @@ to_m() {
   local _v _k
   command -v cygpath >/dev/null 2>&1 || { printf '%s' "$1"; return; }
   case "$1" in /[A-Za-z]/*) _v="${1:1:1}"; printf '%s:%s' "${_v^^}" "${1:2}"; return;; esac
-  for _k in 1 2 3; do _v="$(cygpath -m -- "$1")" && [ -n "$_v" ] && break; done
+  for _k in 1 2 3; do _v="$(command -v cygpath >/dev/null 2>&1 && cygpath -m -- "$1")" && [ -n "$_v" ] && break; done
   printf '%s' "${_v:-$1}"
 }
 SD="$(cd -P -- "$(dirname -- "$0")" && pwd -P)" || { echo "erro: não consegui resolver a pasta do wrapper" >&2; exit 64; }
