@@ -2,12 +2,12 @@
 
 Serve para perguntar a um conjunto fixo de documentos e receber a resposta com citação do trecho, ou para gerar material a partir deles (áudio, slides, mapa mental, cartões, teste). O agy não tem acesso aos cadernos.
 
-**Use** quando o usuário citar NotebookLM, Gemini Notebook ou "caderno". Se ele pedir mapa mental, áudio ou perguntas com citação sobre vários documentos sem citar o Notebook, sugira-o em 1 linha e use se ele aceitar. **Não use** para revisar código ou diff, ler um arquivo só (leia direto ou mande ao agy) nem pesquisar na web aberta (`--web`).
+**Use** quando o usuário citar NotebookLM, Gemini Notebook ou um caderno do Gemini. Se ele pedir mapa mental, áudio ou perguntas com citação sobre vários documentos sem citar o Notebook, sugira-o em 1 linha e use se ele aceitar. **Não use** para revisar código ou diff, ler um arquivo só (leia direto ou mande ao agy) nem pesquisar na web aberta (`--web`).
 
 ## Antes de enviar
 - **A trava de segredos não atua no navegador.** Confira você cada fonte. Texto que vai colar: salve numa pasta temporária, rode `"${AGY_PYTHON:-python}" "$K/preflight.py" texto.md --dados-pessoais` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md) e apague o arquivo no fim, também se desistir de enviar. Saída 67 é segredo ou sinal de dado pessoal (CPF, telefone, e-mail, RG, cartão SUS, prontuário com número, linha "Paciente:"), e o stderr diz qual; 64 é arquivo que ela não lê (PDF, imagem, Office): abra e olhe.
 - **`TAM=` não prova que não há dado pessoal:** nome solto, endereço e história clínica passam. Leia o texto.
-- **Regra 6 vale aqui.** Prontuário, exame, ficha ou qualquer documento que identifique outra pessoa não entra. Antes de PDF de saúde que não seja artigo publicado, abra-o (ou, se você não puder, pergunte ao usuário) e confirme que não há nome, CPF, nascimento nem número de prontuário. Tirados esses dados, ainda confirme com o usuário.
+- **Regra 6 vale aqui.** Prontuário, exame, ficha ou qualquer documento que identifique outra pessoa não entra. Antes de PDF de saúde que não seja artigo publicado, abra-o (ou, se você não puder, pergunte ao usuário) e confirme que não há nome, CPF, nascimento nem número de prontuário. Tirados esses dados (receita em `references/delegacao.md`), ainda confirme com o usuário.
 - Link com token ou assinatura na URL (`?token=`, `sig=`) é segredo: não envie.
 - Avise em 1 linha que vai usar o navegador e em qual caderno. Mexa só no caderno que o usuário indicou ou que você criou para a tarefa; não abra os outros. Dois com nome parecido: pergunte qual.
 - Criar caderno, pôr as fontes que o usuário indicou e perguntar fazem parte do pedido. **Peça um sim antes de** compartilhar, tornar público, apagar caderno ou fonte, ou aceitar aviso ou termo.

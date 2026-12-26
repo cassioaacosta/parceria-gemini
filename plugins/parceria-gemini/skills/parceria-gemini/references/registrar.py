@@ -100,7 +100,7 @@ def aviso_edicao():
 
 
 PASSO_NEGADA = ("próximo passo: não repita a mesma chamada. Rode você os comandos e cole as saídas no pedido, anexe arquivos com -f, --staged ou "
-                "--diff-base (ou dê leitura com --add-dir, fora do --editar) e escreva \"NÃO rode comandos\".")
+                "--diff-base (ou dê leitura com --add-dir, fora do --editar, com a lista de arquivos colada no pedido) e escreva \"NÃO rode comandos nem use subagentes\".")
 
 
 def detalhe_negada(erros):

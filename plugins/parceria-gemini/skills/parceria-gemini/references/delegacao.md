@@ -1,4 +1,4 @@
-# Delegação: pedidos prontos (carregar ao revisar às cegas ou editar com o agy)
+# Delegação: pedidos prontos (carregar ao revisar às cegas, pesquisar na web, editar com o agy ou anonimizar)
 
 Quem recebe não viu a conversa. Todo pedido leva objetivo e motivo, caminhos absolutos, o que já foi verificado com o resultado, limites e formato da entrega.
 
@@ -16,12 +16,31 @@ Para release, segurança, perda de dados e concorrência. O ganho vem de dois re
 ```
 [CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: completa
 TAREFA: Revise o diff <caminho> (commit <sha>) e o código em volta, em <pasta>. Ache o que quebraria em uso real.
-CONTEXTO: A mudança serve para <objetivo>. Regras que ela não pode violar: <lista>. Testes: <comando> deu <resultado>; eles não cobrem <lacuna>. Limites já aceitos: <lista>. Arquivos da pasta: <saída de `git ls-files`>. NÃO rode comandos nem use subagentes.
-FORMATO: 1ª linha "[GEMINI→CLAUDE] VEREDITO: APROVADO|REPROVADO". Reprove só por bloqueador. Por achado: BLOQUEADOR ou MENOR; arquivo:linha; exemplo literal que eu possa executar e o resultado esperado; correção; confirmado na leitura ou suspeita. CONFIANÇA e FONTES no fim absoluto.
+CONTEXTO: A mudança serve para <objetivo>. Regras que ela não pode violar: <lista>. Testes: <comando> deu <resultado>; eles não cobrem <lacuna>. Limites já aceitos: <lista>. Arquivos da pasta <caminho completo>: <saída de `git -c core.quotePath=false ls-files --cached --others --exclude-standard`, rodado nela; sem git, `find . -type f`>. NÃO rode comandos nem use subagentes.
+FORMATO: 1ª linha "[GEMINI→CLAUDE] VEREDITO: APROVADO|REPROVADO". Reprove só por bloqueador. Por achado: BLOQUEADOR ou MENOR; arquivo:linha; exemplo literal que eu possa executar e o resultado esperado; correção; confirmado na leitura ou suspeita. CONFIANÇA e FONTES no fim absoluto. Responda direto, sem criar plano nem pedir aprovação.
 PRONTO QUANDO: todo o diff foi lido e está dito o que não deu para conferir.
 ```
 
+## Pesquisa na web (`--web`)
+```
+[CLAUDE→GEMINI] PROJETO: <nome> | PROFUNDIDADE: padrão
+TAREFA: Pesquise na web e responda: 1. <pergunta>; 2. <pergunta>.
+CONTEXTO: Serve para <decisão>. Período: <datas>; lugar: <país>; fontes preferidas: <órgãos oficiais, revistas>. Já confirmado: <fatos>. NÃO rode comandos nem use subagentes.
+FORMATO: [GEMINI→CLAUDE]; por afirmação: o fato, com número e data; título, autor ou órgão e ano da fonte; DOI, se houver; link. Sem fonte: NÃO ENCONTREI, sem completar de memória. CONFIANÇA e FONTES no fim absoluto. Responda direto, sem criar plano nem pedir aprovação.
+PRONTO QUANDO: cada pergunta tem resposta com fonte ou NÃO ENCONTREI.
+```
+O link costuma vir como redirecionamento: ache a fonte pelo título ou DOI e abra-a antes de citar.
+
+## Anonimizar planilha ou caso clínico
+Antes de mandar ao Gemini, por qualquer canal: cópia à parte, só com as colunas necessárias, em CSV ou texto; nome vira P01, P02…; idade por faixa; data só com mês e ano; sem endereço, documento, contato nem texto livre. Caso raro ou de cidade pequena pode identificar a pessoa mesmo assim: generalize ou deixe de fora. Rode `"${AGY_PYTHON:-python}" "$K/preflight.py" copia.csv --dados-pessoais`, leia a cópia, mostre-a ao usuário e só envie depois que ele confirmar. A tabela que liga P01 ao nome fica no computador dele.
+
 ## Edição pelo agy (`--editar`)
+**Preparar.** Sem git: não crie um repositório; faça direto ou por um subagente `model: sonnet`. Com git:
+1. Rode `git status` no projeto. O worktree nasce do último commit: mudança não commitada e arquivo novo ficam de fora sem aviso. Se a tarefa depender deles, pergunte ao usuário antes de fazer commit do trabalho dele; se ele não quiser, faça direto ou pelo `sonnet`.
+2. Crie o worktree fora da pasta do repositório: `git worktree add -b auto/<tarefa> "<pasta fora do repositório>" HEAD`. Passe essa pasta ao `--editar`, que não aceita `--add-dir`: o que o agy precisar de fora vai no pedido ou com `-f`.
+
+**Integrar.** Depois de revisar o diff e passar nos testes, faça commit no worktree. No projeto, `git merge --squash auto/<tarefa>` traz as mudanças sem commit; se o git recusar por causa de mudança do usuário, pare e mostre a ele. Conferido o resultado, `git worktree remove "<pasta>"` e `git branch -D auto/<tarefa>`.
+
 Para tarefa fechada, com a lista de arquivos conhecida. Mudança em vários arquivos ou etapas: `--nivel orquestrado`, em segundo plano; se voltar ruim, `--nivel caro --timeout 1200`. Limite os arquivos repetindo `--allow`, com caminhos relativos ao worktree: `--allow src/a.py --allow "docs/**/*.md"`. Vírgula e caminho absoluto dão 64 antes da chamada; `*.py` para um arquivo em subpasta dá 68 depois de gastá-la.
 
 ```

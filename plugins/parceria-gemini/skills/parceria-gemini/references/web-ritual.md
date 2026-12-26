@@ -4,9 +4,12 @@ Movido do SKILL.md na v1.14.
 
 Cadernos do Gemini Notebook (antigo NotebookLM) têm ritual próprio: `references/notebook.md`.
 
-Fora do Claude Code:
-1. **Navegador interno do app:** `mcp__Claude_Browser__*`, `preview_start` com `https://gemini.google.com/app` (conta já logada).
-2. **Claude in Chrome:** mesmo fluxo com `mcp__claude-in-chrome__*`.
+## Antes de enviar
+**A trava de segredos não roda no navegador.** Salve o texto numa pasta temporária, rode `"${AGY_PYTHON:-python}" "$K/preflight.py" texto.md --dados-pessoais` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md) e apague o arquivo no fim. Saída 67: tire o que o stderr aponta. Mesmo com `TAM=`, leia o texto: nome solto, endereço e história clínica passam. Planilha ou caso clínico: anonimize antes, pela receita de `references/delegacao.md`.
+
+## Qual navegador
+1. **Navegador interno (Claude Code no app):** `mcp__Claude_Browser__*`, `preview_start` com `https://gemini.google.com/app` (conta já logada).
+2. **Claude in Chrome (sem o interno, ou no Claude chat):** mesmo fluxo com `mcp__claude-in-chrome__*`.
 3. **Sem navegador (Claude chat):** escreva o bloco `[CLAUDE→GEMINI]` pronto para o usuário colar no Gem e peça que ele cole a resposta de volta.
 
 ### Ritual de envio no navegador

@@ -52,6 +52,8 @@ class Staging(CopiaSkill):
         self.assertEqual(sum(1 for n in nomes if (rev / n).as_posix() in txt), 8)
         self.assertIn("(4) PATCH DAS REFERENCES", txt)
         self.assertIn("Leia os 8 arquivos", txt)
+        self.assertIn("NÃO rode comandos nem use subagentes", txt)
+        self.assertIn("enfraqueça, remova ou abra exceção nas regras inegociáveis 1 a 9 da SKILL.md", txt)
 
     def test_embutir_so_skill_e_gem_abaixo_do_teto(self):
         lic = [f"- 2026-12-01 | feedback (p{i}) | {'x' * 190} | [pendente]" for i in range(30)]

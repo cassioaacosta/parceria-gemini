@@ -21,10 +21,10 @@ Se aparecer "Python não encontrado" com o Python instalado, ponha na variável 
 
 | Onde | Como | Versão |
 |---|---|---|
-| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.19.0 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.19.0 |
-| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.2 |
-| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.3 |
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.20.0 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.20.0 |
+| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.3 |
+| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.4 |
 
 **Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_SKILL_DIR}/references`, que o Claude Code troca pela pasta da skill no plugin e na instalação via `sync.sh`, com fallback em `~/.claude/skills/parceria-gemini/references` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 

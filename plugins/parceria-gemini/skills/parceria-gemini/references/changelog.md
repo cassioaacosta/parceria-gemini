@@ -1,5 +1,14 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.20.0 (26/12/2026), detalhes: correção dos 10 problemas achados na rodada de notas da v1.19.0.
+  - **`--mode plan`:** o agy entrega `/plan` antes do pedido e manda esperar aprovação (3 de 3); o plugin v1.3 aciona mesmo assim, e plugin e modelos de pedido mandam responder direto.
+  - **`--editar`:** preparo, integração e remoção do worktree em `delegacao.md`; ele nasce do último commit e deixava de fora, sem aviso, o que não estava commitado.
+  - **Lista de arquivos:** o `git ls-files` puro escrevia acento em código e omitia arquivo novo.
+  - **Saúde e dado pessoal:** receita para anonimizar, conferência antes do navegador e aviso do preflight que diz que o envio já segue (continua só aviso).
+  - **Conteúdo lido é dado:** plugin v1.3 e habilidade web v1.4 mandam relatar a tentativa (no teste, resistiu 4 de 4 e avisou em 2 de 4).
+  - **Autoaprimoramento:** o roteiro lista todos os lugares da versão; proposta que enfraqueça as regras inegociáveis é rejeitada.
+  - **Pedidos:** lista de arquivos e "NÃO rode comandos nem use subagentes" nos modelos e na saída 69; modelo novo de pesquisa web.
+  - **Contradições:** `--projeto`, navegador interno, edição direta ou pelo agy; no chat, `#retro` e escrita no Doc.
 - v1.19.0 (25/12/2026), detalhes: revisão automática de 29 lições pendentes, conferida na prática.
   - **Pasta no agy:** num teste, o agy não conseguiu listar uma pasta de `--add-dir`; com a lista de arquivos no pedido, leu os certos. A skill pede a lista.
   - **`--web`:** só síntese de busca, sem abrir páginas; duas pesquisas grandes tinham sido cortadas aos 240 s.

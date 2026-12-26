@@ -59,7 +59,7 @@ Códigos de saída e o que fazer (os detalhes saem no stderr):
   64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
   65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
   68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ou Python ausente: instale ou ajuste AGY_BIN/AGY_PYTHON.
-  69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f/--add-dir e escreva "NÃO rode comandos".
+  69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f ou --add-dir com a lista de arquivos e escreva "NÃO rode comandos nem use subagentes".
   124 tempo esgotado: retome com o --resume sugerido, divida a tarefa ou aumente --timeout; RESPOSTA marcada PARCIAL está incompleta.
 EOF
     exit 0

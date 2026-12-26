@@ -867,8 +867,8 @@ def _avisar_binarios(arqs):
 def _avisar_pessoais(arqs):
     if not arqs:
         return
-    print(f"AVISO: possível dado pessoal em {len(arqs)} arquivo(s) da pasta enviada; valor não exibido e a chamada segue. "
-          "Se for de uma pessoa real, interrompa e tire da pasta:", file=sys.stderr)
+    print(f"AVISO: possível dado pessoal em {len(arqs)} arquivo(s) da pasta enviada; valor não exibido e, sem --seco, o envio já segue. "
+          "Se for de uma pessoa real, conte ao usuário e tire da pasta antes da próxima chamada:", file=sys.stderr)
     for a, tipos in list(arqs.items())[:10]:
         print(f"  dado pessoal: {_nome_exibivel(a)} ({'; '.join(tipos)})", file=sys.stderr)
     if len(arqs) > 10:
@@ -1038,8 +1038,8 @@ def main(argv):
             if arqs:
                 sinais.append(tipo + ("" if arqs == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in arqs)))
         if sinais and not pessoais:  # no wrapper só avisa: um telefone num código não pode barrar a chamada
-            print(f"AVISO: possível dado pessoal no pedido ({'; '.join(sinais)}); valor não exibido e a chamada segue. "
-                  "Se for de uma pessoa real, interrompa e refaça sem o que a identifica.", file=sys.stderr)
+            print(f"AVISO: possível dado pessoal no pedido ({'; '.join(sinais)}); valor não exibido e, sem --seco, o envio já segue. "
+                  "Se for de uma pessoa real, conte ao usuário e tire o que a identifica antes da próxima chamada.", file=sys.stderr)
         elif sinais:
             print(f"erro: possível dado pessoal no texto ({'; '.join(sinais)}); valor não exibido. Não envie: tire o que identifica a pessoa e repita. "
                   "Se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição), repita sem --dados-pessoais: os segredos continuam conferidos.", file=sys.stderr)

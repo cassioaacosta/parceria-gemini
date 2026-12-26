@@ -13,6 +13,7 @@ NOMES = {CODE: "parceria-gemini", CHAT: "parceria-gemini", AGY: "parceiro-do-cla
 
 # opções do próprio binário agy, citadas nas regras e na documentação (não são do wrapper)
 FLAGS_AGY = {"--mode", "--effort", "--dangerously-skip-permissions", "--disable-slash-commands"}
+FLAGS_GIT = {"--cached", "--others", "--exclude-standard"}  # do git ls-files que gera a lista de arquivos
 # opções de outros scripts da skill: {opção: arquivo em references/ que precisa conhecê-la}
 FLAGS_OUTROS = {"--fila": "autoaprimorar.py", "--sincronizado": "autoaprimorar.py", "--confirmar": "autoaprimorar.py",
                 "--status": "autoaprimorar.py", "--embutir": "autoaprimorar.py"}
@@ -127,7 +128,7 @@ class Opcoes(unittest.TestCase):
         w = opcoes_wrapper()
         self.assertEqual(w & FLAGS_AGY, set(), "opção do wrapper na lista do agy")
         for f in NOMES:
-            faltam = {o for o in opcoes(f.read_text(encoding="utf-8")) - w - FLAGS_AGY if o not in FLAGS_OUTROS}
+            faltam = {o for o in opcoes(f.read_text(encoding="utf-8")) - w - FLAGS_AGY - FLAGS_GIT if o not in FLAGS_OUTROS}
             self.assertEqual(faltam, set(), f"{f.relative_to(RAIZ)} cita opção que não existe")
 
     def test_opcoes_de_outros_scripts_existem(self):

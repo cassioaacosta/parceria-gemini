@@ -35,7 +35,7 @@ rm -f "$ST/propostas/p89.md" "$ST/.estado.json"; [ -f "$D89/estado.bak" ] && cp 
 true
 # auditoria de 24/12/2026
 printf '[CLAUDE→GEMINI] x\nCPF: 529.982.247-25\n' > "$D89/cpf.md"
-w89 "$D89/cpf.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "possível dado pessoal no pedido (CPF" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
+w89 "$D89/cpf.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "possível dado pessoal no pedido (CPF" "$T/err.txt" && grep -q "o envio já segue" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
 nova; run; ! grep -q "dado pessoal" "$T/err.txt"; t $? "1.18.0: pedido comum não gera aviso de dado pessoal"
 python "$REF/projetos.py" feedback "C++" "nota do C++" >/dev/null 2>&1
 for op in "" "--cego" "--resume fake-9"; do
