@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 
 SKILL_NOME = re.compile(r"(^|:)parceria-gemini$")
-NIVEIS = {"gemini-4-neon-low": "barato", "gemini-4-neon-high": "padrao", "gemini-4-neon-xhigh": "caro"}
+NIVEIS = {"gemini-4-neon-low": "barato", "gemini-4-neon-high": "padrao", "gemini-4-neon-xhigh": "caro", "gemini-pro-orchestrator-neon": "orquestrado", "gemini-pro-orchestrator": "orquestrado"}
 CAMPOS_USO = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 
 

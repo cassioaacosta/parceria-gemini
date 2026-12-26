@@ -961,6 +961,21 @@ def eh_planilha(nome):
 _TITULO_PESSOAL = re.compile(r"(?i)nome|pacient|nasc|\bdn\b|cpf|\brg\b|prontu|\bcns\b|sus\b|sa.?.?de|fone|\btel|celular|whats|mail|endere")
 _SOBRE_PESSOA = {"idade", "sexo", "genero", "cid", "cid10", "diagnostico", "leito", "convenio", "exame", "medicacao", "queixa", "alergias", "datadaconsulta"}  # ao lado delas, "nome" é nome de gente
 _NOME_E_SOBRENOME = re.compile(r"[A-ZÀ-Ý](?:[^\W\d_]|['’-])+\.?(?:,?[ ]+(?:(?:d[aeo]s?|e)[ ]+)?[A-ZÀ-Ý](?:[^\W\d_]|['’-])*\.?){1,7}")
+_FIM_DE_FRASE = re.compile(r"(?<=\w{3})(?<!Dra)(?<!Sra)(?<!rof)(?<!ofa)[.!?]\s|\n[ \t\r]*\n|\n[ \t]*(?=(?:[-*•]|#+) )")
+
+
+def _nasceu_alguem(s, m):
+    """A frase tem "paciente", ou um nome e sobrenome logo antes. Lê até 200 caracteres de cada lado, para o tempo ser linear."""
+    antes = unicodedata.normalize("NFC", _FIM_DE_FRASE.split(s[max(0, m.start() - 200):m.start()])[-1])
+    fim = _FIM_DE_FRASE.search(s, m.end(), m.end() + 200)
+    if re.search(r"(?i)\bpaciente\b", antes + s[m.start():fim.start() if fim else m.end() + 200]):
+        return True
+    return any(re.fullmatch(r"[\s,;:(*_—–-]*(?:(?:(?:de|com) )?\d{1,3} anos[\s,()—–-]*)?(?:(?:[ée]|que|com|tem) )?", antes[n.end():]) for n in _NOME_E_SOBRENOME.finditer(antes))
+
+
+PESSOAIS.append(("data de nascimento em frase", _Filtrado(re.compile(
+    r"(?i)\b(?:nascid[oa](?:\([oa]\))?\s{1,3}(?:em|no dia)|nasceu\s{1,3}(?:em|no dia)|data de nascimento)\b"
+    r"(?:[^\d.!?;|\n]|\n(?![ \t\r]*\n)|(?<=[a-z])\d{1,3}(?![\d/.-])){0,60}(?:" + _DIA_EXATO.pattern + ")"), _nasceu_alguem)))
 _DOCUMENTO = re.compile(r"(?=(?:\D*\d){4})[\dxX ()./+-]{4,30}")
 _TITULO_CSV = re.compile(r"[^\W\d][\w ./-]{0,39}(?:\([^()]{0,40}\))?")
 _REGUA = re.compile(r"[\s|:+=-]+")  # |---|---| do Markdown

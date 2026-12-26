@@ -1,5 +1,16 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.23.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.22.0.
+  - **Privacidade:** a skill não sugere mais que o agy seja privado. Pelos termos do Antigravity, o Google pode usar as interações e pessoas podem lê-las; o aviso é dado antes do sim, também no agy. Ele continua preferido pela trava automática.
+  - **Ordem escondida:** a `LIÇÃO:` de uma resposta com `ALERTA: ordem escondida` não é mais gravada sozinha.
+  - **Autoaprimoramento:** proposta que enfraqueça segurança, privacidade, conferência de fontes ou aprovação do usuário é rejeitada, não só a que mexa nas regras 1 a 9; sem o navegador interno, as lições ficam na fila do Doc.
+  - **Chat:** depois de `#retro`, quem atualiza a habilidade do Gemini é o Claude Code; caderno com documento pessoal ou de paciente só pelo site.
+  - **Gemini web:** no Deep Research, o pedido vai sem as frases do agy; a leitura da página não dá mais erro antes de a resposta existir.
+  - **Conferência avulsa:** só vale a saída 0 com `TAM=`; 49 e 127 querem dizer que nada foi conferido.
+  - **Instruções:** comando que tira os apagados da lista, receita de anonimizar em passos, subagentes, chamadas avulsas em paralelo, saída 124 sem conversa, tarefa pequena pelo número de arquivos, o que faz cada `--modo`, `--allow` não limita a leitura.
+  - **Preflight:** avisa de data de nascimento completa em frase com "paciente" ou nome e sobrenome.
+  - **Plugin do agy v1.5 e habilidade web v1.7:** mesma proteção no `#retro`; o plugin lista Deep Research e Gemini Notebook entre o que só existe na web.
+  - **Histórico da habilidade web, que saiu do changelog dela para caber no pedido do `--embutir`:** v1.3 (20/12/2026): Doc somente leitura para o Gemini (sai [SALVAR LIÇÃO]); retro lista lições incorporadas; changelog em ordem; v1.2 (07/12/2026): LIÇÃO só por exceção; memória entre conversas no Google Doc com [SYNC INÍCIO]; #retro com blocos prontos, versão e data; pedidos telegráficos; v1.1: metadados no fim absoluto; não re-verificar o validado localmente; regra BLOQUEADOR/PREFERÊNCIA; respostas grandes via Canvas/Doc; #retro inclui recomendação de thread nova; v1.0: cabeçalho PROJETO/PROFUNDIDADE, STATUS: BLOQUEADO, rigor crítico, #retro.
 - v1.22.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.21.0.
   - **Tabela de pacientes no pedido:** o preflight só olhava a 1ª linha, que num pedido é sempre o cabeçalho `[CLAUDE→GEMINI]`. Agora acha a tabela em qualquer ponto do texto (CSV, tab, Markdown ou diff). Fora de `.csv`/`.tsv` exige prova forte, para não acusar código nem documentação. No envio continua só aviso.
   - **Segunda rodada da revisão:** repete `--nivel caro` e as opções da primeira; antes caía no padrão, com 240 s.
