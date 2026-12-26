@@ -80,6 +80,7 @@ done
 nova; echo 9 > "$D89/n"; FALHA89="wrapper_util.py conferir" AGY_PYTHON="$D89/py.sh" run --editar "$E89" --allow '*.md'; [ $RC -eq 68 ] && grep -q "não quer dizer que ele saiu do combinado" "$T/err.txt"; t $? "1.18.0: conferência que não abre continua 68, com a explicação (rc=$RC)"
 nova; echo 9 > "$D89/n"; FALHA89="wrapper_util.py foto" AGY_PYTHON="$D89/py.sh" run --editar "$E89" --allow '*.md'; [ $RC -eq 70 ] && [ ! -s "$T/args.log" ]; t $? "1.18.0: foto que não abre sai 70 sem chamar o agy (rc=$RC)"
 nova; echo 1 > "$D89/n"; FALHA89="--eh-cota" AGY_PYTHON="$D89/py.sh" FAKE_MODO=cota run; grep -q "cota esgotada" "$T/err.txt"; t $? "1.18.0: falha passageira no teste de cota não perde o modelo reserva"
+for op in "--editar $E89 --web" "--web --seco --editar $E89"; do nova; run $op; [ $RC -eq 64 ] && [ ! -s "$T/args.log" ] && grep -q -- "--editar não combina com --web" "$T/err.txt" && grep -q "numa chamada sem --editar" "$T/err.txt"; t $? "1.22.0: ${op%% *} com --editar e --web é recusado e diz o que fazer (rc=$RC)"; done
 rm -rf "$E89"; git -C "$R89" worktree prune
 mkdir -p "$D89/ficha"; cp "$D89/cpf.md" "$D89/ficha/lista.csv"
 nova; run -f "$D89/cpf.md"; [ $RC -eq 0 ] && grep -q "dado pessoal no pedido (CPF, em .*cpf.md" "$T/err.txt"; t $? "1.18.0: aviso de dado pessoal diz o arquivo do -f (rc=$RC)"
@@ -89,6 +90,8 @@ for op in -f --add-dir; do
   A89="$D89/ficha"; [ "$op" = -f ] && A89="$A89/lista.csv"
   nova; run "$op" "$A89"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "lista.csv" "$T/err.txt" && grep -q "coluna de identificação" "$T/err.txt" && ! grep -q "Souza" "$T/err.txt"; t $? "1.21.0: planilha com nomes por $op avisa sem barrar nem mostrar o valor (rc=$RC)"
 done
+printf '[CLAUDE→GEMINI] x\nTAREFA: resuma\nCONTEXTO: abaixo\n\n| Nome | Nascimento | CID |\n|---|---|---|\n| Maria Souza | 12/03/1961 | B20 |\n' > "$D89/tabela.md"
+w89 "$D89/tabela.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "dado pessoal no pedido.*coluna de identificação" "$T/err.txt" && ! grep -q "Souza" "$T/err.txt"; t $? "1.22.0: tabela de pacientes colada no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
 { printf '[CLAUDE→GEMINI] x\n'; for i in $(seq 1000); do echo "pasta/de/exemplo/arquivo-com-nome-comprido-$i.md"; done; } > "$D89/lista.md"
 w89 "$D89/lista.md" "$D89/r.md" --add-dir "$D89/ficha"; [ $RC -eq 65 ] && [ ! -s "$T/args.log" ] && grep -q "lista.txt numa pasta à parte" "$T/err.txt"; t $? "1.21.0: lista de arquivos grande demais diz como mandar (rc=$RC)"
 mkdir -p "$D89/WindowsApps"; printf '#!/usr/bin/env bash\nexit 49\n' > "$D89/WindowsApps/python"; chmod +x "$D89/WindowsApps/python"

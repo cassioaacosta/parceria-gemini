@@ -1,5 +1,13 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.22.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.21.0.
+  - **Tabela de pacientes no pedido:** o preflight só olhava a 1ª linha, que num pedido é sempre o cabeçalho `[CLAUDE→GEMINI]`. Agora acha a tabela em qualquer ponto do texto (CSV, tab, Markdown ou diff). Fora de `.csv`/`.tsv` exige prova forte, para não acusar código nem documentação. No envio continua só aviso.
+  - **Segunda rodada da revisão:** repete `--nivel caro` e as opções da primeira; antes caía no padrão, com 240 s.
+  - **Autoaprimoramento:** a versão nova chega à skill instalada antes do `--marcar`; flag citada só numa lição não vale; blocos do pedido com linha de fim e `===` neutralizado; todos os testes citados.
+  - **Gemini web:** aviso de "Manter Atividade" ao pedir o sim para material de saúde.
+  - **`--editar` com `--web`:** recusado com 64, porque uma instrução escondida numa página poderia virar edição. Os modelos de pedido dizem o que fazer com ordem escondida.
+  - **Plugin do agy v1.4 e habilidade web v1.6:** exceção do JSON puro no plugin; estrutura completa do Doc na habilidade.
+  - **Textos:** quando usar `--editar` em 1 ou 2 arquivos, Deep Research na tabela, falta de cota, ordem entre anonimizar e `--seco`, limite do `--cego`; o chat não diz mais que tem terminal; `agy-detalhes.md` por assunto, com índice; o lint confere também `references/*.md`.
 - v1.21.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.20.0.
   - **Planilha com dado pessoal:** `preflight.py` lê o cabeçalho de CSV/TSV (ou de texto cuja 1ª linha seja claramente um) e acusa coluna de nome, nascimento, documento ou contato com valor que identifique alguém. Cópia com P01 e data só com mês e ano passa. No envio continua só aviso; saída 0 não aprova a planilha.
   - **Antes do envio:** material de saúde, dados de terceiros, PDF, Office e planilha passam primeiro por `--seco`.

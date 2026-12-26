@@ -40,7 +40,7 @@ if [ "$V_HELP" -eq 1 ]; then
 $USO_TXT
 
 Níveis (--nivel): barato (sinônimo: rapida) = neon-low, 90 s; padrao = neon-high, 240 s; caro (sinônimo: completa) = neon-xhigh, 600 s; orquestrado = Orchestrator (neon-high planeja, helium-high executa), 1200 s, para --editar em várias etapas.
---model e --timeout explícitos prevalecem sobre --nivel. --web garante timeout mínimo de 240 s.
+--model e --timeout explícitos prevalecem sobre --nivel. --web garante timeout mínimo de 240 s e não combina com --editar (64).
 --projeto NOME retoma a conversa do projeto; --novo abre thread limpa. --resume ID só aceita [A-Za-z0-9-] sem começar por "-".
 --editar DIR: edição só em worktree git linkado de branch auto/* (modo accept-edits); sem isso, sempre --mode plan.
 --seco: simulação; mostra modelo, timeout, modo, resume e tamanho da linha de comando e sai com 0, sem chamar o agy nem registrar uso/projetos (as checagens 64/65 continuam valendo).
@@ -55,7 +55,7 @@ Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tm
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
 Códigos de saída e o que fazer (os detalhes saem no stderr):
   0 resposta completa: leia RESPOSTA e os avisos.  3 o modelo recusou: reformule ou use --model gemini-4-carbon-high; se foi na conversa do --projeto, repita com --novo.
-  1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; se for cota, não repita; senão, repita no máximo 1 vez.
+  1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; se for cota, não repita: consulta vai ao navegador; edição, faça direto ou pelo sonnet. Outra causa: repita no máximo 1 vez.
   64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
   65 pedido acima do teto: mande só a parte que importa; se for a lista de arquivos, grave-a em lista.txt numa pasta à parte, passe essa pasta em outro --add-dir e ponha no pedido o caminho completo do arquivo.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
   68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ou Python ausente: instale ou ajuste AGY_BIN/AGY_PYTHON.
@@ -217,6 +217,7 @@ for _a in "$PEDIDO" ${ARQS[@]+"${ARQS[@]}"}; do [ ! "$_a" -ef "$SAIDA" ] || { ec
 # --editar: só em worktree git linkado cuja branch comece com auto/ (o agy edita arquivos só ali)
 if [ -n "$EDITAR" ]; then
   [ "$ADD_DIR_EXPL" -eq 0 ] || { echo "erro: --editar não pode ser combinado com --add-dir (edição restrita ao worktree auto/*)" >&2; exit 64; }
+  [ "$WEB" -eq 0 ] || { echo "erro: --editar não combina com --web: instrução escondida numa página poderia virar edição. Pesquise antes, numa chamada sem --editar, e leve no pedido só o que você conferiu." >&2; exit 64; }
   [ -d "$EDITAR" ] || { echo "erro: --editar exige uma pasta existente: $EDITAR" >&2; exit 64; }
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE  # git do ambiente não pode redirecionar as checagens
   EDITAR="$(cd -P -- "$EDITAR" && pwd -P)" || { echo "erro: não consegui acessar a pasta de --editar: $EDITAR" >&2; exit 64; }

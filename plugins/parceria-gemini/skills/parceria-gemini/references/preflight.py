@@ -894,10 +894,13 @@ PESSOAIS = [
     ("ficha de pessoa (paciente, prontuário, nascimento...)", re.compile(
         r"(?im)^[ \t>*#|_-]{0,8}(?:(?:nome completo|nome d[oa] paciente|paciente|prontu[áa]rio|n[ºo°.]{1,2} do prontu[áa]rio|data de nascimento|nascimento|cart[ãa]o sus|cns|rg|conv[êe]nio)"
         r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]"
+        # título de tabela Markdown: ver tabelas_pessoais. Ficha em pé (a linha seguinte começa com "Idade", "CID"...) continua valendo, salvo com P01
+        r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}:?[ \t]*\|[^\n]*(?:\n(?![ \t>|*_]*(?:idade|sexo|g[êe]nero|cid|diagn[óo]stico|leito|conv[êe]nio)\b)|\Z))"
+        r"(?!(?<=p)\d{1,5}[ \t]*\|[^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,})"
         r"|dn[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}\d"
         # "nome" sozinho também é coluna de tabela e campo de YAML: o valor precisa parecer nome de gente
         r"|nome[*_]{0,2}[ \t]{0,4}:[*_]{0,2}[ \t]{0,4}(?:" + _NOME_PROPRIO + r"|[^\W\d_]{2,}[ ][^\W\d_]{2,})"
-        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*\|?[ \t]*:?-{2,}))")),
+        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?!nome\b)" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}))")),
     ("documento (prontuário, RG ou cartão SUS com número)", re.compile(
         r"(?i)\b(?:prontu[áa]rio" + _SEPARA + r"(?:" + _NUMERO + r"\d{3}|\d{5})"
         r"|rg" + _SEPARA + r"(?:" + _NUMERO + r")?(?:[a-z]{2}-)?(?:\d{1,2}\.\d{3}\.\d{3}(?:-[\dx]{1,2})?|\d{6,9}-[\dx]{1,2}|\d{7,10}x?)\b"
@@ -906,7 +909,7 @@ PESSOAIS = [
 
 
 csv.field_size_limit(2**31 - 1)  # o padrão (131072) descartaria a linha com campo gigante, e o nome junto
-PLANILHA = "planilha com coluna de identificação preenchida"
+PLANILHA = "planilha ou tabela com coluna de identificação preenchida"
 # Cabeçalho sem acento, espaço nem pontuação. Letra opcional: o CSV do Excel em ANSI chega sem os acentos ("prontu?rio").
 _COLUNAS = [
     ("nome", re.compile(r"(?:paciente)?nome(?:completo|social|civil)?(?:d[ao])?(?:ma?e|pai|responsa?vel)?")),
@@ -955,9 +958,97 @@ def eh_planilha(nome):
     return nome.lower().endswith((".csv", ".tsv"))
 
 
+_TITULO_PESSOAL = re.compile(r"(?i)nome|pacient|nasc|\bdn\b|cpf|\brg\b|prontu|\bcns\b|sus\b|sa.?.?de|fone|\btel|celular|whats|mail|endere")
+_SOBRE_PESSOA = {"idade", "sexo", "genero", "cid", "cid10", "diagnostico", "leito", "convenio", "exame", "medicacao", "queixa", "alergias", "datadaconsulta"}  # ao lado delas, "nome" é nome de gente
+_NOME_E_SOBRENOME = re.compile(r"[A-ZÀ-Ý](?:[^\W\d_]|['’-])+\.?(?:,?[ ]+(?:(?:d[aeo]s?|e)[ ]+)?[A-ZÀ-Ý](?:[^\W\d_]|['’-])*\.?){1,7}")
+_DOCUMENTO = re.compile(r"(?=(?:\D*\d){4})[\dxX ()./+-]{4,30}")
+_TITULO_CSV = re.compile(r"[^\W\d][\w ./-]{0,39}(?:\([^()]{0,40}\))?")
+_REGUA = re.compile(r"[\s|:+=-]+")  # |---|---| do Markdown
+
+
+def _dado_certo(tipo, v):
+    """Mais exigente que _identifica: em texto comum, "nome" também é título de tabela de coisas e de dicionário de dados."""
+    v = unicodedata.normalize("NFC", v)
+    if tipo in ("nome", "paciente"):
+        return not _coluna_pessoal(v) and bool(_NOME_E_SOBRENOME.fullmatch(re.split(r" ?\(|, ?(?=\d)", v)[0])) and _identifica(tipo, v)  # "Maria Souza (UBS)", "Maria Souza, 64 anos"
+    if tipo in ("numero", "telefone"):
+        return bool(_DOCUMENTO.fullmatch(v))
+    if tipo == "email":
+        return bool(dict(PESSOAIS)["e-mail"].search(v))
+    return _identifica(tipo, v) and (tipo == "nascimento" or any(c.isdigit() for c in v))
+
+
+def tabelas_pessoais(texto):
+    """Posição do cabeçalho de cada tabela com dado de pessoa, em qualquer ponto do texto: linhas seguidas com o mesmo separador e o mesmo
+    número de colunas. Uma passada só, linha a linha. Exige duas colunas de identificação, ou uma com dado que aponta a pessoa sozinho."""
+    def partir(linha, sep):
+        if sep == "|":
+            celulas = linha.strip().removeprefix("|").removesuffix("|").split("|")
+        elif '"' in linha:
+            try:
+                celulas = next(csv.reader([linha], delimiter=sep), [])
+            except csv.Error:
+                celulas = linha.split(sep)
+        else:
+            celulas = linha.split(sep)
+        return [x.strip(" \t*_`\"") for x in celulas]
+
+    def cabecalho(linha):
+        # tab só no começo é recuo, não separador
+        sep = "|" if linha.lstrip().startswith("|") else next((c for c in "\t;|" if c in linha.lstrip("\t")), ",")
+        if len(linha) > 10000 or sep not in linha or sep == "," and ", " in linha or not _TITULO_PESSOAL.search(linha):
+            return None  # vírgula com espaço também separa frase e código
+        titulos = partir(linha, sep)
+        if len(titulos) < 2 or sep == "," and not all(map(_TITULO_CSV.fullmatch, titulos)) or any(map(_CODIGO.fullmatch, titulos)):
+            return None  # com "P01" é linha de dados
+        colunas = {n: _coluna_pessoal(t) for n, t in enumerate(titulos) if len(t) <= 60 and _TITULO_PESSOAL.search(t)}
+        if not any(colunas.values()):
+            return None
+        chaves = set(map(_chave, titulos))
+        for n, tipo in list(colunas.items()):
+            if not tipo or tipo == "nome" and _LISTA_DE_COISAS & chaves:
+                del colunas[n]
+            elif re.search("fone|tel|cel|whats", _chave(titulos[n])):
+                colunas[n] = "telefone"
+        # telefone, e-mail e endereço também são de loja ou de UBS: só contam ao lado de outra coluna de gente
+        tipos = set(colunas.values())
+        de_gente = "paciente" in tipos or bool(_SOBRE_PESSOA & chaves) or len(tipos) > 1 and bool(tipos & {"nome", "nascimento", "numero"})
+        return (sep, len(titulos), colunas, de_gente) if de_gente or tipos & {"nascimento", "numero"} else None
+
+    # vivos: cabeçalhos em uso (posição, colunas, de_gente). São até dois: numa linha de dados, "WhatsApp" ou "RG" também parece título,
+    # então o primeiro continua valendo e nenhuma linha se perde
+    achadas, vivos, sep, total = [], [], "", 0
+    for m in re.finditer(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+", texto):
+        linha = m[0].rstrip("\r\n").lstrip("+-> ")  # diff e citação
+        if not linha.strip():
+            if sep == "|" and "-+" not in m[0]:  # linha vazia encerra a tabela Markdown; a régua "---+---" do MySQL e do psql, não; CSV colado do Word pode ter uma entre as linhas
+                vivos = []
+            continue
+        celulas = partir(linha, sep) if vivos and sep in linha else []
+        novo = cabecalho(linha)
+        if sep == "|" and _REGUA.fullmatch(linha):  # também a régua "+====+====+"
+            continue
+        if vivos and len(celulas) == total:
+            for inicio, colunas, de_gente in vivos:
+                certos = {tipo for n, tipo in colunas.items() if _dado_certo(tipo, celulas[n])}
+                if certos & {"nascimento", "numero"} or certos and de_gente:
+                    achadas.append(inicio)
+                    vivos, novo = [], None
+                    break
+        elif vivos and not novo and (not celulas or sep == ","):
+            vivos = []  # nos outros separadores, linha incompleta no meio não encerra a tabela
+        if novo:
+            mesma = vivos and novo[:2] == (sep, total)
+            sep, total = novo[:2]
+            vivos = (vivos[:1] if mesma else []) + [(m.start(), *novo[2:])]
+    return achadas
+
+
 def planilha_pessoal(texto, certeza):
     """True se há coluna de identificação (nome, nascimento, CPF...) com valor que identifica alguém. certeza: o arquivo é .csv/.tsv.
-    Em outro texto, só vale quando a 1ª linha é claramente cabeçalho e a 2ª tem as mesmas colunas."""
+    Em outro texto, vale também a 1ª linha que é claramente cabeçalho, se a 2ª tem as mesmas colunas."""
+    if tabelas_pessoais(texto):
+        return True
     linhas = [x for x in texto.splitlines() if x.strip() and not x.lower().startswith("sep=")]
     maior = 1
     for i, cab in enumerate(linhas[:5 if certeza else 1]):  # relatório exportado costuma trazer título antes do cabeçalho
@@ -1124,8 +1215,11 @@ def main(argv):
             arqs = sorted({onde(m.start()) for m in rx.finditer(limpo)})
             if arqs:
                 sinais.append(tipo + ("" if arqs == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in arqs)))
-        if planilha_pessoal(limpo, eh_planilha(prompt)):
-            planilhas.insert(0, "")
+        tabelas = {onde(p) for p in tabelas_pessoais(limpo)}
+        if not tabelas and planilha_pessoal(limpo, eh_planilha(prompt)):
+            tabelas = {""}
+        do_f = {Path(f).name for f in planilhas}  # o texto montado repete os arquivos do -f
+        planilhas = sorted(a for a in tabelas if Path(a).name not in do_f) + planilhas
         if planilhas:
             sinais.append(PLANILHA + ("" if planilhas == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in planilhas)))
         if sinais and not pessoais:  # no wrapper só avisa: um telefone num código não pode barrar a chamada

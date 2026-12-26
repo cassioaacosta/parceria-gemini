@@ -21,10 +21,10 @@ Se aparecer "Python não encontrado" com o Python instalado, ponha na variável 
 
 | Onde | Como | Versão |
 |---|---|---|
-| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.21.0 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.21.0 |
-| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.3 |
-| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.5 |
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.22.0 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.22.0 |
+| **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.4 |
+| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.6 |
 
 **Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_SKILL_DIR}/references`, que o Claude Code troca pela pasta da skill no plugin e na instalação via `sync.sh`, com fallback em `~/.claude/skills/parceria-gemini/references` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 
@@ -39,7 +39,7 @@ Testes: `bash tests/smoke.sh` (completo, padrão no CI; agy falso, partes em `te
 ## O que tem
 
 - **Protocolo** `[CLAUDE→GEMINI]` / `[GEMINI→CLAUDE]` com PROJETO, PROFUNDIDADE, CONFIANÇA, FONTES e `LIÇÃO`.
-- **Wrapper `agy_call.sh`**: registra cada chamada (com telemetria `nivel`/`modo`/`editar`), detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres), suporta `--web` (timeout mínimo de 240 s), `--editar DIR` (modo `accept-edits` só na raiz de worktree `auto/*`, rodando de cópia congelada) e `AGY_MARGEM`/`AGY_KILL` (padrão 30 s / 15 s; mínimo 0 e 1 s) para o SIGKILL do timeout.
+- **Wrapper `agy_call.sh`**: registra cada chamada (com telemetria `nivel`/`modo`/`editar`), detecta recusas e falhas, mede o teto real da linha de comando do Windows (32.767 caracteres), suporta `--web` (timeout mínimo de 240 s; não combina com `--editar`), `--editar DIR` (modo `accept-edits` só na raiz de worktree `auto/*`, rodando de cópia congelada) e `AGY_MARGEM`/`AGY_KILL` (padrão 30 s / 15 s; mínimo 0 e 1 s) para o SIGKILL do timeout.
 - **Projetos unificados**: cada projeto liga a thread do agy às sessões do Claude Code, com feedbacks e uma cápsula de contexto curta (≤ 1.200 caracteres) para economizar tokens.
 - **Níveis de custo**: `--nivel barato|padrao|caro` (neon-low / neon-high / neon-xhigh), mais `orquestrado` para edições em várias etapas (Orchestrator: Neon planeja, Helium executa); tarefa braçal nunca usa o modelo caro.
 - **Autoaprimoramento**: lições automáticas → gatilho → o Gemini propõe patches `ANTES/DEPOIS` → o Claude confere → você aprova → o Claude aplica. Use `autoaprimorar.sh --status` para ver pendências e estatísticas por `nivel`/`modo`. A skill é lida por `--add-dir` (pedido de 28 KB caiu para 2,4 KB).
@@ -58,7 +58,7 @@ gemini-web/                                habilidade do Gemini web
 
 - `bash tests/smoke.sh`: suíte smoke completa (padrão no CI) com `agy` falso (`tests/fake-agy.sh`), isolada em pasta temporária e sem gastar cota.
 - `SMOKE_RAPIDO=1 bash tests/smoke.sh` (ou `bash tests/smoke.sh --rapido`): modo rápido local que pula as partes da lista `LENTAS` de `tests/smoke.sh` (`--editar`/worktree, `sync.sh` e a parte longa do wrapper). A linha final nomeia o que ficou de fora; não substitui a suíte completa antes de publicar.
-- `python -m unittest discover -s tests/py -t tests/py`: testes Python, incluindo o lint dos três `SKILL.md` (frontmatter, links e opções citadas).
+- `python -m unittest discover -s tests/py -t tests/py`: testes Python, incluindo o lint dos três `SKILL.md` (frontmatter, links e opções citadas) e das referências (links e opções).
 - `claude plugin validate plugins/parceria-gemini` **e** `claude plugin validate .`: rode os dois antes de publicar. Na raiz o comando só confere o `marketplace.json`; um erro no `SKILL.md` só aparece validando a pasta do plugin. O CI não tem o Claude Code, e versões recentes dele aceitam YAML que as antigas recusam (2.1.355 aceita, 2.1.314 não), então quem barra a `description` inválida é o lint.
 - `bash tests/build-zip.sh`: gera `claude-ai/parceria-gemini-chat.zip` a partir de `claude-ai/SKILL.md` e `gemini-web/parceiro-do-claude.md`.
 
@@ -66,7 +66,7 @@ gemini-web/                                habilidade do Gemini web
 
 Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. O `--editar` limita o agy a um worktree `auto/*`, mas não é sandbox do sistema operacional. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
 
-**Dados de pacientes e de outras pessoas:** tudo o que vai no pedido, no `-f` ou na pasta enviada sai do seu computador para o Google. Não envie nome, CPF, prontuário, laudo nem história clínica de gente real; tire antes o que identifica a pessoa. A skill só avisa quando reconhece CPF, telefone, documento, ficha em texto ou planilha CSV com coluna de nome, nascimento ou contato, e não barra. Nome solto, relato clínico, PDF, imagem e planilha do Excel passam sem aviso de dado pessoal: quem confere é você.
+**Dados de pacientes e de outras pessoas:** tudo o que vai no pedido, no `-f` ou na pasta enviada sai do seu computador para o Google. Não envie nome, CPF, prontuário, laudo nem história clínica de gente real; tire antes o que identifica a pessoa. A skill só avisa quando reconhece CPF, telefone, documento, ficha em texto ou tabela (CSV ou colada no pedido) com coluna de nome, nascimento ou contato, e não barra. Nome solto, relato clínico, PDF, imagem e planilha do Excel passam sem aviso de dado pessoal: quem confere é você.
 
 A verificação de segredos lê só texto: PDF, imagem e Office enviados por `--add-dir` geram um aviso com a lista, e nada do que vai pelo navegador passa por ela.
 

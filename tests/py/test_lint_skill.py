@@ -10,13 +10,18 @@ CODE = SKILL / "SKILL.md"
 CHAT = RAIZ / "claude-ai" / "SKILL.md"
 AGY = RAIZ / "plugins" / "parceiro-do-claude-antigravity" / "skills" / "parceiro-do-claude" / "SKILL.md"
 NOMES = {CODE: "parceria-gemini", CHAT: "parceria-gemini", AGY: "parceiro-do-claude"}
+REFERENCIAS = [f for f in sorted((SKILL / "references").glob("*.md")) if f.name != "changelog.md"]  # o histórico cita opções que já saíram
 
 # opções do próprio binário agy, citadas nas regras e na documentação (não são do wrapper)
 FLAGS_AGY = {"--mode", "--effort", "--dangerously-skip-permissions", "--disable-slash-commands"}
-FLAGS_GIT = {"--cached", "--others", "--exclude-standard"}  # do git ls-files que gera a lista de arquivos
+FLAGS_GIT = {"--cached", "--others", "--exclude-standard", "--porcelain", "--squash"}  # comandos git citados na skill e nas referências
+FLAGS_AGY_REF = {"--input-format", "--output-format", "--print-timeout", "--prompt-file", "--settings"}  # citadas só nas referências
+DE_FORA = {"95-espelhos.sh", "CLAUDE.md", "README.md", "SKILL.md", "licoes-arquivo.md", "resposta.md", "sync.sh"}  # citados, mas ficam fora de references/
 # opções de outros scripts da skill: {opção: arquivo em references/ que precisa conhecê-la}
 FLAGS_OUTROS = {"--fila": "autoaprimorar.py", "--sincronizado": "autoaprimorar.py", "--confirmar": "autoaprimorar.py",
-                "--status": "autoaprimorar.py", "--embutir": "autoaprimorar.py"}
+                "--status": "autoaprimorar.py", "--embutir": "autoaprimorar.py", "--check": "autoaprimorar.py", "--force": "autoaprimorar.py",
+                "--marcar": "autoaprimorar.py", "--descartar": "autoaprimorar.py", "--todas": "autoaprimorar.py", "--arquivar-local": "autoaprimorar.py",
+                "--curto": "autoaprimorar.py", "--retro": "autoaprimorar.sh", "--dados-pessoais": "preflight.py", "--file": "preflight.py"}
 
 
 def erro_valor(v):
@@ -105,6 +110,15 @@ class Links(unittest.TestCase):
         for n in links:
             self.assertTrue((SKILL / "references" / n).is_file(), n)
 
+    def test_referencias_apontam_arquivos_existentes(self):
+        self.assertGreater(len(REFERENCIAS), 5)
+        for f in REFERENCIAS:
+            txt = f.read_text(encoding="utf-8")
+            for n in self.links(txt) | set(re.findall(r"`([\w-]+\.(?:md|py|sh))`", txt)) - DE_FORA:
+                self.assertTrue((SKILL / "references" / n).is_file(), f"{f.name} cita {n}")
+            for p in re.findall(r"(?<![/\w.-])((?:tests|tools|claude-ai|gemini-web|plugins)/[\w./-]+\.(?:md|py|sh|json))", txt):
+                self.assertTrue((RAIZ / p).is_file(), f"{f.name} cita {p}")
+
     def test_chat_aponta_arquivos_do_zip(self):
         with zipfile.ZipFile(RAIZ / "claude-ai" / "parceria-gemini-chat.zip") as z:
             no_zip = set(z.namelist())
@@ -131,9 +145,15 @@ class Opcoes(unittest.TestCase):
             faltam = {o for o in opcoes(f.read_text(encoding="utf-8")) - w - FLAGS_AGY - FLAGS_GIT if o not in FLAGS_OUTROS}
             self.assertEqual(faltam, set(), f"{f.relative_to(RAIZ)} cita opção que não existe")
 
+    def test_opcoes_das_referencias_existem(self):
+        for f in REFERENCIAS:
+            faltam = opcoes(f.read_text(encoding="utf-8")) - opcoes_wrapper() - set(FLAGS_OUTROS) - FLAGS_AGY - FLAGS_AGY_REF - FLAGS_GIT
+            self.assertEqual(faltam, set(), f"{f.name} cita opção que não existe")
+
     def test_opcoes_de_outros_scripts_existem(self):
         for o, arq in FLAGS_OUTROS.items():
-            self.assertIn(f'"{o}"', (SKILL / "references" / arq).read_text(encoding="utf-8"), f"{o} em {arq}")
+            codigo = re.sub(r"(?m)^\s*#.*", "", (SKILL / "references" / arq).read_text(encoding="utf-8"))
+            self.assertRegex(codigo, rf'"{o}"' if arq.endswith(".py") else rf'(?m)^\s*{o}\)|"{o}"', f"{o} em {arq}")
 
 
 if __name__ == "__main__":
