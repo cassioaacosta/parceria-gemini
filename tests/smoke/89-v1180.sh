@@ -35,7 +35,7 @@ rm -f "$ST/propostas/p89.md" "$ST/.estado.json"; [ -f "$D89/estado.bak" ] && cp 
 true
 # auditoria de 24/12/2026
 printf '[CLAUDE→GEMINI] x\nCPF: 529.982.247-25\n' > "$D89/cpf.md"
-w89 "$D89/cpf.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "possível dado pessoal no pedido (CPF" "$T/err.txt" && grep -q "o envio já segue" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
+w89 "$D89/cpf.md" "$D89/r.md"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "possível dado pessoal no pedido (CPF" "$T/err.txt" && grep -q "o envio já segue" "$T/err.txt" && ! grep -qi "interrompa" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF no pedido avisa sem barrar nem mostrar o valor (rc=$RC)"
 nova; run; ! grep -q "dado pessoal" "$T/err.txt"; t $? "1.18.0: pedido comum não gera aviso de dado pessoal"
 python "$REF/projetos.py" feedback "C++" "nota do C++" >/dev/null 2>&1
 for op in "" "--cego" "--resume fake-9"; do
@@ -83,7 +83,7 @@ nova; echo 1 > "$D89/n"; FALHA89="--eh-cota" AGY_PYTHON="$D89/py.sh" FAKE_MODO=c
 rm -rf "$E89"; git -C "$R89" worktree prune
 mkdir -p "$D89/ficha"; cp "$D89/cpf.md" "$D89/ficha/lista.csv"
 nova; run -f "$D89/cpf.md"; [ $RC -eq 0 ] && grep -q "dado pessoal no pedido (CPF, em .*cpf.md" "$T/err.txt"; t $? "1.18.0: aviso de dado pessoal diz o arquivo do -f (rc=$RC)"
-nova; run --add-dir "$D89/ficha"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "dado pessoal: .*lista.csv (CPF" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF em arquivo da pasta avisa sem barrar (rc=$RC)"
+nova; run --add-dir "$D89/ficha"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "dado pessoal: .*lista.csv (CPF" "$T/err.txt" && grep -q "o envio já segue" "$T/err.txt" && ! grep -qi "interrompa" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF em arquivo da pasta avisa sem barrar (rc=$RC)"
 mkdir -p "$D89/WindowsApps"; printf '#!/usr/bin/env bash\nexit 49\n' > "$D89/WindowsApps/python"; chmod +x "$D89/WindowsApps/python"
 for p in "$D89/WindowsApps/python" "$D89/sem-python"; do
   nova; AGY_PYTHON="$p" run; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: ${p##*/} que não funciona dá 127 com o que fazer (rc=$RC)"

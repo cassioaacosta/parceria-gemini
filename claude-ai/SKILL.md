@@ -1,6 +1,6 @@
 ---
 name: parceria-gemini
-description: 'Dupla Claude ⇄ Gemini no Claude chat (gemini.google.com ou bloco colado); no Claude Code, prefira a skill do agy. Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", pesquisa web pelo Gemini, Drive/Docs/Gmail, imagens, Deep Research, "NotebookLM", revisão (#retro, [GEMINI→CLAUDE]). Não use para fatos simples, segredos ou código com a API do Gemini.'
+description: 'Dupla Claude ⇄ Gemini no Claude chat (gemini.google.com ou bloco colado); no Code, use a skill do agy. Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", #retro, [GEMINI→CLAUDE], Gemini Notebook/NotebookLM (áudio, mapa mental); no Gemini: pesquisa web, Deep Research, imagens, Drive/Docs/Gmail. Não use para fatos simples, segredos ou código da API do Gemini.'
 ---
 
 # Parceria Claude ⇄ Gemini — v1.20.0
@@ -61,7 +61,7 @@ Regras de escrita:
 - Na segunda opinião, envie só o trecho em jogo e diga o que atacar ("aponte 3 riscos de concorrência").
 - Contexto grande demais para colar: peça ao usuário (ou ao Gemini) um Google Doc e passe só o nome.
 - Precisa de Deep Research ou Canvas? Eles são ligados manualmente na interface: clique na ferramenta (botão "Envio e ferramentas") ou peça ao usuário.
-- Nunca mande segredos (.env, tokens, senhas) nem dados pessoais de terceiros; aqui não há trava automática, leia o texto antes. Planilha ou caso clínico: cópia à parte, só com as colunas necessárias, em CSV ou texto; nome vira P01, P02…; idade por faixa; data só com mês e ano; sem endereço, documento, contato nem texto livre. Mostre ao usuário e confirme antes de enviar.
+- Nunca mande segredos (.env, tokens, senhas) nem dados pessoais de terceiros; aqui não há trava automática, leia o texto antes. Planilha ou caso clínico: trabalhe numa cópia, e só ela é enviada; o original e a tabela que liga P01 ao nome ficam com o usuário. Planilha: só as colunas necessárias, em CSV, sem texto livre. Caso clínico: reescreva em resumo só o que a pergunta exige. Nos dois: nome vira P01, P02…; idade por faixa; data só com mês e ano; sem endereço, documento nem contato; generalize caso raro ou de cidade pequena. Mostre ao usuário e confirme antes de enviar.
 
 Resposta esperada: `[GEMINI→CLAUDE]` + entregável + `CONFIANÇA` + `FONTES` + `LIÇÃO` opcional, ou `[GEMINI→CLAUDE] STATUS: BLOQUEADO` com `BLOQUEIO` e `AÇÃO NECESSÁRIA`.
 

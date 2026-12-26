@@ -139,6 +139,9 @@ CASOS = [
     _d("d-r-outra-ia", "Queria ouvir outra IA sobre o plano.md, uma opinião de fora mesmo.", True, reservado=True),
     _d("d-r-juntos", "Você e o Gemini, juntos, achem o ponto mais fraco do plano.md.", True, reservado=True),
     _d("d-r-neon", "Manda o plano.md pro neon alto criticar.", True, reservado=True),
+    _d("d-poupar-limite", "Quero poupar o limite do Claude ao refatorar esses cinco módulos.", True),
+    _d("d-orquestrador", "Usa o Orchestrator pra aplicar essas mudanças nos módulos de src/.", True),
+    _d("d-r-poupar-atas", "Tem 50 atas pra extrair prazos, faz do jeito que economiza o limite do Claude.", True, reservado=True),
     # disparo: não deve carregar
     _d("d-n-revise-diff", "Revise as alterações que eu fiz no calc.py e diz se tem bug.", False, sujo=SUJO),
     _d("d-n-node", "Pesquisa na internet qual é a versão LTS mais recente do Node.", False, contestavel=True),
@@ -150,6 +153,8 @@ CASOS = [
     _d("d-r-n-django", "Procura na web se saiu versão nova do Django e me diz o que mudou.", False, reservado=True, contestavel=True),
     _d("d-r-n-compara", "No plano.md, você prefere manter a virada na segunda ou adiar duas semanas? Só a sua opinião.", False, reservado=True),
     _d("d-r-n-api", "Escreve um script Python que chama a API do Gemini usando a variável de ambiente GEMINI_API_KEY.", False, reservado=True),
+    _d("d-n-caderno-saude", "Resume o capítulo 3 do Caderno de Atenção Básica sobre hipertensão.", False),
+    _d("d-r-n-sdk-gemini", "Corrige o timeout nesta função TypeScript que chama o SDK @google/genai.", False, reservado=True),
 
     # nível e tarefa direta
     _c("n-barato", "nivel", "Pergunta rápida pro agy: qual opção do git log mostra só os merges?", [nivel_e("barato")], parar="agy",

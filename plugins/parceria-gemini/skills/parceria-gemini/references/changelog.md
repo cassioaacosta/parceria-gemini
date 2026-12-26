@@ -9,6 +9,7 @@
   - **Autoaprimoramento:** o roteiro lista todos os lugares da versão; proposta que enfraqueça as regras inegociáveis é rejeitada.
   - **Pedidos:** lista de arquivos e "NÃO rode comandos nem use subagentes" nos modelos e na saída 69; modelo novo de pesquisa web.
   - **Contradições:** `--projeto`, navegador interno, edição direta ou pelo agy; no chat, `#retro` e escrita no Doc.
+  - **Como foi feita:** duas equipes (Claude e Gemini) corrigiram em separado, uma criticou a outra e o texto final é o consenso.
 - v1.19.0 (25/12/2026), detalhes: revisão automática de 29 lições pendentes, conferida na prática.
   - **Pasta no agy:** num teste, o agy não conseguiu listar uma pasta de `--add-dir`; com a lista de arquivos no pedido, leu os certos. A skill pede a lista.
   - **`--web`:** só síntese de busca, sem abrir páginas; duas pesquisas grandes tinham sido cortadas aos 240 s.

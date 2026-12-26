@@ -5,7 +5,7 @@ Movido do SKILL.md na v1.14.
 Cadernos do Gemini Notebook (antigo NotebookLM) têm ritual próprio: `references/notebook.md`.
 
 ## Antes de enviar
-**A trava de segredos não roda no navegador.** Salve o texto numa pasta temporária, rode `"${AGY_PYTHON:-python}" "$K/preflight.py" texto.md --dados-pessoais` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md) e apague o arquivo no fim. Saída 67: tire o que o stderr aponta. Mesmo com `TAM=`, leia o texto: nome solto, endereço e história clínica passam. Planilha ou caso clínico: anonimize antes, pela receita de `references/delegacao.md`.
+**A trava de segredos não roda no navegador.** Salve o texto numa pasta temporária, rode `"${AGY_PYTHON:-python}" "$K/preflight.py" texto.md --dados-pessoais` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md) e apague o arquivo no fim, também se desistir de enviar. Saída 67: tire o que o stderr aponta; 64: arquivo que ela não lê (PDF, imagem, Office), abra e confira você. Mesmo com `TAM=`, leia o texto: nome solto, endereço e história clínica passam. Planilha ou caso clínico: anonimize antes, pela receita de `references/delegacao.md`.
 
 ## Qual navegador
 1. **Navegador interno (Claude Code no app):** `mcp__Claude_Browser__*`, `preview_start` com `https://gemini.google.com/app` (conta já logada).

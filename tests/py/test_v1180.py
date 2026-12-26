@@ -252,6 +252,27 @@ class TerceiraRodada(unittest.TestCase):
             with self.subTest(s[:70]):
                 self.assertEqual(registrar.recusou(s), esperado)
 
+    def test_aviso_pessoal_nao_diz_interrompa(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            casa, proj = base / "casa", base / "proj"
+            casa.mkdir(), proj.mkdir()
+            ped_cpf = base / "p_cpf.md"
+            ped_cpf.write_text("[CLAUDE→GEMINI] x\nCPF: 529.982.247-25\n", encoding="utf-8")
+            ped_ok = base / "p_ok.md"
+            ped_ok.write_text("[CLAUDE→GEMINI] x\n", encoding="utf-8")
+            (proj / "lista.csv").write_text("CPF: 529.982.247-25\n", encoding="utf-8")
+            for args in ([str(ped_cpf), "--montado", "--home", str(casa)],
+                         [str(ped_ok), "--montado", "--home", str(casa), "--dir", str(proj)]):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                    rc = preflight.main(args)
+                txt = err.getvalue()
+                self.assertEqual(rc, 0, txt)
+                self.assertIn("o envio já segue", txt)
+                self.assertIn("--seco", txt)
+                self.assertNotIn("interrompa", txt.lower())
+
 
 if __name__ == "__main__":
     unittest.main()

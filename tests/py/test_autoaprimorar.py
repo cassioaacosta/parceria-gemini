@@ -54,6 +54,7 @@ class Staging(CopiaSkill):
         self.assertIn("Leia os 8 arquivos", txt)
         self.assertIn("NÃO rode comandos nem use subagentes", txt)
         self.assertIn("enfraqueça, remova ou abra exceção nas regras inegociáveis 1 a 9 da SKILL.md", txt)
+        self.assertIn("Responda direto, sem criar plano nem pedir aprovação.", txt)
 
     def test_embutir_so_skill_e_gem_abaixo_do_teto(self):
         lic = [f"- 2026-12-01 | feedback (p{i}) | {'x' * 190} | [pendente]" for i in range(30)]
@@ -66,6 +67,8 @@ class Staging(CopiaSkill):
         self.assertNotIn("revisao-atual", txt)
         self.assertNotIn("DIR:", r.stdout)
         self.assertLess(len(txt.encode("utf-8")), 30000)
+        self.assertIn("NÃO rode comandos nem use subagentes", txt)
+        self.assertIn("regras inegociáveis 1 a 9", txt)
 
 
 if __name__ == "__main__":

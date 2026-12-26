@@ -22,7 +22,7 @@ nova; trava87; [ $RC -eq 124 ] && ! grep -q -- "--resume" "$T/err.txt"; t $? "1.
 nova; trava87 --resume conv-antiga; [ $RC -eq 124 ] && grep -q -- "--resume conv-antiga" "$T/err.txt"; t $? "1.17: morto numa thread retomada sugere o id já conhecido (rc=$RC)"
 
 # ferramenta negada
-nova; FAKE_MODO=negou_sucesso run; [ $RC -eq 69 ] && grep -q "headless negou" "$T/out.txt" && grep -q "NÃO rode comandos nem use subagentes" "$T/err.txt"; t $? "1.17: SUCCESS vazio com ferramenta negada sai 69 com o que fazer (rc=$RC)"
+nova; FAKE_MODO=negou_sucesso run; [ $RC -eq 69 ] && grep -q "headless negou" "$T/out.txt" && grep -q "lista de arquivos" "$T/err.txt" && grep -q "NÃO rode comandos nem use subagentes" "$T/err.txt"; t $? "1.17: SUCCESS vazio com ferramenta negada sai 69 com o que fazer (rc=$RC)"
 
 # autoaprimorar.sh: 69 refaz embutido; tempo esgotado não refaz nem vira proposta
 printf 'negou_sucesso\nok\n' > "$T/seq.txt"; U0=$(usos)
@@ -86,3 +86,4 @@ for c in 0 1 3 64 65 66 67 68 69 70 124 127; do
 done
 [ -z "$F1" ]; t $? "1.17: --help lista cada código de saída (faltam:$F1)"
 [ -z "$F2" ]; t $? "1.17: agy-detalhes.md lista cada código de saída (faltam:$F2)"
+grep -q "69 .*lista de arquivos.*NÃO rode comandos nem use subagentes" "$T/out.txt"; t $? "1.20.0: --help da saída 69 pede a lista de arquivos e proíbe subagentes"

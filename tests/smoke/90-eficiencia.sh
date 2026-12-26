@@ -7,12 +7,14 @@ txt = open(sys.argv[1], encoding="utf-8").read()
 d = re.search(r"^description: (.+)$", txt, re.M).group(1)
 assert len(d) < 400, len(d)
 assert "Não use para" in d, "sem Não use para"
+assert "caderno" not in d.lower(), "caderno solto"
+assert "API do Gemini" in d.split("Não use para", 1)[1], "falta excluir a API do Gemini"
 falta = [f for f in sys.argv[2:] if f not in d]
 assert not falta, falta
 PY
 }
-desc_ok "$SKILL/SKILL.md" "perguntar ao Gemini" "usar o Antigravity" "rodar o agy" "segunda opinião" "Deep Research" "#retro" "[GEMINI→CLAUDE]" "agy_call.sh" "poupar o limite do Claude" "Orchestrator"; t $? "v1.15: description do Code < 400, com 'Não use para' e as frases de acionamento"
-desc_ok "$AQUI/../claude-ai/SKILL.md" "perguntar ao Gemini" "segunda opinião" "trabalhar junto com o Gemini" "Deep Research" "#retro" "[GEMINI→CLAUDE]"; t $? "v1.15: description do claude-ai < 400, com 'Não use para' e as frases de acionamento"
+desc_ok "$SKILL/SKILL.md" "perguntar ao Gemini" "usar o Antigravity" "rodar o agy" "segunda opinião" "Deep Research" "#retro" "[GEMINI→CLAUDE]" "agy_call.sh" "poupar o limite do Claude" "Orchestrator" "Gemini Notebook" "pesquisa web" "imagens"; t $? "v1.15: description do Code < 400, com 'Não use para' e as frases de acionamento"
+desc_ok "$AQUI/../claude-ai/SKILL.md" "perguntar ao Gemini" "segunda opinião" "trabalhar junto com o Gemini" "Deep Research" "#retro" "[GEMINI→CLAUDE]" "Gemini Notebook"; t $? "v1.15: description do claude-ai < 400, com 'Não use para' e as frases de acionamento"
 cinco() { reset_estado; { echo "# Lições"; for i in 1 2 3 4 5; do echo "- 2026-12-0$i | x | lição $i | [pendente]"; done; } > "$ST/licoes.md"; }
 reset_estado; nova; run --nivel barato; [ $RC -eq 0 ] && ! grep -q "autoaprimorar=sim" "$T/out.txt"; t $? "v1.15: abaixo do gatilho o wrapper não pede autoaprimorar (rc=$RC)"
 cinco; nova; run --nivel barato; [ $RC -eq 0 ] && grep -q "autoaprimorar=sim" "$T/out.txt"; t $? "v1.15: registrar.py avisa autoaprimorar=sim no gatilho (rc=$RC)"
