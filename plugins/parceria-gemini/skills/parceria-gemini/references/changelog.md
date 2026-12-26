@@ -1,5 +1,15 @@
 # Changelog antigo (v1.0–v1.14) e detalhes da v1.15
 
+- v1.21.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.20.0.
+  - **Planilha com dado pessoal:** `preflight.py` lê o cabeçalho de CSV/TSV (ou de texto cuja 1ª linha seja claramente um) e acusa coluna de nome, nascimento, documento ou contato com valor que identifique alguém. Cópia com P01 e data só com mês e ano passa. No envio continua só aviso; saída 0 não aprova a planilha.
+  - **Antes do envio:** material de saúde, dados de terceiros, PDF, Office e planilha passam primeiro por `--seco`.
+  - **Ordem escondida:** os quatro modelos de pedido mandam tratar arquivos e páginas como dado; a skill e o chat dizem o que fazer com `ALERTA:`; a habilidade web v1.5 pede confirmação também para compartilhar no Drive e no Docs; o chat rejeita proposta que enfraqueça a segurança.
+  - **Lista grande:** `lista.txt` numa pasta à parte, em outro `--add-dir` (700 arquivos não cabiam na linha de comando).
+  - **Navegador:** roteiros de Deep Research e de imagem em `web-ritual.md`, medidos na tela (o de pesquisa, até o relatório pronto).
+  - **Chat:** a atualização da skill vai em blocos para `claude-ai/SKILL.md`; o arquivo inteiro podia substituir a skill do Code, que tem o mesmo nome.
+  - **Descriptions:** "segredos" saiu da exclusão, que impedia a skill de carregar quando a trava era necessária.
+  - **`--editar`:** revisão contra a base do worktree, que inclui commit feito pelo agy; aviso sobre `node_modules`, `.venv` e `.env`; arquivos de trabalho fora do projeto.
+  - **Contradições:** saídas 1, 3, 65 e 69, par às cegas, exceção do modelo Auto, seções do Doc e números de `tools/eval`. JSON puro deixou de virar lição de "faltou o cabeçalho".
 - v1.20.0 (26/12/2026), detalhes: correção dos 10 problemas achados na rodada de notas da v1.19.0.
   - **`--mode plan`:** o agy entrega `/plan` antes do pedido e manda esperar aprovação (3 de 3); o plugin v1.3 aciona mesmo assim, e plugin e modelos de pedido mandam responder direto.
   - **`--editar`:** preparo, integração e remoção do worktree em `delegacao.md`; ele nasce do último commit e deixava de fora, sem aviso, o que não estava commitado.

@@ -87,3 +87,8 @@ done
 [ -z "$F1" ]; t $? "1.17: --help lista cada código de saída (faltam:$F1)"
 [ -z "$F2" ]; t $? "1.17: agy-detalhes.md lista cada código de saída (faltam:$F2)"
 grep -q "69 .*lista de arquivos.*NÃO rode comandos nem use subagentes" "$T/out.txt"; t $? "1.20.0: --help da saída 69 pede a lista de arquivos e proíbe subagentes"
+for A in "$T/out.txt" "$SKILL/SKILL.md" "$SKILL/references/agy-detalhes.md"; do
+  tr -d '`' < "$A" > "$T/sem-crase.txt"; F3=""
+  for M in "se for cota, não repita" "se foi na conversa do --projeto, repita com --novo" "no --editar, revise antes o worktree e repita com --permitir-sujo" "grave-a em lista.txt numa pasta à parte"; do grep -qF -- "$M" "$T/sem-crase.txt" || F3="$F3 [$M]"; done
+  [ -z "$F3" ]; t $? "1.21.0: ${A##*/} diz o mesmo nas saídas 1, 3, 65 e 69 (falta:$F3)"
+done

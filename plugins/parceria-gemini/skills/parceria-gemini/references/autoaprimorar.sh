@@ -2,8 +2,8 @@
 # Fecha o ciclo de cada uso: checa o gatilho (--check, rápido) e, se disparar, pede ao Gemini (agy, nível padrao) a proposta da próxima versão.
 # Uso: bash autoaprimorar.sh [--check|--force|--retro|--status [--curto]|--marcar vX.Y [--todas]|--descartar vX.Y [--todas]|--fila|--sincronizado|--arquivar-local] [--embutir]
 # Nível caro (neon-xhigh) só com --force ou --retro (#retro); o gatilho automático usa padrao.
-# Padrão: staging (cópias de SKILL.md e da habilidade em propostas/revisao-atual/, lidas pelo Gemini via --add-dir).
-# Fallback sem perda: se o headless negar a leitura ou a resposta vier vazia, refaz o pedido embutido (--embutir), se couber no teto.
+# Padrão: staging (cópias de SKILL.md, da habilidade e de 6 references em propostas/revisao-atual/, lidas pelo Gemini via --add-dir).
+# Reserva: se o headless negar a leitura ou a resposta vier vazia, refaz o pedido com SKILL.md e a habilidade embutidos (--embutir, sem os references), se couber no teto.
 unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL  # herdadas, quebrariam os caminhos passados ao Python
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 # Python: igual ao agy_call.sh

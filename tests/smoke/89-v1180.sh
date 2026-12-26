@@ -84,6 +84,13 @@ rm -rf "$E89"; git -C "$R89" worktree prune
 mkdir -p "$D89/ficha"; cp "$D89/cpf.md" "$D89/ficha/lista.csv"
 nova; run -f "$D89/cpf.md"; [ $RC -eq 0 ] && grep -q "dado pessoal no pedido (CPF, em .*cpf.md" "$T/err.txt"; t $? "1.18.0: aviso de dado pessoal diz o arquivo do -f (rc=$RC)"
 nova; run --add-dir "$D89/ficha"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "dado pessoal: .*lista.csv (CPF" "$T/err.txt" && grep -q "o envio já segue" "$T/err.txt" && ! grep -qi "interrompa" "$T/err.txt" && ! grep -q "529" "$T/err.txt"; t $? "1.18.0: CPF em arquivo da pasta avisa sem barrar (rc=$RC)"
+printf 'paciente;data_nascimento;cid\nMaria Souza;12/03/1961;B20\n' > "$D89/ficha/lista.csv"
+for op in -f --add-dir; do
+  A89="$D89/ficha"; [ "$op" = -f ] && A89="$A89/lista.csv"
+  nova; run "$op" "$A89"; [ $RC -eq 0 ] && [ -s "$T/args.log" ] && grep -q "lista.csv" "$T/err.txt" && grep -q "coluna de identificação" "$T/err.txt" && ! grep -q "Souza" "$T/err.txt"; t $? "1.21.0: planilha com nomes por $op avisa sem barrar nem mostrar o valor (rc=$RC)"
+done
+{ printf '[CLAUDE→GEMINI] x\n'; for i in $(seq 1000); do echo "pasta/de/exemplo/arquivo-com-nome-comprido-$i.md"; done; } > "$D89/lista.md"
+w89 "$D89/lista.md" "$D89/r.md" --add-dir "$D89/ficha"; [ $RC -eq 65 ] && [ ! -s "$T/args.log" ] && grep -q "lista.txt numa pasta à parte" "$T/err.txt"; t $? "1.21.0: lista de arquivos grande demais diz como mandar (rc=$RC)"
 mkdir -p "$D89/WindowsApps"; printf '#!/usr/bin/env bash\nexit 49\n' > "$D89/WindowsApps/python"; chmod +x "$D89/WindowsApps/python"
 for p in "$D89/WindowsApps/python" "$D89/sem-python"; do
   nova; AGY_PYTHON="$p" run; [ $RC -eq 127 ] && grep -q "Python não encontrado" "$T/err.txt" && [ ! -s "$T/args.log" ]; t $? "1.18.0: ${p##*/} que não funciona dá 127 com o que fazer (rc=$RC)"

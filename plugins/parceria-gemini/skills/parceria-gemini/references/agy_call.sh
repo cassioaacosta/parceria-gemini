@@ -54,12 +54,12 @@ Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tm
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
 Códigos de saída e o que fazer (os detalhes saem no stderr):
-  0 resposta completa: leia RESPOSTA e os avisos.  3 o modelo recusou: reformule ou use outro --model.
-  1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; repita no máximo 1 vez.
+  0 resposta completa: leia RESPOSTA e os avisos.  3 o modelo recusou: reformule ou use --model gemini-4-carbon-high; se foi na conversa do --projeto, repita com --novo.
+  1 outra falha do agy, resposta vazia ou erro ao gravar: leia "problema="; se for cota, não repita; senão, repita no máximo 1 vez.
   64 argumento, git ou ambiente inválido; 66 arquivo não encontrado; 70 erro interno: corrija (o agy não foi chamado).
-  65 pedido acima do teto: envie menos ou use --add-dir.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
+  65 pedido acima do teto: mande só a parte que importa; se for a lista de arquivos, grave-a em lista.txt numa pasta à parte, passe essa pasta em outro --add-dir e ponha no pedido o caminho completo do arquivo.  67 segredo ou pasta proibida: tire do pedido; --permitir-segredo só para falso positivo conferido.
   68 --allow violado ou não conferido: revise o worktree (nada foi revertido).  127 agy ou Python ausente: instale ou ajuste AGY_BIN/AGY_PYTHON.
-  69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f ou --add-dir com a lista de arquivos e escreva "NÃO rode comandos nem use subagentes".
+  69 ferramenta negada no headless: não repita igual; cole as saídas no pedido, use -f ou --add-dir com a lista de arquivos e escreva "NÃO rode comandos nem use subagentes"; no --editar, revise antes o worktree e repita com --permitir-sujo.
   124 tempo esgotado: retome com o --resume sugerido, divida a tarefa ou aumente --timeout; RESPOSTA marcada PARCIAL está incompleta.
 EOF
     exit 0
@@ -332,7 +332,7 @@ esac
 TAM="${PFOUT#TAM=}"
 case "$TAM" in ''|*[!0-9]*) echo "erro: não consegui medir o tamanho do pedido." >&2; exit 65;; esac
 if [ "$TAM" -gt 32767 ]; then
-  echo "erro: linha de comando com ~$TAM caracteres (teto do Windows 32767, já com escapes e margem de 256); use --add-dir com os arquivos em vez de colar." >&2
+  echo "erro: linha de comando com ~$TAM caracteres (teto do Windows 32767, já com escapes e margem de 256). Mande só a parte que importa. Se for a lista de arquivos, grave-a em lista.txt numa pasta à parte, passe essa pasta em outro --add-dir e ponha no pedido o caminho completo do arquivo; conteúdo colado também vai por --add-dir. O --editar não aceita --add-dir: nele, divida a tarefa." >&2
   [ -n "$DADOS" ] && echo "dica: os dados de -f/--staged/--diff-base não couberam; envie menos arquivos, um --diff-base mais recente ou use --add-dir." >&2
   exit 65
 elif [ "$TAM" -gt 30000 ]; then
@@ -377,7 +377,7 @@ fi
 SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then
   for _k in 1 2 3; do MUDOU="$(MSYS_NO_PATHCONV=1 "$PY" "$(to_m "$SD/wrapper_util.py")" conferir "$DIRE" "$(to_m "$TMP/$ID.foto")" -- ${ALLOW[@]+"${ALLOW[@]}"})"; _r=$?; case $_r in 0|68) break;; esac; done
-  case $_r in 0) ;; 68) FORA="${#ALLOW[@]}";; *) FORA="${#ALLOW[@]}"; echo "aviso: não consegui conferir o que o agy alterou (exit $_r: o Windows não abriu o Python); isso não quer dizer que ele saiu do combinado. Revise com git status e git diff." >&2;; esac
+  case $_r in 0) ;; 68) FORA="${#ALLOW[@]}";; *) FORA="${#ALLOW[@]}"; echo "aviso: não consegui conferir o que o agy alterou (exit $_r: o Windows não abriu o Python); isso não quer dizer que ele saiu do combinado. Revise com git -c core.quotePath=false status e git diff." >&2;; esac
 fi
 printf -v _AL '%s\n' ${ALLOW[@]+"${ALLOW[@]}"}
 for _k in 1 2 3; do  # a resposta já custou cota: se o registro não abrir e ela não for gravada, tenta de novo

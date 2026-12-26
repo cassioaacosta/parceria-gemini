@@ -75,7 +75,7 @@ grep -q -- "--editar DIR" "$T/e.txt"; t $? "uso lista --editar"
 [ "$(grep -c 'timeout -k "$AGY_KILL"' "$W")" = 1 ] && [ "$(grep -c 'chamar; COD=' "$W")" = 3 ]; t $? "a chamada, a repetida e a de reserva usam timeout -k"
 # SKILL.md: caminho do plugin
 ! grep -q "skills-parceria-gemini/antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md sem caminho de instalação antigo"
-grep -q "plugins/parceiro-do-claude-antigravity" "$SKILL/SKILL.md"; t $? "SKILL.md aponta o plugin do repo"
+grep -q "agy plugin install .*plugins/parceiro-do-claude-antigravity" "$SKILL/references/agy-detalhes.md"; t $? "agy-detalhes.md aponta o plugin do repo"
 # uso.jsonl malformado não derruba o autoaprimorar
 printf '%s\n' '[1,2]' '{"quando":"2999-01-01T00:00:00"}' '{"quando":"2999-01-01T00:00:01","modelo":"m","segundos":"x"}' > "$ST/uso.jsonl"
 python "$REF/autoaprimorar.py" --status >"$T/aa.txt" 2>"$T/aa.err"; RC=$?

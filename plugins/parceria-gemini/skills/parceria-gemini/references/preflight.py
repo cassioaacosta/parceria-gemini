@@ -12,7 +12,7 @@ Exit: 0 ok; 67 bloqueado (segredo, arquivo sensível, pasta/link proibido ou var
 liberados no stderr e grava tipos, arquivos e motivo em --log.
 Regex ancoradas por formato de chave real: citar ".env" ou "token" em texto não dispara; um arquivo chamado .env no --add-dir/-f sim.
 """
-import base64, bisect, datetime, json, os, re, sys, unicodedata
+import base64, bisect, csv, datetime, json, os, re, sys, unicodedata
 from pathlib import Path
 
 for _s in (sys.stdin, sys.stdout, sys.stderr):
@@ -680,6 +680,8 @@ def varrer(d, home="", agy_dir="", conteudo=True):
             if e.name.lower().endswith(TEXTOS):  # e-mail fica de fora: está em quase todo projeto de código
                 limpo = texto.replace("\ufeff", "\n")
                 r["pessoais"] += [(rel, t) for t, rx in PESSOAIS if t != "e-mail" and rx.search(limpo)]
+                if planilha_pessoal(limpo, eh_planilha(rel)):
+                    r["pessoais"].append((rel, PLANILHA))
     return r
 
 
@@ -903,6 +905,89 @@ PESSOAIS = [
 ]
 
 
+csv.field_size_limit(2**31 - 1)  # o padrão (131072) descartaria a linha com campo gigante, e o nome junto
+PLANILHA = "planilha com coluna de identificação preenchida"
+# Cabeçalho sem acento, espaço nem pontuação. Letra opcional: o CSV do Excel em ANSI chega sem os acentos ("prontu?rio").
+_COLUNAS = [
+    ("nome", re.compile(r"(?:paciente)?nome(?:completo|social|civil)?(?:d[ao])?(?:ma?e|pai|responsa?vel)?")),
+    ("paciente", re.compile(r"pacientes?")),
+    ("nascimento", re.compile(r"(?:(?:data|dt)(?:de)?)?nasc(?:imento)?|dn")),
+    ("numero", re.compile(r"(?:n|no|nro|numero)?(?:d[oe])?(?:cpf|rg|prontua?rio|cns|carta?o(?:do)?sus|carta?onacionaldesa?u?de|(?:telefone|fone|tel|celular|whatsapp)(?:\d|(?:de)?contato|celular|residencial)?)")),
+    ("email", re.compile(r"e?mail")),
+    ("endereco", re.compile(r"enderec?o(?:completo|residencial)?")),
+]
+_LISTA_DE_COISAS = {"preco", "sku", "estoque", "fabricante", "versao"}  # com uma destas, "nome" é nome de produto
+_SEM_VALOR = {"", "na", "nan", "null", "none", "sim", "nao", "naoinformado", "ignorado", "anonimo", "anonimizado", "removido", "omitido"}
+_CODIGO = re.compile(r"(?i)(?:p|pac|paciente|id|caso|sujeito|participante|voluntario)[ _.#-]*\d{1,5}")
+_DIA_EXATO = re.compile(r"(?<!\d)(?:\d{1,2}[/. -]\d{1,2}[/. -](?:\d{4}|\d{2})|\d{4}[/. -]\d{1,2}[/. -]\d{1,2}|\d{8})(?!\d)|\d{1,2}º?(?: de |[/. -])[^\W\d_]{3,}(?: de |[/. -])\d{2,4}")
+
+
+def _chave(t):
+    return re.sub(r"[^a-z0-9]", "", _sem_acento(t).lower())
+
+
+def _coluna_pessoal(titulo):
+    for t in (titulo, re.sub(r"\(.*?\)", "", titulo)):  # "Paciente (nome completo)", "CPF (só números)"
+        k = _chave(t)
+        k = re.sub(r"(?:d[oa])?paciente$", "", k) or k  # "nome do paciente" = "nome"
+        tipo = next((tipo for tipo, rx in _COLUNAS if rx.fullmatch(k)), "")
+        if tipo and (t == titulo or tipo != "nome"):  # "nome (arquivo)" não é pessoa
+            return tipo
+    return ""
+
+
+def _identifica(tipo, v):
+    v = v.strip()
+    if _chave(v) in _SEM_VALOR or _CODIGO.fullmatch(v):
+        return False
+    if tipo == "nascimento":
+        return bool(_DIA_EXATO.search(v))
+    if tipo == "numero":
+        return sum(c.isdigit() for c in v) >= 3
+    if tipo == "email":
+        return "@" in v
+    if not re.search(r"[^\W\d_]{2}", v):
+        return False
+    return " " in v if tipo == "endereco" else not re.search(r"[_/\\=<>{}@]|\w\.\w", v)
+
+
+def eh_planilha(nome):
+    return nome.lower().endswith((".csv", ".tsv"))
+
+
+def planilha_pessoal(texto, certeza):
+    """True se há coluna de identificação (nome, nascimento, CPF...) com valor que identifica alguém. certeza: o arquivo é .csv/.tsv.
+    Em outro texto, só vale quando a 1ª linha é claramente cabeçalho e a 2ª tem as mesmas colunas."""
+    linhas = [x for x in texto.splitlines() if x.strip() and not x.lower().startswith("sep=")]
+    maior = 1
+    for i, cab in enumerate(linhas[:5 if certeza else 1]):  # relatório exportado costuma trazer título antes do cabeçalho
+        sep = max(";\t,", key=cab.count)
+
+        def celulas(linha):
+            try:
+                return next(csv.reader([linha], delimiter=sep), [])
+            except csv.Error:
+                return linha.split(sep)
+        titulos = celulas(cab)
+        prox = "".join(linhas[i + 1:i + 2])
+        # título solto, como "Pacientes"; com vírgula, só se a linha seguinte for cabeçalho ("Souza, Maria" é dado)
+        if len(titulos) == 1 and (re.search(r"[;\t]", prox) or "," in prox and any(map(_coluna_pessoal, prox.split(",")))):
+            continue
+        cheias = sum(bool(x.strip()) for x in titulos)
+        if maior > 1 and cheias <= maior and len(set(map(_coluna_pessoal, titulos)) - {""}) < 2:  # já é linha de dados, não cabeçalho
+            break
+        maior = max(maior, cheias)
+        if not certeza and (len(titulos) < 2 or ", " in cab or len(celulas("".join(linhas[1:2]))) != len(titulos)
+                            or not all(re.fullmatch(r"[^\W\d][\w ./-]{0,39}", x.strip()) for x in titulos)):
+            return False
+        colunas = {n: tipo for n, tipo in enumerate(map(_coluna_pessoal, titulos)) if tipo}
+        if _LISTA_DE_COISAS & set(map(_chave, titulos)):
+            colunas = {n: tipo for n, tipo in colunas.items() if tipo != "nome"}
+        if colunas:
+            return any(_identifica(colunas[n], v) for x in linhas[i + 1:] for n, v in enumerate(celulas(x)) if n in colunas)
+    return False
+
+
 def _emitir_erros_arquivos(arqs):
     for a in arqs[:50]:
         onde = "em" if a.startswith(("-f: ", "diff: ")) else "na pasta enviada:"
@@ -982,7 +1067,7 @@ def main(argv):
             print(f"erro: --staged/--diff-base bloqueado: {duro}. Sem exceção por --permitir-segredo; tire o arquivo do diff.", file=sys.stderr)
             return 67
         arq_nomes += [f"diff: {n}" for n in sensiveis]
-    total_f = 0
+    total_f, planilhas = 0, []
     for f, cf in info_files:
         if cf["erro"]:
             print(f"erro: {cf['erro']}", file=sys.stderr)
@@ -1007,6 +1092,8 @@ def main(argv):
             print(f"erro: não consegui ler {f}: {e}", file=sys.stderr)
             return 66
         texto = _decodificar(dados) or ""
+        if planilha_pessoal(texto.lstrip("\ufeff"), eh_planilha(f)):
+            planilhas.append(f)
         arq_conteudo += [f"-f: {f} (conteúdo: {tipo})" for tipo, _ in achar(texto)]
     if so_arquivos:
         if (arq_nomes or arq_conteudo) and permitir is None:
@@ -1037,6 +1124,10 @@ def main(argv):
             arqs = sorted({onde(m.start()) for m in rx.finditer(limpo)})
             if arqs:
                 sinais.append(tipo + ("" if arqs == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in arqs)))
+        if planilha_pessoal(limpo, eh_planilha(prompt)):
+            planilhas.insert(0, "")
+        if planilhas:
+            sinais.append(PLANILHA + ("" if planilhas == [""] else ", em " + ", ".join(_nome_exibivel(a) if a else "texto do pedido" for a in planilhas)))
         if sinais and not pessoais:  # no wrapper só avisa: um telefone num código não pode barrar a chamada
             print(f"AVISO: possível dado pessoal no pedido ({'; '.join(sinais)}); valor não exibido e, sem --seco, o envio já segue. "
                   "Se for de uma pessoa real, conte ao usuário e tire o que a identifica antes da próxima chamada.", file=sys.stderr)
@@ -1044,7 +1135,8 @@ def main(argv):
             print(f"erro: possível dado pessoal no texto ({'; '.join(sinais)}); valor não exibido. Não envie: tire o que identifica a pessoa e repita. "
                   "Se você abriu o texto e viu que não é dado de uma pessoa (exemplo, telefone de instituição), repita sem --dados-pessoais: os segredos continuam conferidos.", file=sys.stderr)
         elif pessoais:
-            print("aviso: nenhum sinal conhecido de dado pessoal, mas nome solto, endereço e história clínica não são reconhecidos: leia o texto.", file=sys.stderr)
+            print("aviso: nenhum sinal conhecido de dado pessoal, mas saída 0 não aprova o texto nem a planilha: nome solto, endereço, história clínica "
+                  "e coluna com outro título não são reconhecidos. Leia antes de enviar.", file=sys.stderr)
     achados = sorted({(tipo, onde(pos)) for tipo, pos in achar_todos(s)})
     for d in dirs:
         r = varrer(d, home, agy_dir)

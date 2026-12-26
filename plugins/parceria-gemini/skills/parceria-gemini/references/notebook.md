@@ -2,7 +2,7 @@
 
 Serve para perguntar a um conjunto fixo de documentos e receber a resposta com citação do trecho, ou para gerar material a partir deles (áudio, slides, mapa mental, cartões, teste). O agy não tem acesso aos cadernos.
 
-**Use** quando o usuário citar NotebookLM, Gemini Notebook ou um caderno do Gemini (não um "caderno" qualquer, como o Caderno de Atenção Básica). Se ele pedir mapa mental, áudio ou perguntas com citação sobre vários documentos sem citar o Notebook, sugira-o em 1 linha e use se ele aceitar. **Não use** para revisar código ou diff, ler um arquivo só (leia direto ou mande ao agy) nem pesquisar na web aberta (`--web`).
+**Use** quando o usuário citar NotebookLM, Gemini Notebook ou um caderno do Gemini (não um "caderno" qualquer, como o Caderno de Atenção Básica). Se ele pedir mapa mental, áudio, slides ou perguntas com citação sobre vários documentos sem citar o Notebook, sugira-o em 1 linha e use se ele aceitar. **Não use** para revisar código ou diff, ler um arquivo só (leia direto ou mande ao agy) nem pesquisar na web aberta (`--web`).
 
 ## Antes de enviar
 - **A trava de segredos não atua no navegador.** Confira você cada fonte. Texto que vai colar: salve numa pasta temporária, rode `"${AGY_PYTHON:-python}" "$K/preflight.py" texto.md --dados-pessoais` (`K` é a pasta `references/` da skill; defina-a na mesma chamada, como no SKILL.md) e apague o arquivo no fim, também se desistir de enviar. Saída 67 é segredo ou sinal de dado pessoal (CPF, telefone, e-mail, RG, cartão SUS, prontuário com número, linha "Paciente:"), e o stderr diz qual; 64 é arquivo que ela não lê (PDF, imagem, Office): abra e olhe.

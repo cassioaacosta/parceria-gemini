@@ -125,6 +125,13 @@ def _int(v, default=0):
         return default
 
 
+def eh_json(t):
+    try:
+        return isinstance(json.loads(re.sub(r"^\s*```(?:json)?|```\s*$", "", t, flags=re.I)), (dict, list))
+    except ValueError:
+        return False
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 3:
@@ -179,7 +186,7 @@ def main():
     elif recusou(resposta):
         rc = 3
         problema = f"{modelo} recusou o pedido; tentar gemini-4-carbon-high."
-    elif "[GEMINI→CLAUDE]" not in resposta[:200]:
+    elif "[GEMINI→CLAUDE]" not in resposta[:200] and not eh_json(resposta):  # JSON puro vem sem cabeçalho
         problema = "resposta sem o cabeçalho [GEMINI→CLAUDE]: reforçar o FORMATO no pedido."
     else:
         problema = None

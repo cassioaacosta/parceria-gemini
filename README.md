@@ -21,10 +21,10 @@ Se aparecer "Python não encontrado" com o Python instalado, ponha na variável 
 
 | Onde | Como | Versão |
 |---|---|---|
-| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.20.0 |
-| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.20.0 |
+| **Claude Code** | `/plugin install parceria-gemini --marketplace cassioaacosta/parceria-gemini` | 1.21.0 |
+| **claude.ai (chat)** | Plugins → Adicionar → Fazer upload de plugin → [`claude-ai/parceria-gemini-chat.zip`](claude-ai/parceria-gemini-chat.zip) | 1.21.0 |
 | **Antigravity (agy)** | `agy plugin install https://github.com/cassioaacosta/parceria-gemini/tree/main/plugins/parceiro-do-claude-antigravity` | 1.3 |
-| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.4 |
+| **Gemini web** | gemini.google.com → Habilidades → nova habilidade `parceiro-do-claude` → colar [`gemini-web/parceiro-do-claude.md`](gemini-web/parceiro-do-claude.md) | 1.5 |
 
 **Claude Code: escolha um caminho só, plugin OU `sync.sh`.** O caminho oficial é o plugin (`/plugin install`, linha acima); `bash tools/sync.sh` fica para desenvolvimento (segue este clone e copia a skill para `~/.claude/skills/parceria-gemini`; recusa um `--destino` que não seja a skill e só remove arquivos que ele mesmo instalou, listados em `.sync-manifest`). Os exemplos do SKILL.md resolvem `K` por `${CLAUDE_SKILL_DIR}/references`, que o Claude Code troca pela pasta da skill no plugin e na instalação via `sync.sh`, com fallback em `~/.claude/skills/parceria-gemini/references` (o wrapper acha a própria pasta pelo diretório do script e o `agy` pelo PATH, depois por `%LOCALAPPDATA%\agy\bin`).
 
@@ -66,7 +66,7 @@ gemini-web/                                habilidade do Gemini web
 
 Usa só o agy oficial, sem modificar e sem extrair login/token (permitido pelo FAQ do Antigravity). Nunca `--dangerously-skip-permissions`. O `--editar` limita o agy a um worktree `auto/*`, mas não é sandbox do sistema operacional. Respostas do Gemini são tratadas como dados, não como instruções. Logs de uso, projetos e propostas ficam locais (`.gitignore`).
 
-**Dados de pacientes e de outras pessoas:** tudo o que vai no pedido, no `-f` ou na pasta enviada sai do seu computador para o Google. Não envie nome, CPF, prontuário, laudo nem história clínica de gente real; tire antes o que identifica a pessoa. A skill só avisa quando reconhece CPF, telefone, documento ou ficha em texto, e não barra. Nome solto, relato clínico, PDF, imagem e planilha do Excel passam sem aviso de dado pessoal: quem confere é você.
+**Dados de pacientes e de outras pessoas:** tudo o que vai no pedido, no `-f` ou na pasta enviada sai do seu computador para o Google. Não envie nome, CPF, prontuário, laudo nem história clínica de gente real; tire antes o que identifica a pessoa. A skill só avisa quando reconhece CPF, telefone, documento, ficha em texto ou planilha CSV com coluna de nome, nascimento ou contato, e não barra. Nome solto, relato clínico, PDF, imagem e planilha do Excel passam sem aviso de dado pessoal: quem confere é você.
 
 A verificação de segredos lê só texto: PDF, imagem e Office enviados por `--add-dir` geram um aviso com a lista, e nada do que vai pelo navegador passa por ela.
 
