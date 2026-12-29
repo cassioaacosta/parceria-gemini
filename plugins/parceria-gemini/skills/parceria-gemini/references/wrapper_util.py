@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True  # importar o preflight não pode criar __pycache
 CAB = "[CLAUDE→GEMINI]"
 PRESETS = {
     "adversarial": "MODO ADVERSARIAL: procure ativamente falhas, casos-limite e suposições erradas; não elogie; cite arquivo:linha em cada achado.",
-    "precommit": "MODO PRECOMMIT: revise as mudanças como último filtro antes do commit: bugs, regressões, testes faltando e segredos; cite arquivo:linha; diga APROVADO ou BLOQUEADO.",
+    "precommit": "MODO PRECOMMIT: revise as mudanças como último filtro antes do commit: bugs, regressões, testes faltando e segredos; cite arquivo:linha; dê VEREDITO: APROVADO ou REPROVADO.",
     "challenge": "MODO CHALLENGE: conteste a abordagem proposta; aponte alternativas mais simples ou mais seguras e o que poderia dar errado.",
     "seguranca": "MODO SEGURANÇA: revise só segurança: injeção, segredos, permissões, caminhos, validação de entrada; cite arquivo:linha e severidade.",
 }

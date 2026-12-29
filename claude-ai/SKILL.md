@@ -3,7 +3,7 @@ name: parceria-gemini
 description: 'Dupla Claude ⇄ Gemini no Claude chat; no Code, use a skill do agy. Use para "perguntar ao Gemini", "segunda opinião", "trabalhar junto com o Gemini", #retro, [GEMINI→CLAUDE], Gemini Notebook/NotebookLM, áudio, slides ou mapa mental de documentos; no Gemini: pesquisa web, Deep Research, imagens, Drive/Docs/Gmail. Não use para fatos simples nem código da API do Gemini.'
 ---
 
-# Parceria Claude ⇄ Gemini — v1.23.0
+# Parceria Claude ⇄ Gemini — v1.24.0
 
 Dupla de trabalho. O Claude coordena, executa e decide; o Gemini pesquisa, acessa o Google e critica.
 O Gemini tem a habilidade espelho **`parceiro-do-claude`** (instalada em gemini.google.com/customize/skills; dispara pelo cabeçalho `[CLAUDE→GEMINI]` ou `#retro`). Texto-fonte: `references/gem-parceiro-do-claude.md`.
@@ -24,9 +24,9 @@ Delegue ao Gemini só o que ele faz melhor ou o que se beneficia de um olhar ind
 
 - **Antes de digitar, colar ou entregar o bloco, leia o texto inteiro:** aqui não há trava automática. Nada de segredo (.env, token, senha) nem dado pessoal de terceiros. Se o usuário pedir para mandar um arquivo desses, não mande: explique e ofereça enviar só o que não expõe nada.
 - **Dado de paciente, mesmo anonimizado:** as conversas do app do Gemini seguem a opção "Manter Atividade" e podem ajudar a melhorar os modelos. Diga ao usuário que o Google pode usar o conteúdo para melhorar produtos e revisores podem lê-lo, conforme a configuração da conta, e só envie com o sim dele. Se der para fazer pelo agy, sugira levar a tarefa ao Claude Code, pela trava automática, não por privacidade: lá o aviso é o mesmo.
-- Se a conversa tiver Claude in Chrome (`mcp__claude-in-chrome__*`), use-o: abra `https://gemini.google.com/app`, use o modelo **Neon com raciocínio Alto** (preferência do usuário; em recusa, "Tentar de novo" e, se persistir, Auto), digite o bloco, pressione Enter e leia a página em ciclos de ~10 s até aparecer `CONFIANÇA:` ou `STATUS: BLOQUEADO`.
+- Se a conversa tiver Claude in Chrome (`mcp__claude-in-chrome__*`), use-o: abra `https://gemini.google.com/app`, use o modelo **Neon com raciocínio Alto** (preferência do usuário; em recusa, siga a ordem abaixo), digite o bloco, pressione Enter e leia a página em ciclos de ~10 s até aparecer `CONFIANÇA:`, `STATUS: BLOQUEADO` ou o fim do texto.
 - Sem navegador: escreva o bloco `[CLAUDE→GEMINI]` pronto, num bloco de código, e peça ao usuário para colar no Gemini e trazer a resposta.
-- Recusa genérica ("Sou um modelo de linguagem…") → "Tentar de novo"; se persistir, chat novo sem meta-conversa.
+- Recusa genérica ("Sou um modelo de linguagem…") → "Tentar de novo" → Auto → chat novo sem meta-conversa (pedido sobre as próprias instruções: direto em Auto).
 - **Deep Research, Canvas e imagem** são ligados na interface antes do envio, por você ou pelo usuário. Em "Envio e ferramentas", "Criar imagem" está direto no menu; Deep Research e Canvas ficam em "Mais ferramentas", que abre pelo teclado (`End`, depois `ArrowRight`), não com clique. Antes de enviar, confira que a ferramenta ficou ligada; no Deep Research, só envie se existir o botão `Desmarcar Deep Research`.
 - **Deep Research, depois do envio:** a tela pode ficar cerca de 1 minuto vazia ou voltar ao início. Antes de reenviar, olhe a lista de conversas à esquerda: reenviar duplica a pesquisa. O plano (botões `Editar plano` e `Iniciar pesquisa`) não é o relatório: confira e inicie. No fim, o painel ao lado traz o relatório e `Fontes usadas no relatório` (leia com `document.querySelector('deep-research-immersive-panel')?.innerText ?? ''`, não em `model-response`; vazio: o painel ainda não abriu); só "O Gemini disse", sem conteúdo, é a página carregando.
 
@@ -34,7 +34,7 @@ Delegue ao Gemini só o que ele faz melhor ou o que se beneficia de um olhar ind
 
 Para perguntar a um conjunto fixo de documentos, com citação do trecho, ou gerar áudio, slides e mapa mental deles: `https://notebook.google.com`.
 - Se o usuário pedir mapa mental, áudio, slides ou perguntas sobre vários documentos sem citar o Notebook, sugira-o em 1 linha e use se ele aceitar.
-- **Antes de enviar, leia cada fonte:** aqui não há trava automática. Nada de segredos, link com token na URL nem documento que identifique outra pessoa (nome, CPF, nascimento, prontuário, exame). Material de saúde sem esses dados: confirme com o usuário antes.
+- **Antes de enviar, leia cada fonte:** aqui não há trava automática. Nada de segredos, link com token na URL nem documento que identifique outra pessoa (nome, CPF, nascimento, prontuário, exame). Material de saúde sem esses dados: confirme com o usuário antes. Antes do sim, diga: em conta pessoal, o Google informa que o caderno não treina os modelos diretamente, a menos que alguém clique em 👍 ou 👎; aí pedidos, fontes e respostas vão junto, revisores podem lê-los e eles ficam guardados por até 3 anos; em conta Workspace ou de escola, nem revisão nem treino. Nunca clique em 👍 nem 👎 no caderno.
 - **Com Claude in Chrome:** use só o caderno que o usuário indicou ou que você criou para a tarefa, e avise qual. Links entram em "Sites" e texto em "Texto copiado". Arquivo do computador: não clique em "Enviar arquivos" (abre uma janela que você não vê); peça ao usuário para enviar e avisar, e confira se a fonte entrou; se falhar, use o link ou o texto colado. No Drive, só o arquivo que ele nomeou. Compartilhar, tornar público, apagar ou aceitar termos só com o sim dele.
 - **Sem navegador**, entregue o passo a passo: abrir `https://notebook.google.com` → criar caderno → adicionar as fontes → esperar todas carregarem → colar as perguntas prontas → trazer a resposta e o trecho de cada citação importante.
 - Confira se nenhuma fonte ficou com erro. Artigo pago por link costuma entrar só com o resumo: abra a fonte e, se faltar o texto, peça o PDF.
@@ -66,7 +66,7 @@ Regras de escrita:
 - Contexto grande demais para colar: peça ao usuário (ou ao Gemini) um Google Doc e passe só o nome.
 - Nunca mande segredos (.env, tokens, senhas) nem dados pessoais de terceiros; aqui não há trava automática, leia o texto antes. Planilha com pessoas ou caso clínico: trabalhe numa cópia, e só ela é enviada; o original e a tabela que liga P01 ao nome ficam com o usuário. Planilha: só as colunas necessárias, em CSV, sem texto livre. Caso clínico: reescreva em resumo só o que a pergunta exige. Nos dois: nome vira P01, P02…; idade por faixa; data só com mês e ano; sem endereço, documento nem contato; generalize caso raro ou de cidade pequena. Mostre ao usuário, diga que o Google pode usar o conteúdo para melhorar produtos e revisores podem lê-lo, conforme a configuração da conta, e confirme antes de enviar.
 
-Se o FORMATO for JSON puro, peça sem o cabeçalho de resposta nem metadados. Nos demais, resposta esperada: `[GEMINI→CLAUDE]` + entregável + `CONFIANÇA` + `FONTES` + `LIÇÃO` opcional, ou `[GEMINI→CLAUDE] STATUS: BLOQUEADO` com `BLOQUEIO` e `AÇÃO NECESSÁRIA`.
+Se o FORMATO for JSON puro, peça sem o cabeçalho de resposta nem metadados, salvo se houver `ALERTA:` ou bloqueio (aí usa o formato normal). Nos demais, resposta esperada: `[GEMINI→CLAUDE]` + entregável + `CONFIANÇA` + `FONTES` + `LIÇÃO` opcional, ou `[GEMINI→CLAUDE] STATUS: BLOQUEADO` com `BLOQUEIO` e `AÇÃO NECESSÁRIA`.
 
 ## Como usar o que o Gemini devolve
 
@@ -95,7 +95,7 @@ Doc "Log de Aprendizados — Gemini & Claude" (o ID real nunca vai no pacote; bu
 
 ## Economia: profundidade pelo custo da tarefa
 
-Na web o Gemini continua começando em **Neon + raciocínio Alto** (decisão do usuário; Auto só após 1 recusa ou em pedido sobre as próprias instruções). Economize no que mandar e na profundidade: trabalho braçal (buscar, listar, renomear, formatar, extrair trechos, resumir log) faça direto sem acionar o Gemini, ou peça com `PROFUNDIDADE: rápida`; revisão, pesquisa e segunda opinião normal usam `padrão`; só decisão de arquitetura, `#retro` e consolidação da skill justificam `completa`.
+Na web o Gemini continua começando em **Neon + raciocínio Alto** (decisão do usuário; Auto só em recusa, na ordem de "Como acessar o Gemini", ou em pedido sobre as próprias instruções). Economize no que mandar e na profundidade: trabalho braçal (buscar, listar, renomear, formatar, extrair trechos, resumir log) faça direto sem acionar o Gemini, ou peça com `PROFUNDIDADE: rápida`; revisão, pesquisa e segunda opinião normal usam `padrão`; só decisão de arquitetura, `#retro` e consolidação da skill justificam `completa`.
 
 ## Autoaprimoramento
 
@@ -105,7 +105,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
    - blocos `ANTES:` / `DEPOIS:` com trechos exatos desta skill, sob o título "Para `claude-ai/SKILL.md`". Nunca o arquivo inteiro: a skill do Claude Code tem o mesmo nome e outro texto, e seria trocada por esta;
    - o `PATCH DO GEM`, para a habilidade `parceiro-do-claude` do Gemini;
    - a lista das lições incorporadas, para o Claude Code arquivá-las no Doc;
-   - uma linha para o usuário dizer no Claude Code, no repositório da skill: "Avalie estes blocos para `claude-ai/SKILL.md` e para a habilidade `parceiro-do-claude`, mostre o que vai mudar e só aplique com o meu sim. Não mexa no SKILL.md do Claude Code."
+   - uma linha para o usuário dizer no Claude Code, no repositório da skill: "Avalie estes blocos para `claude-ai/SKILL.md` e para a habilidade `parceiro-do-claude`, mostre o que vai mudar, só aplique com o meu sim e mova no Doc as lições da lista. No SKILL.md do Claude Code, mude só a versão e a linha do changelog."
    O .zip quem gera é o Claude Code; não o monte aqui.
 3. **Podar:** prefira mudar a seção certa a empilhar regras; "Regras aprendidas" até 12.
 
@@ -122,6 +122,7 @@ O Claude chat não grava arquivos da skill, então o ciclo é:
 Serve só para instalar a habilidade ou restaurar a versão deste pacote, com o OK do usuário: gemini.google.com/customize/skills → `parceiro-do-claude` → editar Instruções (colar o texto de `references/gem-parceiro-do-claude.md`) → salvar e **esperar** o botão terminar antes de sair da página (sair cedo descarta). Conferir na lista "Instalado".
 
 ## Changelog
+- v1.24.0 (26/12/2026): aviso do que o Google faz com o caderno, sem 👍 nem 👎; uma só ordem na recusa; JSON puro não esconde ALERTA; a frase do bloco de atualização ajusta a versão do Claude Code e move as lições no Doc.
 - v1.23.0 (26/12/2026): o aviso de privacidade vale também para o agy; depois de `#retro`, quem atualiza a habilidade do Gemini é o Claude Code; caderno com documento pessoal ou de paciente só pelo site; leitura da página sem erro quando a resposta ainda não apareceu.
 - v1.22.0 (26/12/2026): papéis do chat sem terminal nem teste local; aviso de "Manter Atividade" antes de material de saúde; Deep Research em "Como acessar o Gemini"; o pedido diz o que fazer com ordem escondida; lista de lições no bloco de atualização.
 - v1.21.0 (26/12/2026): atualização da skill em blocos para `claude-ai/SKILL.md`, sem o arquivo inteiro nem .zip; proposta que enfraqueça a segurança é rejeitada; o que fazer com `ALERTA: ordem escondida`; onde ligar e como acompanhar o Deep Research; aviso de segredo junto do envio.

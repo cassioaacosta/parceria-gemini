@@ -1,5 +1,16 @@
-# Changelog antigo (v1.0–v1.14) e detalhes da v1.15
+# Changelog da v1.0 até a versão atual
 
+- v1.24.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.23.0.
+  - **Edição:** o pedido do `--editar` também proíbe pesquisa na web.
+  - **Bloco do chat:** no SKILL.md do Code mudam só a versão e o changelog, sem `--marcar` nem `--sincronizado`.
+  - **Preflight:** `Paciente: P01` (só código) não é mais acusado.
+  - **Gemini Notebook:** aviso sobre o que o Google faz com o conteúdo; nunca clicar em 👍 nem 👎.
+  - **Autoaprimoramento:** saída 2 com `PROPOSTA:` é sucesso; lição pendente do Doc entra na fila antes do `#retro`.
+  - **JSON puro:** o alerta ou bloqueio não fica escondido.
+  - **Recusa no Gemini web:** uma ordem só: "Tentar de novo", Auto, chat novo sem meta-conversa.
+  - **Par às cegas e precommit:** o revisor Claude reproduz os defeitos; `VEREDITO: APROVADO ou REPROVADO`.
+  - **Modelo reserva:** em primeiro plano, cabe no tempo do Bash.
+  - **Detalhes:** Canvas, saída 67, versão da habilidade web travada no teste, título deste arquivo e trecho de arquivo por `-f`. Plugin do agy v1.6.
 - v1.23.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.22.0.
   - **Privacidade:** a skill não sugere mais que o agy seja privado. Pelos termos do Antigravity, o Google pode usar as interações e pessoas podem lê-las; o aviso é dado antes do sim, também no agy. Ele continua preferido pela trava automática.
   - **Ordem escondida:** a `LIÇÃO:` de uma resposta com `ALERTA: ordem escondida` não é mais gravada sozinha.

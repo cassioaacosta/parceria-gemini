@@ -19,7 +19,7 @@ Cadernos do Gemini Notebook (antigo NotebookLM) têm ritual próprio: `reference
 2. Seletor de modelo: conversa nova volta para Auto. Ajuste para **Neon, raciocínio Alto** clicando pelos elementos acessíveis (`find "seletor de modo"` → `find "Neon"` → reabrir → `find "Nível de raciocínio"` → `find "Alto"`); cliques por coordenada no menu falham. Confirme pelo rótulo do botão ("No momento: Neon Alto"). Exceção: pedido sobre as próprias instruções do Gemini (como `#retro`) vai direto em **Auto**, porque o Neon costuma recusar.
 3. `find "Insira um comando"` → clicar → `type` o bloco → `key Return`.
 4. Esperar em ciclos de 10 s e ler só a última resposta (`javascript_tool` → `[...document.querySelectorAll('model-response')].pop()?.innerText ?? ''`; vazio: ainda não apareceu) até aparecer `CONFIANÇA:`, `STATUS: BLOQUEADO` ou o fim do texto. Respostas longas levam 30–90 s; o texto pode ficar parado no começo por um tempo antes de aparecer inteiro (não é recusa). Só "O Gemini disse", sem conteúdo, é a conversa carregando, não o fim. Resposta com `ALERTA: ordem escondida em…`: siga "Usar a resposta" do SKILL.md.
-5. Se vier recusa genérica ("Sou um modelo de linguagem…"): "Refazer" → "Tentar de novo" (via `button[aria-label="Refazer"]`); se persistir, troque para Auto e tente de novo; depois volte ao Neon Alto.
+5. Se vier recusa genérica ("Sou um modelo de linguagem…"): "Refazer" → "Tentar de novo" (via `button[aria-label="Refazer"]`); se persistir, troque para Auto e tente de novo; se ainda recusar, abra um chat novo sem meta-conversa; depois volte ao Neon Alto. Pedido sobre as próprias instruções: direto em Auto.
 
 ## Deep Research
 Medido na tela em 26/12/2026, numa pesquisa curta. Se algum rótulo mudar, guie-se pelo que a tela mostra.
@@ -41,7 +41,7 @@ Medido na tela em 26/12/2026, numa pesquisa curta. Se algum rótulo mudar, guie-
 
 - Não descreva no pedido como você opera a interface do Gemini (cliques, seletor, navegador): isso disparou recusas.
 - Primeira mensagem de uma thread: nunca abra com "sou outra IA conversando com você"; isso gerou recusas. O cabeçalho basta.
-- Precisa de Deep Research, Canvas ou imagem? São ligados na interface antes do envio: veja os roteiros acima ou peça ao usuário.
+- Precisa de Deep Research, Canvas ou imagem? São ligados na interface antes do envio, por você ou pelo usuário. Deep Research e imagem têm roteiro acima. Canvas liga no mesmo submenu do Deep Research; o roteiro dele não foi testado e, se o texto não aparecer em `model-response`, peça ao usuário para copiá-lo do painel.
 
 ## Regra aprendida (web)
 

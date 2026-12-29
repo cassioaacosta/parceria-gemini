@@ -1,6 +1,7 @@
 # Ambiente comum da suíte smoke: cópia temporária da skill, estado isolado (AGY_STATE_DIR), agy falso e helpers.
 # Carregado por tests/smoke.sh com 'source' (exige AQUI = pasta tests/).
 set -u
+unset WT REPO  # herdados do ambiente, os testes dariam commit e reset num repositório de verdade
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 SKILL="$AQUI/../plugins/parceria-gemini/skills/parceria-gemini"
 T="$(mktemp -d)"
@@ -31,7 +32,7 @@ cpm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf
 # tem_wt BLOCO: há worktree para testar? Quem o cria é a 20-editar, pulada no modo rápido: aí o bloco fica de fora e entra na
 # linha final (SEM_WT). Na suíte completa, faltar o worktree é falha, não motivo para pular.
 tem_wt() {
-  [ -n "${WT:-}" ] && [ -d "$WT" ] && return 0
+  [[ "${WT:-}" == "$T"/* ]] && [ -d "$WT" ] && return 0  # só o worktree temporário da 20-editar
   if [ "${RAPIDO:-0}" = 1 ]; then SEM_WT="${SEM_WT:-} $1"; else t 1 "$1: worktree de teste ausente (a 20-editar falhou?)"; fi
   return 1
 }

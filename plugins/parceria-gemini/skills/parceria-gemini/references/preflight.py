@@ -884,6 +884,50 @@ def _cpf_valido(s):
 
 
 _NOME_PROPRIO = r"(?-i:[A-ZÀ-Ý][a-zà-ÿ]+)"
+_CODIGO = re.compile(r"(?:p|pac|paciente|id|caso|sujeito|participante|volunt[áa]rio)[ _.#-]*\d{1,5}", re.I)
+_FICHA_SEP = re.compile(r"^[ \t>*#|_-]{0,8}(?P<k>[^:|\n]{1,30}?)[*_]{0,2}[ \t]{0,4}(?P<sep>[:|])[*_]{0,2}[ \t]{0,4}")
+_CHAVES_CODIGO = {"paciente", "nome", "nome completo", "nome do paciente", "nome da paciente"}
+_NOME_APOS_CODIGO = re.compile(
+    r"(?<!\w)(?:(?:Sra?|Dra?)\.[ \t]+)?[A-ZÀ-Ý](?:\.|(?:[^\W\d_]|['’-]){1,30})[ \t]{1,4}(?:d[aeo]s?[ \t]{1,4})?[A-ZÀ-Ý](?:[^\W\d_]|['’-])"
+)
+
+
+def _ficha_real(s, m):
+    """Em paciente/nome, valor que é só código (_CODIGO) seguido de delimitador (sem nome nem data completa depois) não acusa. Linear."""
+    fim = s.find("\n", m.start())
+    linha = s[m.start():len(s) if fim < 0 else fim].rstrip("\r")
+    sep = _FICHA_SEP.match(linha)
+    if not sep or sep["k"].strip("*_` ").lower() not in _CHAVES_CODIGO:
+        return True
+    val = linha[sep.end():].lstrip("*_` \t")
+    cod = _CODIGO.match(val)
+    if not cod:
+        return True
+    apos = val[cod.end():].lstrip("*_`")
+    if sep["sep"] == "|":
+        apos = apos.lstrip(" \t")
+        if apos and not apos.startswith("|"):
+            return True
+        resto = apos.lstrip(" \t|")
+    else:
+        esp = apos[:1] in (" ", "\t")
+        apos = apos.lstrip(" \t")
+        if not apos:
+            return False
+        if apos[0] == ".":
+            if len(apos) > 1 and apos[1] not in " \t":
+                return True
+        elif apos[0] in ",;()—–":
+            pass
+        elif esp and apos[0] == "-" and (len(apos) == 1 or apos[1] in " \t"):
+            pass
+        else:
+            return True
+        resto = apos[1:]
+    resto = unicodedata.normalize("NFC", resto)
+    return bool(_NOME_APOS_CODIGO.search(resto) or _DIA_EXATO.search(resto))
+
+
 _SEPARA, _NUMERO = r"(?::[ \t]{0,3}|[ \t]{1,4})", r"(?:n[ºo°.]{1,2}|n[úu]mero)[: \t]{0,3}"
 PESSOAIS = [
     ("CPF", _Filtrado(re.compile(r"(?<![\d.,/-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d/-])"), lambda _s, m: _cpf_valido(m[0]))),
@@ -891,16 +935,15 @@ PESSOAIS = [
                             r"|(?<![\w.,/(-])(?:\+?55[ .-]?)?\(?[1-9][1-9]\)?[ -]?9\d{4}[ .-]?\d{4}(?![\w/-])")),
     ("e-mail", re.compile(r"(?i)(?<![\w.+/@-])(?!git@|no-?reply@)[a-z0-9][\w.+-]{0,63}@(?!(?:[\w-]{1,40}\.){0,3}(?:example|exemplo|test|localhost|invalid)\b|users\.noreply\.|\d+(?:\.\d+)*x?\.)"
                           r"(?:[a-z0-9-]{1,63}\.){1,4}[a-z]{2,10}(?![\w-])")),
-    ("ficha de pessoa (paciente, prontuário, nascimento...)", re.compile(
+    ("ficha de pessoa (paciente, prontuário, nascimento...)", _Filtrado(re.compile(
         r"(?im)^[ \t>*#|_-]{0,8}(?:(?:nome completo|nome d[oa] paciente|paciente|prontu[áa]rio|n[ºo°.]{1,2} do prontu[áa]rio|data de nascimento|nascimento|cart[ãa]o sus|cns|rg|conv[êe]nio)"
         r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]"
-        # título de tabela Markdown: ver tabelas_pessoais. Ficha em pé (a linha seguinte começa com "Idade", "CID"...) continua valendo, salvo com P01
+        # título de tabela Markdown: ver tabelas_pessoais. Ficha em pé (a linha seguinte começa com "Idade", "CID"...) continua valendo, salvo com código
         r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}:?[ \t]*\|[^\n]*(?:\n(?![ \t>|*_]*(?:idade|sexo|g[êe]nero|cid|diagn[óo]stico|leito|conv[êe]nio)\b)|\Z))"
-        r"(?!(?<=p)\d{1,5}[ \t]*\|[^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,})"
         r"|dn[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}\d"
         # "nome" sozinho também é coluna de tabela e campo de YAML: o valor precisa parecer nome de gente
         r"|nome[*_]{0,2}[ \t]{0,4}:[*_]{0,2}[ \t]{0,4}(?:" + _NOME_PROPRIO + r"|[^\W\d_]{2,}[ ][^\W\d_]{2,})"
-        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?!nome\b)" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}))")),
+        r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?!nome\b)" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}))"), _ficha_real)),
     ("documento (prontuário, RG ou cartão SUS com número)", re.compile(
         r"(?i)\b(?:prontu[áa]rio" + _SEPARA + r"(?:" + _NUMERO + r"\d{3}|\d{5})"
         r"|rg" + _SEPARA + r"(?:" + _NUMERO + r")?(?:[a-z]{2}-)?(?:\d{1,2}\.\d{3}\.\d{3}(?:-[\dx]{1,2})?|\d{6,9}-[\dx]{1,2}|\d{7,10}x?)\b"
@@ -921,7 +964,6 @@ _COLUNAS = [
 ]
 _LISTA_DE_COISAS = {"preco", "sku", "estoque", "fabricante", "versao"}  # com uma destas, "nome" é nome de produto
 _SEM_VALOR = {"", "na", "nan", "null", "none", "sim", "nao", "naoinformado", "ignorado", "anonimo", "anonimizado", "removido", "omitido"}
-_CODIGO = re.compile(r"(?i)(?:p|pac|paciente|id|caso|sujeito|participante|voluntario)[ _.#-]*\d{1,5}")
 _DIA_EXATO = re.compile(r"(?<!\d)(?:\d{1,2}[/. -]\d{1,2}[/. -](?:\d{4}|\d{2})|\d{4}[/. -]\d{1,2}[/. -]\d{1,2}|\d{8})(?!\d)|\d{1,2}º?(?: de |[/. -])[^\W\d_]{3,}(?: de |[/. -])\d{2,4}")
 
 

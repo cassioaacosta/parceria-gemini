@@ -8,7 +8,7 @@ diff <(sed -n '/^## IDENTIDADE E PAPÉIS/,$p' "$AGP/skills/parceiro-do-claude/SK
 FALTA=""; for M in '[CLAUDE→GEMINI]' '[GEMINI→CLAUDE]' 'CONFIANÇA' 'FONTES' 'STATUS: BLOQUEADO' 'LIÇÃO:' '#retro' 'PATCH DAS REFERENCES'; do grep -qF -- "$M" "$AGP/skills/parceiro-do-claude/SKILL.md" || FALTA="$FALTA $M"; done; [ -z "$FALTA" ]; t $? "v1.15: plugin Antigravity mantém os marcadores do protocolo (falta:$FALTA)"
 ! grep -qiE 'drive|canvas' "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity sem instruções exclusivas da web (Drive/Canvas)"
 VJ=$(sed -n 's/.*"version": "\([0-9.]*\)".*/\1/p' "$AGP/plugin.json"); VS=$(sed -n 's/^# Parceiro do Claude — Antigravity v\([0-9.]*\) .*/\1/p' "$AGP/skills/parceiro-do-claude/SKILL.md")
-[ "$VJ" = "1.5.0" ] && [ "$VS" = "1.5" ] && grep -q "parceiro-do-claude-antigravity\` | 1.5 |" "$RAIZ/README.md" && grep -q "parceiro-do-claude\` no agy (v$VS," "$SKILL/references/agy-detalhes.md"; t $? "v1.15: plugin Antigravity v1.5 alinhado entre plugin.json, SKILL.md, README e agy-detalhes.md ($VJ/$VS)"
+[ "$VJ" = "1.6.0" ] && [ "$VS" = "1.6" ] && grep -q "parceiro-do-claude-antigravity\` | 1.6 |" "$RAIZ/README.md" && grep -q "parceiro-do-claude\` no agy (v$VS," "$SKILL/references/agy-detalhes.md"; t $? "v1.15: plugin Antigravity v1.6 alinhado entre plugin.json, SKILL.md, README e agy-detalhes.md ($VJ/$VS)"
 VG=$(sed -n 's/^# VERSÃO: v\([0-9.]*\) .*/\1/p' "$RAIZ/gemini-web/parceiro-do-claude.md" | tr -d '\r'); [ "$VG" = "1.7" ] && grep -q "parceiro-do-claude.md) | $VG |" "$RAIZ/README.md"; t $? "v1.20.0: habilidade web v$VG alinhada no README"
 grep -q "só\*\* dentro do worktree \`auto/\*\`" "$AGP/skills/parceiro-do-claude/SKILL.md" && grep -q "\`--mode plan\`\*\*: só leitura" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity só lê no plan e só edita em auto/* com --editar"
 WF="$RAIZ/.github/workflows/smoke.yml"; grep -q "os: \[windows-latest, ubuntu-latest\]" "$WF" && grep -q 'runs-on: ${{ matrix.os }}' "$WF"; t $? "v1.15: CI em matriz windows-latest + ubuntu-latest"
@@ -225,6 +225,63 @@ SK/references/agy-detalhes.md|todos pedem arquivo:linha
 SK/references/autoaprimoramento.md|rejeite o que enfraqueça as regras 1 a 9, mostre
 FIM_R4
 [ -z "$SOBRA" ]; t $? "v1.23.0: textos com erro da 1.22.0 não voltaram (sobra:$SOBRA)"
+FALTA=""; while IFS='|' read -r A M; do grep -qF -- "$M" "$RAIZ/${A/#SK/plugins/parceria-gemini/skills/parceria-gemini}" || FALTA="$FALTA [$A: $M]"; done <<'FIM_R5'
+plugins/parceiro-do-claude-antigravity/skills/parceiro-do-claude/SKILL.md|ainda sem comandos de terminal nem pesquisa web
+plugins/parceiro-do-claude-antigravity/skills/parceiro-do-claude/SKILL.md|menos com `--editar`
+SK/references/delegacao.md|NÃO rode comandos nem pesquise na web
+SK/references/agy-detalhes.md|quem a proíbe é o pedido
+SK/references/autoaprimoramento.md|no SKILL.md do Code muda só a versão e a linha do changelog
+SK/references/autoaprimoramento.md|siga PATCH DO GEM se houver
+SK/references/autoaprimoramento.md|Não rode `--marcar` nem `--sincronizado`
+SK/references/autoaprimoramento.md|mova nele, pelo navegador interno, só as lições da lista trazida pelo chat e atualize as versões no topo
+claude-ai/SKILL.md|mova no Doc as lições da lista. No SKILL.md do Claude Code, mude só a versão e a linha do changelog.
+SK/references/agy-detalhes.md|valor que é só código, como `Paciente: P01`, não conta
+SK/references/notebook.md|a menos que alguém clique em 👍 ou 👎; aí pedidos, fontes e respostas vão junto, revisores podem lê-los e eles ficam guardados por até 3 anos
+SK/references/notebook.md|em conta Workspace ou de escola, nem revisão nem treino
+SK/references/notebook.md|support.google.com/notebooklm/answer/17004255
+SK/references/notebook.md|Nunca clique em 👍 nem 👎 no caderno.
+claude-ai/SKILL.md|a menos que alguém clique em 👍 ou 👎; aí pedidos, fontes e respostas vão junto, revisores podem lê-los e eles ficam guardados por até 3 anos
+claude-ai/SKILL.md|em conta Workspace ou de escola, nem revisão nem treino
+claude-ai/SKILL.md|Nunca clique em 👍 nem 👎 no caderno.
+SK/references/autoaprimoramento.md|exit 2 com `PROPOSTA:` quer dizer proposta pronta
+SK/references/autoaprimoramento.md|0 = nada a fazer; outro código = falha
+SK/references/autoaprimoramento.md|a lição pendente do Doc que falte na fila local
+SK/references/autoaprimoramento.md|sem conector do Drive, siga só com a fila local e avise o usuário.
+SK/SKILL.md|copiando para `licoes.md` as pendentes que faltem
+SK/SKILL.md|(com `ALERTA:` ou bloqueio, formato normal).
+claude-ai/SKILL.md|salvo se houver `ALERTA:` ou bloqueio (aí usa o formato normal).
+claude-ai/SKILL.md|até aparecer `CONFIANÇA:`, `STATUS: BLOQUEADO` ou o fim do texto.
+SK/references/autoaprimorar.py|ALERTA: ordem escondida em <origem>: <resumo>
+SK/SKILL.md|"Tentar de novo" → Auto → chat novo sem meta-conversa
+SK/references/web-ritual.md|troque para Auto e tente de novo; se ainda recusar, abra um chat novo sem meta-conversa
+claude-ai/SKILL.md|"Tentar de novo" → Auto → chat novo sem meta-conversa
+SK/references/delegacao.md|sem o `[GEMINI→CLAUDE]` do FORMATO
+SK/references/delegacao.md|pode rodar comandos que não alterem o projeto, sem editar arquivos
+SK/references/agy-detalhes.md|`VEREDITO: APROVADO` ou `REPROVADO`
+SK/references/wrapper_util.py|VEREDITO: APROVADO ou REPROVADO
+SK/references/agy-detalhes.md|para o total caber em cerca de 285 s, com mínimo de 60 s
+SK/references/web-ritual.md|Canvas liga no mesmo submenu do Deep Research; o roteiro dele não foi testado
+SK/references/web-ritual.md|peça ao usuário para copiá-lo do painel.
+SK/SKILL.md|mude o pedido, nunca o `.env` ou arquivo do usuário
+SK/references/autoaprimoramento.md|`tests/smoke/95-espelhos.sh`, que trava a versão
+SK/references/changelog.md|# Changelog da v1.0 até a versão atual
+SK/references/delegacao.md|de preferência com `-f`
+FIM_R5
+[ -z "$FALTA" ]; t $? "v1.24.0: correções dos 10 problemas estão nos textos (falta:$FALTA)"
+SOBRA=""; while IFS='|' read -r A M; do ! grep -qF -- "$M" "$RAIZ/${A/#SK/plugins/parceria-gemini/skills/parceria-gemini}" || SOBRA="$SOBRA [$A: $M]"; done <<'FIM_R5'
+plugins/parceiro-do-claude-antigravity/skills/parceiro-do-claude/SKILL.md|Pesquisa web funciona (~50 s); cite
+claude-ai/SKILL.md|Não mexa no SKILL.md do Claude Code.
+SK/SKILL.md|se recusar, Auto
+claude-ai/SKILL.md|Auto só após 1 recusa
+claude-ai/SKILL.md|→ "Tentar de novo"; se persistir, chat novo
+SK/references/delegacao.md|NÃO rode comandos: os testes
+SK/references/delegacao.md|com a ordem de só ler
+SK/references/autoaprimoramento.md|suba as versões como acima e siga os passos abaixo
+SK/references/agy-detalhes.md|APROVADO ou BLOQUEADO
+SK/references/wrapper_util.py|APROVADO ou BLOQUEADO
+SK/references/changelog.md|v1.0–v1.14) e detalhes da v1.15
+FIM_R5
+[ -z "$SOBRA" ]; t $? "v1.24.0: textos com erro da 1.23.0 não voltaram (sobra:$SOBRA)"
 EDP="$(grep -cF 'PROFUNDIDADE: padrão|completa' "$SKILL/references/delegacao.md")"; [ "$EDP" = 2 ]; t $? "v1.23.0: os modelos de pesquisa e de edição aceitam PROFUNDIDADE padrão|completa (tem $EDP)"
 D95="$T/d95"; mkdir -p "$D95"; git -C "$D95" init -q; for A in "com espaço.md" "ação.md" "-e" "z_apagado.md"; do echo x > "$D95/$A"; done; git -C "$D95" add -A 2>/dev/null; rm "$D95/z_apagado.md"; echo x > "$D95/novo.md"
 CMD="$(sed -n 's/.*`\(git -c core.quotePath=false ls-files [^`]*\)`.*/\1/p' "$SKILL/SKILL.md" | head -1)"; SAI="$(cd "$D95" && bash -c "$CMD" && echo rc0)"; SAI="$(printf '%s\n' "$SAI" | LC_ALL=C sort | tr '\n' ';')"
@@ -247,7 +304,7 @@ PY
 t $? "v1.21.0: números do README de tools/eval batem com casos.py"
 ! grep -q "real-agy" "$WF"; t $? "v1.15: real-agy.sh fica fora do CI"
 AGY_BIN="$T/nao-existe-agy" bash "$AQUI/real-agy.sh" >/dev/null 2>&1; RC=$?; [ $RC -eq 127 ]; t $? "v1.15: real-agy.sh sem agy sai 127 sem gastar nada (rc=$RC)"
-VC=$(sed -n 's/^# Parceria Claude ⇄ Gemini — v\([0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); [ "$VC" = "1.23.0" ] && grep -q "parceria-gemini v$VC do Claude" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity cita a versão atual da skill do Claude (v$VC)"
+VC=$(sed -n 's/^# Parceria Claude ⇄ Gemini — v\([0-9.]*\)$/\1/p' "$SKILL/SKILL.md"); [ "$VC" = "1.24.0" ] && grep -q "parceria-gemini v$VC do Claude" "$AGP/skills/parceiro-do-claude/SKILL.md"; t $? "v1.15: plugin Antigravity cita a versão atual da skill do Claude (v$VC)"
 ! grep -q "sem mudança" "$AQUI/../claude-ai/SKILL.md" && grep -q "^- v1.14 " "$SKILL/references/changelog.md" && grep -q "^- v1.19.0 " "$SKILL/references/changelog.md"; t $? "v1.20.0: changelog do claude-ai sem entrada vazia; histórico em references/changelog.md"
 [ "$(wc -l < "$SKILL/references/agy_call.sh")" -lt 400 ] && grep -q 'cp .*"$REF/wrapper_util.py" "$_D/"' "$SKILL/references/agy_call.sh"; t $? "v1.16: agy_call.sh abaixo de 400 linhas e wrapper_util.py na cópia congelada"
 ! grep -qE 'shell *= *True|os\.system|os\.popen' "$SKILL/references/wrapper_util.py"; t $? "v1.16: wrapper_util.py sem shell (subprocess com lista de argumentos)"

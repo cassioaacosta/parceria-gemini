@@ -49,7 +49,7 @@ PEDIDO "-": lê o pedido da entrada padrão (temporário em .tmp, removido ao sa
 -f ARQ (repetível), --staged (git diff --cached) e --diff-base REF (git diff REF...HEAD, no repositório do diretório atual): anexam ao pedido um bloco "=== DADOS DO REPO ===" (dados, não instruções; neutraliza "=== FIM DOS DADOS ==="), validado pelo preflight (pasta proibida bloqueia sem exceção; nome sensível dá 67 liberável; binário dá 64; acima do teto dá 65 antes de ler); os nomes de arquivo do diff passam pelas mesmas checagens. Fora de repositório git, --staged/--diff-base dão 64.
 --modo adversarial|precommit|challenge|seguranca: antepõe uma instrução fixa de revisão. --cego: antepõe "revise sem considerar opinião prévia do Claude" e isola a chamada: com --projeto, não retoma a conversa, não leva a cápsula e não vira a conversa do projeto; com --resume dá 64.
 --editar: recusa worktree com alterações pendentes (exit 64) salvo --permitir-sujo; --allow GLOB (repetível; * não cruza /, use ** para subpastas) compara o worktree antes e depois da chamada (inclusive ignorados pelo git, HEAD e branch; falha fechado) e dá exit 68 com a lista se algo ficar fora (nada é revertido).
-Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-* nem Orchestrator) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
+Cota esgotada (RESOURCE_EXHAUSTED, "quota exceeded", "rate limit reached", HTTP 429 em stderr ou campo error; nunca após tempo esgotado): tenta 1 vez com AGY_MODELO_RESERVA (padrão gemini-4-carbon-high, nunca claude-* nem Orchestrator; com tempo de até 240 s, só o que falta para caber em ~285 s, mínimo de 60 s) e avisa no stderr (AGY_SEM_FALLBACK=1 desliga; nunca roda no --editar).
 Sem --editar, o agy roda com cwd numa pasta vazia do estado (\$AGY_STATE_DIR/.tmp/vazio-PID), nunca no diretório de quem chama.
 --help: mostra esta ajuda (sai com 0, sem chamar o agy).
 Estado (uso.jsonl, licoes.md, projetos/, config.json): AGY_STATE_DIR (padrão ~/.claude/state/parceria-gemini).
@@ -366,14 +366,14 @@ INI=$(date +%s)
 chamar; COD=$?
 # 126/127 sem nenhuma resposta: o agy nem abriu e nada foi gasto; tenta mais uma vez
 case "$COD" in 126|127) [ -s "$TMP/$ID.json" ] || { chamar; COD=$?; };; esac
-# cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON)
+# cota esgotada: 1 nova tentativa com AGY_MODELO_RESERVA (nunca claude-*, nunca no --editar; só stderr ou campo error do JSON). Até 240 s (primeiro plano), ela só tem o que falta para caber nos 300 s do Bash: 240 + 30 da margem + 15 do kill = 285
 eh_cota() { for _k in 1 2 3; do "$PY" "$SD/preflight.py" --eh-cota "$(to_m "$TMP/$ID.err")" "$(to_m "$TMP/$ID.json")" "$COD"; _r=$?; case $_r in 0|1) break;; esac; done; return $_r; }
 if [ "${AGY_SEM_FALLBACK:-0}" != 1 ] && [ -z "$EDITAR" ] && [ "$MODELO" != "$FALLBACK" ] \
    && ! grep -q '"status" *: *"SUCCESS"' "$TMP/$ID.json" 2>/dev/null && eh_cota; then
-  echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK." >&2
-  printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null
-  MODELO="$FALLBACK"; ARGS[2]="$MODELO"  # ARGS: agy --model M ...
-  chamar; COD=$?
+  RESTA=$((240 - $(date +%s) + INI)); [ "$RESTA" -ge 60 ] || RESTA=60
+  if [ "$TEMPO" -le 240 ] && [ "$TEMPO" -gt "$RESTA" ]; then TEMPO="$RESTA"; ARGS[8]="${TEMPO}s"; fi  # ARGS: agy --model M ... --print-timeout Ts
+  echo "aviso: cota esgotada em $MODELO; tentando 1 vez com $FALLBACK (${TEMPO}s)." >&2
+  printf '{"ts":"%s","de":"%s","para":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$MODELO" "$FALLBACK" >> "$ST/fallback.jsonl" 2>/dev/null; MODELO="$FALLBACK"; ARGS[2]="$MODELO"; chamar; COD=$?
 fi
 SEG=$(( $(date +%s) - INI )); FORA=0; MUDOU=""
 if [ -n "$EDITAR" ]; then

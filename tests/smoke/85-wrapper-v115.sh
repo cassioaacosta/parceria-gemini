@@ -33,6 +33,9 @@ run --diff-base "-x"; [ $RC -eq 64 ]; t $? "--diff-base começando com - dá 64 
 nova; run --modo adversarial --cego; [ $RC -eq 0 ] && grep -q "MODO ADVERSARIAL" "$T/args.log" && grep -q "REVISÃO CEGA" "$T/args.log"; t $? "--modo e --cego antepõem instruções (rc=$RC)"
 run --modo outro; [ $RC -eq 64 ]; t $? "--modo inválido dá 64 (rc=$RC)"
 run --allow '*.md'; [ $RC -eq 64 ]; t $? "--allow sem --editar dá 64 (rc=$RC)"
+# v1.24.0: WT ou REPO do ambiente não viram o worktree de teste
+( WT="$AQUI"; RAPIDO=1; tem_wt x ); [ $? -ne 0 ]; t $? "1.24.0: tem_wt recusa pasta fora do temporário da suíte"
+[ "$(WT="$T/x" REPO="$T/x" AQUI="$AQUI" bash -c '. "$AQUI/smoke/lib.sh"; echo "[${WT:-}${REPO:-}]"')" = "[]" ]; t $? "1.24.0: a suíte ignora WT e REPO herdados"
 # --editar: worktree sujo, --allow, cópia congelada no estado (itens 8 e 15)
 if tem_wt 85-wrapper-v115; then
   printf 'sujo\n' > "$WT/sujo.txt"
@@ -60,6 +63,23 @@ nova; FAKE_MODO=timeout_citando_cota run; [ "$(grep -c '^---$' "$T/args.log")" =
 nova; FAKE_MODO=erro_429_numero run; [ "$(grep -c '^---$' "$T/args.log")" = 1 ]; t $? "erro com 'line 429'/tokens 429 não dispara fallback"
 printf 'erro_http_429\nok\n' > "$T/seq"; nova; FAKE_SEQ="$T/seq" run; [ $RC -eq 0 ] && [ "$(grep -c '^---$' "$T/args.log")" = 2 ]; t $? "HTTP/1.1 429 no stderr dispara fallback (rc=$RC)"
 printf 'erro_json_429\nok\n' > "$T/seq"; nova; FAKE_SEQ="$T/seq" run; [ $RC -eq 0 ] && [ "$(grep -c '^---$' "$T/args.log")" = 2 ]; t $? "campo error com code 429 no JSON dispara fallback (rc=$RC)"
+# v1.24.0: até 240 s (primeiro plano), o reserva só tem o que falta para caber no Bash. date falso fixo: 1700000000 antes da 1ª chamada e +DESVIO depois
+D85="$T/bin85"; mkdir -p "$D85"
+printf '#!/usr/bin/env bash\nif [ "$*" = +%%s ]; then if [ -f "%s" ] && grep -qx -- "---" "%s"; then echo $((1700000000 + ${DESVIO:-0})); else echo 1700000000; fi; else exec "%s" "$@"; fi\n' "$T/args.log" "$T/args.log" "$(command -v date)" > "$D85/date"
+printf '#!/usr/bin/env bash\ncase "$*" in *fake-agy.sh*) echo "$3" >> "%s";; esac\nexec "%s" "$@"\n' "$T/prazo85" "$(command -v timeout)" > "$D85/timeout"; chmod +x "$D85"/*
+# res85 DESVIO MODO_DO_RESERVA ESPERADO opções...: o --print-timeout (P85) e o prazo externo (P85 + 30) da 2ª chamada
+res85() {
+  local d="$1" m="$2" esp="$3"; shift 3; printf 'cota\n%s\n' "$m" > "$T/seq"; nova; : > "$T/prazo85"
+  PATH="$D85:$PATH" DESVIO="$d" FAKE_SEQ="$T/seq" run "$@"
+  P85="$(grep -A1 -x 'ARG:--print-timeout' "$T/args.log" | sed -n 's/^ARG:\([0-9]*\)s$/\1/p' | tail -n 1)"; [ "$(grep -c '^---$' "$T/args.log")" = 2 ] && [ "${P85:-0}" = "$esp" ] && [ "$(tail -n 1 "$T/prazo85")" = $((esp + 30)) ]
+}
+res85 100 ok 140; t $? "1.24.0: sem cota aos 100 s, o reserva cabe no tempo do Bash (${P85:-?}s, rc=$RC)"
+res85 230 ok 60; t $? "1.24.0: o reserva tem no mínimo 60 s (${P85:-?}s)"
+res85 100 ok 90 --nivel barato; t $? "1.24.0: barato (90 s) após 100 s mantém 90 s sem inflar nem cortar (${P85:-?}s)"
+res85 100 ok 600 --nivel caro; t $? "1.24.0: em segundo plano o tempo do reserva não muda (${P85:-?}s)"
+res85 230 ok 50 --timeout 50; t $? "1.24.0: --timeout curto não cresce no reserva (${P85:-?}s)"
+res85 100 print_timeout 140 && [ $RC -eq 124 ] && grep -q -- "--timeout 280 --model gemini-4-carbon-high" "$T/err.txt" && tail -n 1 "$ST/uso.jsonl" | grep -q "tempo esgotado (140s)"; t $? "1.24.0: 124 no reserva fala do tempo que ele teve (${P85:-?}s, rc=$RC)"
+rm -rf "$D85" "$T/prazo85"
 rm -f "$T/seq"; FAKE_MODO=ok
 # v1.15 correções finais: -f preflight (pasta/nome/binário/tamanho), delimitador DADOS, SAIDA, --allow UTF-8/glob/fail-closed, sem fallback no --editar, SKILL.md
 mkdir -p "$T/casa_f/.ssh" "$T/casa_f/proj"
