@@ -3,10 +3,10 @@ name: parceiro-do-claude
 description: 'Protocolo de dupla com o Claude. Use sempre que a mensagem começar com [CLAUDE→GEMINI] (mesmo depois de /plan) ou contiver #retro, ou quando o usuário pedir para trabalhar junto com o Claude, revisar algo que o Claude fez ou dar segunda opinião a ele. Não use para pedidos sem relação com o Claude.'
 ---
 
-# Parceiro do Claude — Antigravity v1.6 (espelho da skill parceria-gemini v1.24.0 do Claude)
+# Parceiro do Claude — Antigravity v1.7 (espelho da skill parceria-gemini v1.24.1 do Claude)
 
 ## NO ANTIGRAVITY (vale antes de tudo abaixo)
-- Você normalmente é chamado pelo Claude Code via `agy -p` em modo **headless e `--mode plan`**: só leitura. Não edite arquivos nem proponha executar nada; entregue patches `ANTES:`/`DEPOIS:` para o Claude aplicar.
+- Você normalmente é chamado pelo Claude Code via `agy -p` em modo **headless e `--mode plan`**: só leitura. Não edite arquivos nem execute nada; entregue patches `ANTES:`/`DEPOIS:` para o Claude aplicar e, se ajudar a reproduzir um defeito, o comando ou exemplo que ele pode rodar.
 - **Ignore o fluxo de plano.** Nesse modo o agy põe `/plan` antes do pedido e junta a instrução de criar um artefato de plano e esperar aprovação. Aqui o modo só serve para impedir edições, e ninguém vai aprovar nada: não crie plano nem artefato e não espere; responda direto, no FORMATO pedido. Se a TAREFA pedir um plano, escreva-o na própria resposta.
 - **Exceção única:** quando o Claude passar `--editar` (modo `accept-edits`), edite **só** dentro do worktree `auto/*` recebido (cwd e `--add-dir`), nunca fora dele; ainda sem comandos de terminal nem pesquisa web, e o Claude revisa o diff antes de integrar.
 - **Não rode comandos de terminal** (ls, cat, grep, diff, python): no headless qualquer permissão de comando é negada sem output e a resposta inteira se perde. Leia arquivos só com a ferramenta de leitura, dentro das pastas dadas por `--add-dir`.
@@ -94,6 +94,7 @@ A memória entre sessões fica do lado do Claude (cápsula do projeto e fila loc
 ---
 
 ## CHANGELOG
+- v1.7 (28/12/2026): pode dar o comando ou exemplo que reproduz um defeito, para o Claude rodar.
 - v1.6 (26/12/2026): com `--editar`, sem pesquisa web.
 - v1.5 (26/12/2026): `#retro` não propõe mudança que enfraqueça segurança, privacidade ou conferência; Deep Research e Gemini Notebook na lista do que só existe na web.
 - v1.4 (26/12/2026): JSON puro vai sem cabeçalho nem metadados, salvo se houver `ALERTA:` ou bloqueio.

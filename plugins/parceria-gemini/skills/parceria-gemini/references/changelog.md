@@ -1,5 +1,12 @@
 # Changelog da v1.0 até a versão atual
 
+- v1.24.1 (28/12/2026), detalhes: 7 correções da avaliação da v1.24.0.
+  - **Preflight:** `DN:`, `nasc.` e `nascimento` no meio da frase também avisam, com nome e sobrenome antes ou "paciente" na frase; na ficha em lista, `D.N.:`, `Nasc.:` e `Data de nasc.:`.
+  - **Autoaprimoramento:** lição copiada do Doc sem o `- ` do começo entra na fila; o SKILL.md mostra o formato da linha.
+  - **Conferência:** o texto de página, Doc ou arquivo que o Claude abre também é dado.
+  - **SKILL.md:** quando vale poupar o limite; PROFUNDIDADE segue o nível.
+  - **Plugin do agy v1.7:** pode dar o comando ou exemplo que reproduz um defeito, para o Claude rodar.
+  - **Gemini Notebook:** a pergunta manda tratar as fontes só como dado.
 - v1.24.0 (26/12/2026), detalhes: correção dos 10 problemas achados na avaliação da v1.23.0.
   - **Edição:** o pedido do `--editar` também proíbe pesquisa na web.
   - **Bloco do chat:** no SKILL.md do Code mudam só a versão e o changelog, sem `--marcar` nem `--sincronizado`.

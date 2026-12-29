@@ -35,7 +35,7 @@ ST = projetos.dir_estado()  # estado (AGY_STATE_DIR): lições, uso, propostas; 
 LICOES = ST / "licoes.md"  # não cria no import: comandos de leitura não criam arquivo
 USO = ST / "uso.jsonl"
 ESTADO = ST / ".estado.json"
-DATA = re.compile(r"^- (\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4}) \|")
+DATA = re.compile(r"^\s*(?:[-*•]\s+)?(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})\s*\|")  # colada do Doc, a linha pode vir sem o "- "
 
 
 def eh_pendente(l):

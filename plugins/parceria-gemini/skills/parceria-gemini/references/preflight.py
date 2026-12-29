@@ -940,7 +940,7 @@ PESSOAIS = [
         r"[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[^\s|]"
         # título de tabela Markdown: ver tabelas_pessoais. Ficha em pé (a linha seguinte começa com "Idade", "CID"...) continua valendo, salvo com código
         r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}:?[ \t]*\|[^\n]*(?:\n(?![ \t>|*_]*(?:idade|sexo|g[êe]nero|cid|diagn[óo]stico|leito|conv[êe]nio)\b)|\Z))"
-        r"|dn[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}\d"
+        r"|(?:d\.?n\.?|(?:(?:data[ \t]|dt(?:\.[ \t]?|[ \t]))(?:de[ \t])?)?nasc\.?)[*_]{0,2}[ \t]{0,4}[:|][*_]{0,2}[ \t]{0,4}[*_]{0,2}(?!\d{1,2}[/.-]\d{4}(?!\d)|\d{4}(?![\d/.-]))\d"  # só mês e ano não conta
         # "nome" sozinho também é coluna de tabela e campo de YAML: o valor precisa parecer nome de gente
         r"|nome[*_]{0,2}[ \t]{0,4}:[*_]{0,2}[ \t]{0,4}(?:" + _NOME_PROPRIO + r"|[^\W\d_]{2,}[ ][^\W\d_]{2,})"
         r"|nome[*_]{0,2}[ \t]{0,4}\|[ \t]{0,4}(?!nome\b)" + _NOME_PROPRIO + r"(?![^\n]*\n[ \t>]*(?:\|[ \t]*)?:?-{2,}))"), _ficha_real)),
@@ -1016,8 +1016,11 @@ def _nasceu_alguem(s, m):
 
 
 PESSOAIS.append(("data de nascimento em frase", _Filtrado(re.compile(
-    r"(?i)\b(?:nascid[oa](?:\([oa]\))?\s{1,3}(?:em|no dia)|nasceu\s{1,3}(?:em|no dia)|data de nascimento)\b"
-    r"(?:[^\d.!?;|\n]|\n(?![ \t\r]*\n)|(?<=[a-z])\d{1,3}(?![\d/.-])){0,60}(?:" + _DIA_EXATO.pattern + ")"), _nasceu_alguem)))
+    r"(?i)\b(?:(?:nascid[oa](?:\([oa]\))?\s{1,3}(?:em|no dia)|nasceu\s{1,3}(?:em|no dia)|data de nascimento)\b"
+    r"(?:[^\d.!?;|\n]|\n(?![ \t\r]*\n)|(?<=[a-z])\d{1,3}(?![\d/.-])){0,60}"
+    # forma curta: a data vem logo depois. "Nascimento" também é sobrenome: sozinho, só depois de pontuação ou antes de ":"
+    r"|(?:d\.?n\b\.?|(?:(?:data[ \t]|dt(?:\.[ \t]?|[ \t]))(?:de[ \t])?)?nasc\b\.?|(?:data[ \t]|dt(?:\.[ \t]?|[ \t]))(?:de[ \t])?nascimento|(?:(?<=[,;(–—-])|(?<=[,;(–—-] ))nascimento|nascimento(?=[*_]{0,2}[ \t]{0,3}:))"
+    r"[*_]{0,2}[ \t]{0,3}(?:(?:[:=é–—-]|em|no dia)[*_]{0,2}[ \t]{0,3})?[*_]{0,2})(?:" + _DIA_EXATO.pattern + ")"), _nasceu_alguem)))
 _DOCUMENTO = re.compile(r"(?=(?:\D*\d){4})[\dxX ()./+-]{4,30}")
 _TITULO_CSV = re.compile(r"[^\W\d][\w ./-]{0,39}(?:\([^()]{0,40}\))?")
 _REGUA = re.compile(r"[\s|:+=-]+")  # |---|---| do Markdown

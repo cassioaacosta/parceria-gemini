@@ -38,7 +38,7 @@ class Notas(CopiaSkill):
     def test_dados_pessoais(self):
         for t in ("Contato maria.silva@gmail.com", "whatsapp 11987654321", "tel 11 987654321", "+55 (11) 98765-4321", "(11)987654321", "Prontuário nº 123456", "prontuario 98765",
                   "RG 12.345.678-9", "Cartão SUS 700 0012 3456 7890", "CNS 700001234567890", "Nome: Maria", "nome: maria silva", "| Nome | Maria da Silva |", "| Nome | Maria |\n| Idade | 40 |",
-                  "DN: 01/02/1980", "Paciente: Fulana", "**Nome:** João"):
+                  "DN: 01/02/" + "1980", "Paciente: Fulana", "**Nome:** João"):
             self.assertTrue(self.sinais(t), t)
         for t in ("| Nome | Dose |\n|---|---|\n| Estudo A | 10 mg |", "nome: parceria-gemini", "dn: cn=admin", "git@github.com", "a@example.com", "logo@2x.png", "jquery@3.6.min.js",
                   "ts 1735084800000", "0.11987654321", "59.999999999", "id 5511987654321098", "doi 10.1016/11987654321", "Prontuário eletrônico 2024", "CNS 2020-2024", "x 123-45-6789"):
